@@ -1,4 +1,4 @@
-﻿// «Внутренний мир» — желания, страхи, настроение, мечта, черты и первое впечатление персонажей.
+// «Внутренний мир» — желания, страхи, настроение, мечта, черты и первое впечатление персонажей.
 import {
     MODULES, MODEL_MODULES, MODULE_NAMES, normText, mergeSettings, emptyState, parseAnalysis, applyAnalysis, sameName, samePerson, swapPersona, decayState,
     buildSystemPrompt, buildUserPrompt, buildInjection, buildAttrInjection, cleanMessageText, mentioned,
