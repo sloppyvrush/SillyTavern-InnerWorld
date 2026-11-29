@@ -490,9 +490,6 @@
 #iw_fab.iw-theme-grid .iw-fab-heart { stroke: #1f3a93; stroke-width: 1.8; }
 #iw_fab.iw-theme-grid .iw-fab-ribbon { background: #ef6b6b; }
 /* телеграм: голубая обложка с белым сердечком */
-#iw_fab.iw-theme-telegram { --iwf-bg: #5ea2ee; --iwf-paper: linear-gradient(160deg, #7cb8f5, #3d86d8); --iwf-ink: #ffffff; --iwf-spine: #2f6fc0; --iwf-accent: #ffffff; }
-#iw_fab.iw-theme-telegram .iw-fab-cover { border-radius: 6px 12px 12px 6px; }
-#iw_fab.iw-theme-telegram .iw-fab-heart { stroke: #2f6fc0; }
 
 /* Настройки в таверне: группы с заголовком */
 .iw-settings-form .iw-f-group { margin: 0; padding: 7px 10px; border-radius: 10px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); background: color-mix(in srgb, currentColor 4%, transparent); }

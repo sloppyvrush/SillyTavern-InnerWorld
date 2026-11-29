@@ -116,7 +116,6 @@ export const THEME_SWATCHES = {
     noir: ['#120d11', '#e8a0b8', '#c77a97'],
     vk: ['#edeef0', '#4a76a8', '#ffffff'],
     icq: ['#dfe8f2', '#3f8f2a', '#e2453c'],
-    telegram: ['#c9dbb7', '#3390ec', '#effdde'],
     sims_dark: ['#14213a', '#d6e6ff', '#7ed957'],
     medieval_dark: ['#2a1d10', '#ecd9b0', '#e0574a'],
     vk_dark: ['#19191a', '#e1e3e6', '#71aaeb'],
@@ -133,7 +132,7 @@ export const THEME_CARDS = THEME_IDS.filter(id => !Object.values(THEME_VARIANTS)
 const CURRENCY_ICONS = {
     diary: 'cur_heart', dark: 'cur_moon', sims: 'cur_crystal', medieval: 'cur_ducat', cyber: 'cur_chip', bimbo: 'cur_gem',
     grid: 'cur_star', china: 'cashcoin', herbal: 'cur_sprout', arcana: 'cur_sigil', seance: 'cur_candle', nav: 'cur_spindle', dossier: 'cur_token', logbook: 'credit', noir: 'cur_gem', pixel: 'pxcoin',
-    vk: 'cur_vote', icq: 'cur_flower', telegram: 'cur_tgstar',
+    vk: 'cur_vote', icq: 'cur_flower',
 };
 export function currencyIcon(theme) {
     return CURRENCY_ICONS[theme] || 'coin';
@@ -227,20 +226,6 @@ const THEME_LABELS = {
         shop: 'Смайлы и подарки',
         analyzing: 'Соединение…',
         whois: 'Анкета',
-    },
-    telegram: {
-        title: 'Избранное',
-        moodTitle: 'В сети',
-        moodLead: 'Сейчас {он}',
-        feels: 'Чувства',
-        wants: 'Хочет',
-        fears: 'Боится',
-        chronicle: 'Закреплённые',
-        chronicleEmpty: 'Пока ничего не закреплено.',
-        currency: 'звёзды',
-        shop: 'Подарки',
-        analyzing: 'печатает…',
-        whois: 'Профиль',
     },
     grid: {
         chartMark: '✓',
@@ -904,14 +889,13 @@ const TOAST_KICKERS = {
     cyber: { attitude: 'RELATION SHIFT', want_done: 'TASK COMPLETE', fear_real: 'THREAT DETECTED', fear_gone: 'THREAT CLEARED', trait_new: 'PROFILE UPDATE', trait_up: 'PROFILE UPDATE', trait_down: 'PROFILE UPDATE', dream_step: 'DIRECTIVE PROGRESS', dream_done: 'DIRECTIVE COMPLETE', impression: 'NEW CONTACT' },
     vk: { want_done: 'Новое уведомление: желание сбылось', fear_real: 'Новое уведомление: страх сбылся', fear_gone: 'Страх больше не беспокоит', trait_new: 'Обновлена информация: новая черта', trait_up: 'Обновлена информация', trait_down: 'Обновлена информация', dream_step: 'Шаг к мечте', dream_done: 'Мечта сбылась!', attitude: 'Изменилось отношение', impression: 'Новый друг', reward: 'Вам подарок' },
     icq: { want_done: 'О-оу! Желание сбылось', fear_real: 'О-оу! Страх сбылся', fear_gone: 'Страх ушёл в оффлайн', trait_new: 'Анкета обновлена', trait_up: 'Анкета обновлена', trait_down: 'Анкета обновлена', dream_step: 'Шаг к мечте', dream_done: 'Мечта сбылась!', attitude: 'Новое сообщение: отношение', impression: 'Добавлен в контакты', reward: 'Новый подарок' },
-    telegram: { want_done: 'Желание сбылось ✓✓', fear_real: 'Страх сбылся', fear_gone: 'Страх отпустил', trait_new: 'Новая черта', trait_up: 'Черта окрепла', trait_down: 'Черта ослабла', dream_step: 'Шаг к мечте', dream_done: 'Мечта сбылась!', attitude: 'Новое сообщение', impression: 'Новый контакт', reward: 'Подарок' },
     pixel: { want_done: 'Квест выполнен!', fear_real: 'Получен урон!', fear_gone: 'Угроза пройдена', trait_new: 'Новый перк!', trait_up: 'Перк прокачан', trait_down: 'Перк ослаб', trait_gone: 'Перк потерян', dream_step: 'Прогресс главного квеста', dream_done: 'Главный квест пройден!', dream_change: 'Новый главный квест', dream_grow: 'Квест расширен', impression: 'Новый персонаж!', attitude: 'Отношение изменилось', reward: 'Лут получен!' },
 };
 
 // Подпись листика с ошибкой дневника — в голосе темы.
 const ERROR_KICKERS = {
     diary: 'Не получилось', dark: 'Не получилось', sims: 'Ой! Ошибка', grid: 'Ошибка — исправить!',
-    vk: 'Ошибка', icq: 'О-оу! Ошибка соединения', telegram: 'Не удалось отправить',
+    vk: 'Ошибка', icq: 'О-оу! Ошибка соединения',
     bimbo: 'Ой-ой, ошибочка…', medieval: 'Худая весть', cyber: 'ERR // сбой', china: 'Кисть сорвалась',
     herbal: 'Отвар не удался', arcana: 'Карты спутались', seance: 'Связь оборвалась', nav: 'Нить оборвалась', dossier: 'СБОЙ: дело не оформлено', logbook: 'СБОЙ СИСТЕМЫ', noir: 'Страница не загрузилась', pixel: 'GAME OVER? Нет, просто ошибка',
 };

@@ -16167,281 +16167,6 @@ ol {
 .iw-panel.iw-theme-vk .iw-dd-c { --iw-dd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M22 38S6 28 6 17a8 8 0 0 1 16-3 8 8 0 0 1 16 3c0 11-16 21-16 21z'/%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M14 16c0-2 1-4 4-4'/%3E%3C/svg%3E"); }
 .iw-theme-vk .iw-npc-badge { --iw-knock: #4a76a8; }
 
-/* ===================== Тема «telegram»: собрана на основе «Симс», дальше — свои правки ===================== */
-.iw-theme-telegram {
-    --iw-bg: #dbe6d0;
-    --iw-paper: none;
-    --iw-ink: #0f1419;
-    --iw-muted: #707579;
-    --iw-title-font: 'Roboto', 'Segoe UI', sans-serif;
-    --iw-body-font: 'Roboto', 'Segoe UI', sans-serif;
-    --iw-title-color: #fff;
-    --iw-scribble: transparent;
-    --iw-label-color: #3390ec;
-    --iw-label-size: 14px;
-    --iw-wants: #3390ec;
-    --iw-fears: #3390ec;
-    --iw-dream: #3390ec;
-    --iw-traits: #3390ec;
-    --iw-hl-good: #e1f6cf;
-    --iw-hl-bad: #fde4e4;
-    --iw-hl-mid: #e3f0fd;
-    --iw-hl-main: #3390ec;
-    --iw-block-bg: #fff;
-    --iw-block-border: none;
-    --iw-block-radius: 18px;
-    --iw-block-shadow: 0 3px 0 #c9dff5;
-    --iw-block-pad: 14px 16px;
-    --iw-divider: #e4edf6;
-    --iw-note-bg: #fff;
-    --iw-note-ink: #0f1419;
-    --iw-bar-border: none;
-    --iw-bar-bg: #e4edf6;
-    --iw-lvl-low: #f5b83d;
-    --iw-lvl-mid: #4fae4e;
-    --iw-lvl-high: #4fae4e;
-    --iw-dream-fill: #8774e1;
-    --iw-dream-border: none;
-    --iw-dream-radius: 18px;
-    --iw-sticker-bg: #eef5fc;
-    --iw-sticker-border: none;
-    --iw-sticker-radius: 999px;
-    --iw-new-bg: #3390ec;
-    --iw-new-ink: #fff;
-    --iw-margin: transparent;
-    --iw-tape: transparent;
-    --iw-chip-ink: #0f1419;
-    --iw-chip-on: #4fae4e;
-    --iw-shell: #b9d4ee;
-    --iw-text-size: 15px;
-}
-.iw-theme-telegram .iw-book {
-    padding-left: 22px;
-}
-.iw-theme-telegram .iw-title {
-    display: inline-block;
-    padding: 6px 18px;
-    border-radius: 999px;
-    background: #3390ec;
-    font-size: 26px;
-    font-weight: 900;
-}
-.iw-theme-telegram .iw-label {
-    text-transform: uppercase;
-    letter-spacing: .06em;
-    font-weight: 900;
-}
-.iw-theme-telegram .iw-block-head {
-    border-bottom: none;
-    padding-bottom: 0;
-}
-.iw-theme-telegram .iw-block-icon {
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    background: #3390ec;
-    color: #fff;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 12px;
-    align-self: center;
-}
-.iw-theme-telegram .iw-mood-word .iw-hl {
-    background: var(--iw-hl);
-    border-radius: 999px;
-    padding: 2px 14px;
-    font-weight: 900;
-    color: #fff;
-    font-size: .8em;
-}
-.iw-theme-telegram .iw-mood-word {
-    font-weight: 900;
-}
-.iw-theme-telegram .iw-feel {
-    background: #f4f8fc;
-    border-left: none;
-    border-radius: 14px;
-}
-.iw-theme-telegram .iw-box {
-    border-radius: 50%;
-    border-color: #4fae4e;
-}
-.iw-theme-telegram .iw-b-impression {
-    transform: none;
-    border-radius: 18px;
-    box-shadow: 0 3px 0 #c9dff5;
-}
-.iw-theme-telegram .iw-tab {
-    transform: none;
-    border-radius: 16px;
-}
-.iw-theme-telegram .iw-photo {
-    border-radius: 50%;
-}
-.iw-theme-telegram .iw-new {
-    border-radius: 999px;
-    transform: none;
-}
-.iw-theme-telegram .iw-list > li:not(:last-child) {
-    border-bottom-style: solid;
-}
-.iw-theme-telegram .iw-toast-card {
-    transform: none;
-    border-radius: 18px;
-    background: #fff;
-    box-shadow: 0 4px 0 #c9dff5, 0 12px 24px rgba(15, 20, 25, .25);
-    font-family: 'Roboto', 'Segoe UI', sans-serif;
-}
-.iw-theme-telegram .iw-toast-icon {
-    border: none;
-    background: var(--iw-ev);
-    color: #fff;
-}
-.iw-theme-telegram .iw-toast-kicker {
-    font-size: 13px;
-    font-weight: 900;
-    text-transform: uppercase;
-    letter-spacing: .06em;
-}
-@media (max-width: 760px) {
-    .iw-theme-telegram .iw-book {
-        padding-left: 14px;
-    }
-}
-.iw-fab.iw-theme-telegram .iw-fab-book { transform: none; }
-.iw-fab.iw-theme-telegram .iw-fab-cover { background: #3390ec; border-color: #fff; color: #fff; border-radius: 14px; padding-left: 0; }
-.iw-fab.iw-theme-telegram .iw-fab-heart { stroke: #3390ec; }
-.iw-fab.iw-theme-telegram .iw-fab-spine, .iw-fab.iw-theme-telegram .iw-fab-ribbon { display: none; }
-.iw-theme-telegram { --iw-feel-bg: #f4f8fc; }
-.iw-theme-telegram .iw-photo-unknown { border-radius: 50% !important; }
-.iw-theme-telegram .iw-unknown-mark::before { font-family: 'Roboto', 'Segoe UI', sans-serif; font-weight: 900; color: #3390ec; }
-.iw-theme-telegram .iw-npc-sticker {
-    transform: none;
-    border: none;
-    border-radius: 16px;
-    background: #3390ec;
-    color: #fff;
-}
-.iw-theme-telegram .iw-npc-sticker::before { display: none; }
-.iw-theme-telegram .iw-npc-unknown { border-radius: 50%; border-style: solid; }
-.iw-theme-telegram .iw-whois {
-    transform: none;
-    border-radius: 18px;
-    background: #fff;
-    box-shadow: 0 3px 0 #c9dff5;
-}
-.iw-theme-telegram .iw-whois-tag {
-    border-radius: 999px;
-    transform: none;
-    background: #3390ec;
-    color: #fff;
-    font-size: 12px;
-    font-weight: 900;
-    text-transform: uppercase;
-    letter-spacing: .06em;
-}
-.iw-theme-telegram .iw-f-section > summary {
-    text-transform: uppercase;
-    letter-spacing: .08em;
-}
-.iw-theme-telegram .iw-npc-badge {
-    background: #3390ec;
-    border: 3px solid #fff;
-    color: #fff;
-    box-shadow: 0 3px 0 #c9dff5;
-}
-.iw-theme-telegram .iw-npc-ico {
-    stroke-width: 2;
-}
-.iw-theme-telegram .iw-dossier .iw-whois {
-    box-shadow: none;
-    background: #f4f8fc;
-}
-@media (max-width: 760px) {
-    .iw-theme-telegram .iw-title {
-        font-size: 18px;
-        padding: 5px 12px;
-    }
-}
-.iw-theme-telegram .iw-act, .iw-theme-telegram .iw-lang-opt, .iw-theme-telegram .iw-buy, .iw-theme-telegram .iw-points {
-    border-radius: 12px;
-    transform: none;
-}
-.iw-theme-telegram { --iw-scroll-thumb: #8cc2f2; --iw-scroll-hover: #2481cc; --iw-scroll-radius: 8px; }
-.iw-theme-telegram .iw-loader i {
-    display: none;
-}
-.iw-theme-telegram .iw-loader b {
-    display: block;
-    width: 74px;
-    height: 12px;
-    border: 2px solid #0f1419;
-    border-radius: 999px;
-    background: repeating-linear-gradient(-45deg, #4fae4e 0 7px, #9be07a 7px 14px);
-    background-size: 20px 20px;
-    animation: iw-stripes .6s linear infinite;
-}
-.iw-theme-telegram .iw-acts-cap {
-    font-size: 15px;
-    font-weight: 800;
-}
-@media (max-width: 560px) {
-    .iw-theme-telegram .iw-acts-cap {
-        font-size: 13px;
-    }
-}
-.iw-theme-telegram { --iw-frame: 0 0 0 3px #fff, 0 0 0 6px #3390ec, 0 3px 8px rgba(15, 20, 25, .3); --iw-frame-radius: 50%; }
-.iw-theme-telegram .iw-tab .iw-photo-wrap::before {
-    content: '';
-    position: absolute;
-    left: 50%;
-    top: -12px;
-    width: 11px;
-    height: 17px;
-    z-index: 2;
-    transform: translateX(-50%);
-    background: linear-gradient(135deg, #effdde, #4fae4e 60%, #3a8a2c);
-    clip-path: polygon(50% 0, 100% 45%, 50% 100%, 0 45%);
-    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .3));
-    animation: iw-bob 2.4s ease-in-out infinite;
-}
-.iw-theme-telegram.iw-panel .iw-mood-word[class*="iw-face-"] .iw-hl {
-    border-radius: 999px;
-    padding: 2px 14px;
-    background: linear-gradient(90deg, var(--mw-a), var(--mw-b));
-}
-.iw-theme-telegram { --iw-label-size: 16px; --iw-sub-size: 16px; }
-.iw-theme-telegram .iw-chart-wrap { --ch-line: #3390ec; --ch-dot: #5fbf3e; --ch-dot-line: #fff; --ch-end: #4fae4e; }
-.iw-theme-telegram .iw-chart-wrap .iw-chart polyline { stroke-width: 4; }
-.iw-theme-telegram .iw-chart-dot { width: 11px; height: 11px; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
-.iw-theme-telegram .iw-arrow-long { filter: url(#iw-rough); }
-.iw-theme-telegram .iw-rw-ico {
-    border: 3px solid #fff;
-    border-radius: 50%;
-    background: #3390ec;
-    color: #fff;
-    box-shadow: 0 3px 0 #c9dff5;
-}
-.iw-theme-telegram .iw-persona-name { font-weight: 800; font-family: 'Roboto', 'Segoe UI', sans-serif; }
-.iw-theme-telegram .iw-shopbar { border: 3px solid #fff; background: #3390ec; color: #fff; transform: none; border-radius: 999px; }
-.iw-theme-telegram .iw-shopbar .iw-shop-sticker, .iw-theme-telegram .iw-shopbar .iw-wallet > summary { color: #fff; border-left-color: rgba(255, 255, 255, .6); }
-:is(.iw-theme-telegram) .iw-tape-blue {
-    display: none;
-}
-.iw-theme-telegram .iw-live-card { border-radius: 18px; border: 3px solid #3390ec; transform: translateX(-50%); }
-.iw-panel.iw-theme-telegram .iw-form-foot .iw-lang-opt.on { background: #3390ec; border-color: #3390ec; color: #fff; }
-.iw-panel.iw-theme-telegram .iw-attr-own .iw-attr-input { border-radius: 12px; border: 2px solid #3390ec; background: #fff; color: #168acd; }
-.iw-panel:is(.iw-theme-telegram) .iw-trait:has(.iw-trait-det[open]) { border-radius: 16px; }
-:is(.iw-panel, .iw-toasts).iw-theme-telegram {
-    --iw-doodle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 34'%3E%3Cpath d='M20 2l4 8 9 1-6.5 6 1.5 9-8-4.5-8 4.5 1.5-9L7 11l9-1z' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E");
-    --iw-doodle-color: #5fbf3e;
-}
-.iw-panel.iw-theme-telegram .iw-dd-a { --iw-dd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M20 3l8 14-8 20-8-20z'/%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M12 17h16M20 3v34'/%3E%3C/svg%3E"); }
-.iw-panel.iw-theme-telegram .iw-dd-b { --iw-dd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 40'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M4 26c10-14 20-14 30 0s20 14 30 0 20-14 30 0'/%3E%3Ccircle cx='34' cy='26' r='2.5' fill='black'/%3E%3Ccircle cx='64' cy='26' r='2.5' fill='black'/%3E%3C/svg%3E"); }
-.iw-panel.iw-theme-telegram .iw-dd-c { --iw-dd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M22 38S6 28 6 17a8 8 0 0 1 16-3 8 8 0 0 1 16 3c0 11-16 21-16 21z'/%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M14 16c0-2 1-4 4-4'/%3E%3C/svg%3E"); }
-.iw-theme-telegram .iw-npc-badge { --iw-knock: #3390ec; }
-
 /* ===================== Тема «icq»: собрана на основе «Симс», дальше — свои правки ===================== */
 .iw-theme-icq {
     --iw-bg: #dfe8f2;
@@ -16743,30 +16468,6 @@ ol {
 .iw-theme-vk .iw-toast-kicker { text-transform: none; letter-spacing: 0; font-weight: 700; color: #45688e; }
 
 /* ===================== Телеграм: обои чата, блоки — пузыри сообщений ===================== */
-.iw-panel.iw-theme-telegram { --iw-ink: #0f1419; --iw-muted: #707579; --iw-label-color: #3a76b7; --iw-block-radius: 14px 14px 14px 4px; --iw-block-shadow: 0 1px 2px rgba(16, 35, 47, .18); --iw-label-size: 15px; }
-.iw-panel.iw-theme-telegram .iw-book {
-    background-color: #aabfd2;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.28' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 20l8-4 8 4-8 4z'/%3E%3Ccircle cx='80' cy='22' r='6'/%3E%3Cpath d='M50 60c4-6 12-6 16 0M98 70l6 6m0-6l-6 6'/%3E%3Cpath d='M20 90c3 0 5 2 5 5s-2 5-5 5-5-2-5-5 2-5 5-5zM70 100l10-6 4 10z'/%3E%3Cpath d='M104 30l3 6 6 1-4 4 1 6-6-3-6 3 1-6-4-4 6-1z'/%3E%3C/g%3E%3C/svg%3E"), linear-gradient(170deg, #c3d3e2, #a9bdd0 55%, #9cb2c8);
-    background-size: 120px 120px, 100% 100%;
-}
-.iw-panel.iw-theme-telegram .iw-head { background: #517da2; margin: -14px -14px 8px -22px; padding: 10px 14px 10px 22px; align-items: center; box-shadow: 0 1px 3px rgba(16, 35, 47, .25); }
-.iw-panel.iw-theme-telegram .iw-head .iw-tool { background: transparent; border: 0; color: #fff; box-shadow: none; }
-.iw-panel.iw-theme-telegram .iw-shopbar { background: rgba(255, 255, 255, .14); border: 0; box-shadow: none; transform: none; }
-.iw-panel.iw-theme-telegram .iw-shopbar :is(.iw-shop-sticker, .iw-wallet > summary) { color: #fff; }
-.iw-panel.iw-theme-telegram .iw-title { background: none; padding: 0; color: #fff; font-weight: 500; font-size: 20px; letter-spacing: 0; }
-.iw-panel.iw-theme-telegram .iw-label { text-transform: none; letter-spacing: 0; font-weight: 500; color: #3a76b7; }
-.iw-panel.iw-theme-telegram .iw-block-head { border-bottom: 0; }
-.iw-panel.iw-theme-telegram .iw-block-icon { background: linear-gradient(160deg, #72d5fd, #2a9ef1); }
-.iw-panel.iw-theme-telegram .iw-b-impression { background: #effdde; border-radius: 16px 16px 6px 16px; }
-.iw-panel.iw-theme-telegram .iw-act { border: 0; border-radius: 12px; background: rgba(255, 255, 255, .92); color: #3390ec; font-weight: 500; transform: none; box-shadow: 0 1px 2px rgba(16, 35, 47, .15); }
-.iw-panel.iw-theme-telegram .iw-act.iw-act-all { background: #65a9e0; color: #fff; }
-.iw-panel.iw-theme-telegram .iw-acts-cap { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
-.iw-panel.iw-theme-telegram :is(.iw-tab, .iw-npc, .iw-npc-sticker) { border-radius: 14px; transform: none; box-shadow: 0 1px 2px rgba(16, 35, 47, .18); }
-.iw-panel.iw-theme-telegram .iw-npc-badge { background: linear-gradient(160deg, #72d5fd, #2a9ef1); border: 0; color: #fff; box-shadow: none; }
-.iw-panel.iw-theme-telegram .iw-npc-badge { --iw-knock: #2a9ef1; }
-.iw-panel.iw-theme-telegram :is(.iw-divider, .iw-npc-group-head) { color: #fff; }
-.iw-theme-telegram .iw-toast-card { border-radius: 14px 14px 14px 4px; box-shadow: 0 6px 22px rgba(16, 35, 47, .25); }
-.iw-theme-telegram .iw-toast-kicker { text-transform: none; letter-spacing: 0; font-weight: 500; color: #3390ec; }
 
 /* ===================== Аська: белое окно в голубой рамке, зелёные заголовки групп, цветочки ===================== */
 .iw-panel.iw-theme-icq { --iw-ink: #1d2a33; --iw-muted: #5d6f7a; --iw-label-color: #2c6b14; --iw-block-radius: 4px; --iw-block-shadow: 0 0 0 1px #7ccac0; --iw-label-size: 14px; --iw-block-bg: #fff; }
@@ -16800,10 +16501,7 @@ ol {
 .iw-panel.iw-theme-icq .iw-npc-sticker { background: linear-gradient(#f0fbe8, #c6ebb0); color: #1f5a10; }
 .iw-panel.iw-theme-icq .iw-npc-sticker * { color: inherit; }
 .iw-panel:is(.iw-theme-vk, .iw-theme-icq) .iw-b-impression { box-shadow: var(--iw-block-shadow); }
-.iw-panel.iw-theme-telegram .iw-b-impression { box-shadow: var(--iw-block-shadow); }
 
-.iw-panel.iw-theme-telegram :is(.iw-tab-name, .iw-npc-name) { color: #0f1419; font-weight: 500; }
-.iw-panel.iw-theme-telegram .iw-npc-sticker { background: #517da2; color: #fff; }
 /* Аська: значки НПС — цветные колобки на светлом кружке */
 .iw-panel.iw-theme-icq .iw-npc-badge { background: radial-gradient(circle at 40% 35%, #ffffff, #dff3ec); border: 0; box-shadow: 0 0 0 1px #7ccac0; }
 .iw-panel.iw-theme-icq .iw-npc-ico { stroke: none; width: 80%; height: 80%; }
@@ -17861,7 +17559,6 @@ ol {
 
 /* мессенджеры и «Симс»: облачко сообщения, без скотча */
 .iw-theme-vk .iw-ib-note,
-.iw-theme-telegram .iw-ib-note,
 .iw-theme-icq .iw-ib-note,
 .iw-theme-sims .iw-ib-note {
     border-radius: 16px;
@@ -17869,10 +17566,8 @@ ol {
     box-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 4px 10px -4px rgba(0, 0, 0, .25);
 }
 .iw-theme-vk .iw-ib-note::before,
-.iw-theme-telegram .iw-ib-note::before,
 .iw-theme-icq .iw-ib-note::before,
 .iw-theme-sims .iw-ib-note::before { display: none; }
-.iw-theme-telegram .iw-ib-note { border-bottom-left-radius: 4px; }
 .iw-theme-sims .iw-ib-note { border: 2px solid #fff; background-color: color-mix(in srgb, #2f73c0 12%, var(--iw-bg, #fff)); }
 
 /* пиксель: рамка из «пикселей», без скругления */
@@ -18128,9 +17823,6 @@ ol {
     background: currentColor;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' d='M2 12c8-6 14 4 20-1 5-4 1-9-3-6s0 9 7 8c8-1 12-8 20-6 4 1 7 4 12 3'/%3E%3C/svg%3E") center / contain no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' d='M2 12c8-6 14 4 20-1 5-4 1-9-3-6s0 9 7 8c8-1 12-8 20-6 4 1 7 4 12 3'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-.iw-theme-bimbo .iw-ib-tabsep, .iw-theme-pixel .iw-ib-tabsep, .iw-theme-vk .iw-ib-tabsep, .iw-theme-telegram .iw-ib-tabsep, .iw-theme-icq .iw-ib-tabsep, .iw-theme-sims .iw-ib-tabsep {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' d='M2 10h18M40 10h18'/%3E%3Cpath fill='black' d='M30 16c-4-3-7-5-7-8 0-2 1.5-3.4 3.4-3.4 1.6 0 2.8 1 3.6 2.2.8-1.2 2-2.2 3.6-2.2 1.9 0 3.4 1.4 3.4 3.4 0 3-3 5-7 8z'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' d='M2 10h18M40 10h18'/%3E%3Cpath fill='black' d='M30 16c-4-3-7-5-7-8 0-2 1.5-3.4 3.4-3.4 1.6 0 2.8 1 3.6 2.2.8-1.2 2-2.2 3.6-2.2 1.9 0 3.4 1.4 3.4 3.4 0 3-3 5-7 8z'/%3E%3C/svg%3E");
 }
 .iw-theme-medieval .iw-ib-tabsep, .iw-theme-herbal .iw-ib-tabsep, .iw-theme-arcana .iw-ib-tabsep, .iw-theme-seance .iw-ib-tabsep, .iw-theme-nav .iw-ib-tabsep {
     -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.2' stroke-linecap='round' d='M2 10h20M38 10h20'/%3E%3Cpath fill='black' d='M30 3l1.8 5.2L37 10l-5.2 1.8L30 17l-1.8-5.2L23 10l5.2-1.8z'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.2' stroke-linecap='round' d='M2 10h20M38 10h20'/%3E%3Cpath fill='black' d='M30 3l1.8 5.2L37 10l-5.2 1.8L30 17l-1.8-5.2L23 10l5.2-1.8z'/%3E%3C/svg%3E");
@@ -19155,7 +18847,6 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     /* полоса прокрутки на телефоне не нужна (листают пальцем) и не съедает место справа */
     .iw-panel .iw-book { scrollbar-width: none; }
     .iw-panel .iw-book::-webkit-scrollbar { display: none; width: 0; height: 0; }
-    .iw-panel:is(.iw-theme-vk, .iw-theme-icq, .iw-theme-telegram) .iw-head { margin-left: -12px; margin-right: -12px; padding-left: 12px; padding-right: 12px; }
 }
 
 /* ===== Ночное досье: вёрстка журнала в розово-чёрных цветах досье ===== */
@@ -24581,19 +24272,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-panel.iw-theme-sims.iw-dark .iw-sign-nick { color: #7fb4ee !important; }
 .iw-panel.iw-theme-icq .iw-sign-nick { color: #2f7d1d !important; }
 .iw-panel.iw-theme-icq.iw-dark .iw-sign-nick { color: #7fd45e !important; }
-.iw-panel.iw-theme-telegram .iw-sign-nick { color: #2481cc !important; }
-.iw-panel.iw-theme-telegram.iw-dark .iw-sign-nick { color: #6ab3f3 !important; }
 /* в темах без каракулей (--iw-scribble: transparent) и с белым заголовком шапки: все акценты, цифры ползунков, шаги, пины и заголовок живого листка берут --iw-label-color */
-.iw-panel:is(.iw-theme-sims, .iw-theme-vk, .iw-theme-telegram, .iw-theme-icq) :is(.iw-quick-num, .iw-range-val, .iw-quick-go, .iw-sketch-arrow, .iw-book-opt.done .iw-ico, .iw-trait-pinmark, .iw-spinner.spin, .iw-live-title) {
-    color: var(--iw-label-color, var(--iw-ink));
-}
-.iw-panel:is(.iw-theme-sims, .iw-theme-vk, .iw-theme-telegram, .iw-theme-icq) :is(.iw-quick-num, .iw-qopt.on, .iw-qopt:hover) {
-    border-color: var(--iw-label-color, var(--iw-ink));
-}
-.iw-panel:is(.iw-theme-sims, .iw-theme-vk, .iw-theme-telegram, .iw-theme-icq) :is(.iw-want .iw-want-pin.on, .iw-trait-tool.on) {
-    background: var(--iw-label-color, var(--iw-ink));
-    border-color: var(--iw-label-color, var(--iw-ink));
-}
 /* «Сейчас он / она …» — главная строка блока: не мельче названий эмоций под ней, во всех темах */
 /* крупнее названий эмоций под ней, но спокойнее заголовка блока */
 .iw-panel .iw-b-mood .iw-mood-now { font-size: max(15px, calc(var(--iw-sub-size, 20px) * .92)) !important; line-height: 1.25; gap: 4px 10px; align-items: center; }
