@@ -24564,6 +24564,8 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-panel.iw-theme-vk.iw-dark .iw-sign-nick { color: #71aaeb !important; }
 .iw-panel.iw-theme-sims .iw-sign-nick { color: #2f73c0 !important; }
 .iw-panel.iw-theme-sims.iw-dark .iw-sign-nick { color: #7fb4ee !important; }
+.iw-panel.iw-theme-icq .iw-sign-nick { color: #2f7d1d !important; }
+.iw-panel.iw-theme-icq.iw-dark .iw-sign-nick { color: #7fd45e !important; }
 /* «Сейчас он / она …» — главная строка блока: не мельче названий эмоций под ней, во всех темах */
 /* крупнее названий эмоций под ней, но спокойнее заголовка блока */
 .iw-panel .iw-b-mood .iw-mood-now { font-size: max(15px, calc(var(--iw-sub-size, 20px) * .92)) !important; line-height: 1.25; gap: 4px 10px; align-items: center; }

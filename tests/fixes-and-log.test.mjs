@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, DEFAULT_SETTINGS } from '../src/core.js';
+import fs from 'node:fs';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, samePerson, DEFAULT_SETTINGS } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { settingsSchema, renderSettingsForm } from '../src/settings-ui.js';
 
@@ -104,6 +105,19 @@ test('settingsSchema: вкладка «Лог ошибок» стоит сраз
     const htmlSt = renderSettingsForm(DEFAULT_SETTINGS, { variant: 'st' });
     assert.ok(htmlSt.includes('Лог ошибок'));
     assert.ok(htmlSt.includes('data-iw-action="downloadLog"'));
+});
+
+// 5. Персона не путается с созвучным псевдонимом НПС (Diana vs Даня) + цвет Слоппи в Аське
+test('samePerson: Diana совпадает с Diana Rakitina, но НЕ с Даня', () => {
+    assert.equal(samePerson('Diana', 'Diana'), true);
+    assert.equal(samePerson('Diana Rakitina', 'Diana'), true);
+    assert.equal(samePerson('Даня', 'Diana'), false);
+});
+
+test('ui.css: в теме Аськи задан контрастный цвет для .iw-sign-nick', () => {
+    const css = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    assert.ok(css.includes('.iw-panel.iw-theme-icq .iw-sign-nick'));
+    assert.ok(css.includes('.iw-panel.iw-theme-icq.iw-dark .iw-sign-nick'));
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

@@ -1853,10 +1853,16 @@ function livePreview(raw, base, s, opts) {
     try {
         const fresh = parseAnalysis(raw, { manualTurns: s.moodMode === 'manual' ? s.moodTurns : null });
         const ros = roster();
+        const uName = ctx().name1 || '';
+        const pkPrev = personaKeyOf(base);
         for (const f of fresh) {
+            if (uName && samePerson(f.name, uName)) {
+                f.name = pkPrev || uName;
+                continue;
+            }
             const entry = ros.find(f.name);
             if (entry) f.name = entry.name;
-            const known = base.order.find(k => namesMatch(k, f.name));
+            const known = base.order.find(k => k !== pkPrev && namesMatch(k, f.name));
             if (known) f.name = known;
         }
         live.chars = fresh.map(f => ({
@@ -2183,10 +2189,16 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         }
         let fresh = parseAnalysis(raw, { manualTurns: s.moodMode === 'manual' ? s.moodTurns : null });
         // имена приводим к тем, что в лорбуке («Волк» → «Константин Волков»)
+        // Персону игрока НИКОГДА не прогоняем через ростер НПС (иначе созвучный псевдоним НПС вроде «Даня» может переименовать «Diana»!)
+        const pkBase = personaKeyOf(base);
         for (const f of fresh) {
+            if (c.name1 && samePerson(f.name, c.name1)) {
+                f.name = pkBase || c.name1;
+                continue;
+            }
             const entry = ros.find(f.name);
             if (entry) f.name = entry.name;
-            const known = base.order.find(k => namesMatch(k, f.name));
+            const known = base.order.find(k => k !== pkBase && namesMatch(k, f.name));
             if (known) {
                 // раньше записан латиницей («Lyuba»), а в лорбуке — «Люба Хмурова»: показываем имя из лорбука
                 if (entry && base.characters[known] && base.characters[known].name !== entry.name && nameScript(base.characters[known].name) !== nameScript(entry.name)) base.characters[known].name = entry.name;
@@ -2219,15 +2231,15 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         // Жёсткий фильтр выборочного разбора: не трогаем неотмеченные источники
         if (onlyPersonaNow) {
             fresh = fresh.filter(x => {
-                if (sameName(x.name, c.name1)) return true;
+                if (samePerson(x.name, c.name1)) return true;
                 if (isMain(x.name, mn)) return false;
                 return !!loreScope.hasPersonaBook;
             });
         } else if (onlyBotNow) {
-            fresh = fresh.filter(x => !sameName(x.name, c.name1));
+            fresh = fresh.filter(x => !samePerson(x.name, c.name1));
         }
-        if (s.showNpc === false) fresh = fresh.filter(x => isMain(x.name, mn) || (trackPersonaNow && sameName(x.name, c.name1)));
-        if (ignoredNames().length) fresh = fresh.filter(x => isMain(x.name, mn) || sameName(x.name, c.name1) || !isIgnored(x.name));
+        if (s.showNpc === false) fresh = fresh.filter(x => isMain(x.name, mn) || (trackPersonaNow && samePerson(x.name, c.name1)));
+        if (ignoredNames().length) fresh = fresh.filter(x => isMain(x.name, mn) || samePerson(x.name, c.name1) || !isIgnored(x.name));
         if (s.track === 'bot') fresh = fresh.filter(x => sameName(x.name, c.name2));
         if (s.track === 'list') {
             const allowed = info.trackNames;
