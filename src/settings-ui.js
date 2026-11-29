@@ -28,7 +28,7 @@ export function cap(t) {
 }
 
 // Поля, которые хранятся числом.
-export const NUMERIC_KEYS = ['achPct', 'memeEvery', 'shopEvery', 'every', 'contextMessages', 'catchUpMessages', 'responseLength', 'budgetCap', 'maxChars', 'injectDepth', 'attrDepth', 'volume'];
+export const NUMERIC_KEYS = ['achPct', 'memeEvery', 'shopEvery', 'every', 'contextMessages', 'catchUpMessages', 'responseLength', 'budgetCap', 'maxChars', 'npcLimit', 'injectDepth', 'attrDepth', 'volume'];
 
 const TURN_OPTIONS = n([1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30]);
 
@@ -48,6 +48,7 @@ export function settingsSchema(ctx = {}) {
                 { type: 'toggle', key: 'enabled', label: 'Дневник включён', only: 'st' },
                 { type: 'modules', label: 'Что вести в дневнике', hint: 'Выключенный блок не анализируется и не тратит токены.' },
                 { type: 'toggle', key: 'showNpc', label: 'Вести и показывать НПС', hint: 'Если выключить — дневник только по главному персонажу.' },
+                { type: 'select', key: 'npcLimit', label: 'Сколько НПС вести в дневнике', options: [[0, 'без НПС'], [3, 'до 3'], [5, 'до 5'], [8, 'до 8'], [12, 'до 12'], [20, 'до 20']], show: s => s.showNpc !== false },
                 { type: 'toggle', key: 'persona', label: 'Вести дневник персоны (твоего героя)', hint: 'Всё то же, что у персонажа: настроение, желания, страхи, мечта, черты, отношение к персонажу. Только для тебя — на ответы бота не влияет. Каждый разбор становится длиннее примерно на 500–800 токенов ответа.' },
                 { type: 'select', key: 'maxChars', label: 'Сколько персонажей держать в дневнике', options: n([4, 6, 8, 12, 16, 20]) },
                 { type: 'group', label: 'Разбор: когда и сколько читать', hint: 'Как часто дневник обновляется и сколько истории читает модель.' },
@@ -372,7 +373,12 @@ export function applySettingChange(s, el) {
     }
     const k = el.dataset.iwSet;
     if (!k) return false;
-    if (el.type === 'checkbox') s[k] = el.checked;
+    if (el.type === 'checkbox') {
+        s[k] = el.checked;
+        if (k === 'toasts') s.popups = !!s.toasts;
+    }
+    else if (k === 'budgetCap') s[k] = Math.max(2000, Math.min(TOKENS_MAX, Number(el.value) || 16000));
+    else if (k === 'responseLength') s[k] = Math.max(TOKENS_MIN, Math.min(TOKENS_MAX, Number(el.value) || 4000));
     else if (NUMERIC_KEYS.includes(k)) s[k] = Number(el.value);
     else s[k] = el.value;
     if (k === 'attrPower') applyAttrPower(s);

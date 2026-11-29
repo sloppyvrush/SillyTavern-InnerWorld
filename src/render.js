@@ -550,15 +550,52 @@ function renderRumors(list, name, persona, L = {}) {
 
 // ---------- Мемы ----------
 const MEME_GRADS = ['#ff9a9e,#fad0c4', '#a18cd1,#fbc2eb', '#84fab0,#8fd3f4', '#fccb90,#d57eeb', '#f6d365,#fda085', '#89f7fe,#66a6ff', '#fddb92,#d1fdff', '#c2e9fb,#a1c4fd'];
+const MEME_SCENE_DECOR = {
+    love: '<svg viewBox="0 0 220 140" fill="none"><path d="M36 44c0-7 9-10 13-4 4-6 13-3 13 4 0 9-13 17-13 17S36 53 36 44Z" fill="#ff5c8a" opacity=".78"/><path d="M168 34c0-5 6.5-7 9.5-2.8 3-4.2 9.5-2.2 9.5 2.8 0 6.5-9.5 12-9.5 12s-9.5-5.5-9.5-12Z" fill="#ff5c8a" opacity=".62"/><path d="M180 86l3-7 3 7 7 3-7 3-3 7-3-7-7-3z" fill="#fff" opacity=".82"/><circle cx="48" cy="96" r="4" fill="#fff" opacity=".6"/></svg>',
+    fire: '<svg viewBox="0 0 220 140" fill="none"><path d="M34 114c-8-14 0-30 10-38-2 10 6 12 8 6 4-10 14-12 12 4 6-2 10 8 4 28Z" fill="#ff6b35" opacity=".72"/><path d="M166 114c-6-12 2-24 10-30-1 8 5 9 7 4 3-8 11-10 9 3 5-2 8 6 3 23Z" fill="#ff9f1c" opacity=".72"/><path d="M48 34l8-10-2 12 10-4-8 10" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".75"/><path d="M174 28l-6 12 8-2-6 12" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".75"/></svg>',
+    cozy: '<svg viewBox="0 0 220 140" fill="none"><path d="M162 84h24v18a10 10 0 0 1-10 10h-4a10 10 0 0 1-10-10V84Z" fill="#fff" stroke="#1f2430" stroke-width="2.4"/><path d="M186 89h6a5 5 0 0 1 0 10h-6" stroke="#1f2430" stroke-width="2.4" fill="none"/><path d="M169 76c-2-5 4-8 2-13M178 76c-2-5 4-8 2-13" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".85"/><path d="M44 36a14 14 0 1 0 14 18 11 11 0 1 1-14-18Z" fill="#fff3b0" opacity=".9"/><path d="M68 28l2-5 2 5 5 2-5 2-2 5-2-5-5-2z" fill="#fff" opacity=".85"/></svg>',
+    sad: '<svg viewBox="0 0 220 140" fill="none"><path d="M30 42a12 12 0 0 1 22-5 14 14 0 0 1 24 6 10 10 0 0 1-2 19H33a10 10 0 0 1-3-20Z" fill="#fff" opacity=".78"/><path d="M42 70l-3 10M56 72l-3 10M70 70l-3 10M166 44l-3 10M180 54l-3 10" stroke="#4a90e2" stroke-width="2.5" stroke-linecap="round" opacity=".78"/></svg>',
+    cringe: '<svg viewBox="0 0 220 140" fill="none"><path d="M42 48c0-9 12-10 12-2 0 5-6 6-6 12" stroke="#1f2430" stroke-width="2.8" stroke-linecap="round" opacity=".6"/><circle cx="48" cy="68" r="2.2" fill="#1f2430" opacity=".6"/><path d="M174 36v22" stroke="#1f2430" stroke-width="3" stroke-linecap="round" opacity=".6"/><circle cx="174" cy="66" r="2.4" fill="#1f2430" opacity=".6"/><path d="M158 92c6-6 14 6 20 0 6-6 14 6 20 0" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".7"/></svg>',
+    cool: '<svg viewBox="0 0 220 140" fill="none"><g stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".65"><path d="M110 8v16M40 26l12 10M180 26l-12 10M22 72h16M182 72h16"/></g><path d="M46 92l3-8 3 8 8 3-8 3-3 8-3-8-8-3z" fill="#fff" opacity=".82"/><path d="M174 38l2.5-6.5 2.5 6.5 6.5 2.5-6.5 2.5-2.5 6.5-2.5-6.5-6.5-2.5z" fill="#fff" opacity=".82"/></svg>',
+    panic: '<svg viewBox="0 0 220 140" fill="none"><g stroke="#1f2430" stroke-width="2.4" stroke-linecap="round" opacity=".45"><path d="M18 42h30M12 62h38M22 82h26M172 46h28M166 68h36M176 88h24"/></g><path d="M170 22l-8 14h8l-6 14" stroke="#ff595e" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/></svg>',
+    joy: '<svg viewBox="0 0 220 140" fill="none"><circle cx="38" cy="36" r="5" fill="#ffca3a" opacity=".9"/><circle cx="182" cy="42" r="4" fill="#ff595e" opacity=".85"/><rect x="164" y="84" width="10" height="5" rx="2" transform="rotate(-24 164 84)" fill="#8ac926" opacity=".85"/><rect x="44" y="86" width="10" height="5" rx="2" transform="rotate(22 44 86)" fill="#1982c4" opacity=".8"/><path d="M174 20l2-6 2 6 6 2-6 2-2 6-2-6-6-2z" fill="#fff" opacity=".9"/><path d="M52 56l2-5 2 5 5 2-5 2-2 5-2-5-5-2z" fill="#fff" opacity=".85"/></svg>',
+    think: '<svg viewBox="0 0 220 140" fill="none"><circle cx="152" cy="56" r="4" fill="#fff" opacity=".85"/><circle cx="164" cy="44" r="6" fill="#fff" opacity=".88"/><path d="M168 24a11 11 0 0 1 20-3 10 10 0 0 1 14 11 9 9 0 0 1-7 15h-26a9 9 0 0 1-1-23Z" fill="#fff" opacity=".9"/><path d="M36 36l2-5 2 5 5 2-5 2-2 5-2-5-5-2z" fill="#fff" opacity=".75"/></svg>',
+    plain: '<svg viewBox="0 0 220 140" fill="none"><circle cx="42" cy="38" r="14" fill="#fff" opacity=".24"/><circle cx="178" cy="96" r="18" fill="#fff" opacity=".22"/><path d="M172 34l2.5-6.5 2.5 6.5 6.5 2.5-6.5 2.5-2.5 6.5-2.5-6.5-6.5-2.5z" fill="#fff" opacity=".75"/></svg>',
+};
+function memeSceneOf(m) {
+    const rawText = [m.emoji, m.top, m.text, m.bottom, m.title, ...(m.lines || []).map(l => l && l.text)].filter(Boolean).join(' ').toLowerCase();
+    const em = String(m.emoji || '');
+    let mood = 'plain', pose = 'stand';
+    if (/[❤♥🖤💕💖💘😍🥰😘💋]/u.test(em) || /любов|влюб|клеил|флирт|целов|поцелу|романт|сердц/.test(rawText)) { mood = 'love'; pose = 'love'; }
+    else if (/[🔥😡🤬💢💥⚡]/u.test(em) || /горит|огн|ярост|бесит|скандал|драк|взрыв|горяч/.test(rawText)) { mood = 'fire'; pose = 'rage'; }
+    else if (/[🍵☕🫖🌙🛋]/u.test(em) || /чай|кофе|чайник|кухн|уют|плед|ноч|спат|усну/.test(rawText)) { mood = 'cozy'; pose = /спат|усну|сон/.test(rawText) ? 'sleep' : 'sit'; }
+    else if (/[😭😢💔🥀😞😔]/u.test(em) || /плач|слёз|слез|груст|тоск|травм|боль|один/.test(rawText)) { mood = 'sad'; pose = 'cry'; }
+    else if (/[🤦🫠💀🤡🙃😬]/u.test(em) || /кринж|стыд|неловк|фейспалм|опять|зачем|почему я/.test(rawText)) { mood = 'cringe'; pose = 'facepalm'; }
+    else if (/[😎🕶🗿👑💅]/u.test(em) || /пафос|крут|корол|босс|президент|выдержк|загадочн|челкар/.test(rawText)) { mood = 'cool'; pose = 'cool'; }
+    else if (/[😱😰😨🏃💨🚨]/u.test(em) || /шок|страх|паник|ужас|бежа|убега|опасн|срочн/.test(rawText)) { mood = 'panic'; pose = /бежа|убега/.test(rawText) ? 'run' : 'scared'; }
+    else if (/[😂🤣🎉🥳✨🙌💃]/u.test(em) || /смех|ржу|радост|побед|праздн|танц|ура|кайф/.test(rawText)) { mood = 'joy'; pose = 'happy'; }
+    else if (/[🤔🧐📖🔍💭]/u.test(em) || /дума|план|чита|тайн|загад|дело|схем|улик/.test(rawText)) { mood = 'think'; pose = /чита|книг/.test(rawText) ? 'read' : 'think'; }
+    else {
+        const fallbackPoses = ['shrug', 'smug', 'point', 'wave', 'stand', 'think'];
+        pose = fallbackPoses[Math.abs(Number(m.at) || 0) % fallbackPoses.length];
+    }
+    if (m.pose && D_POSE[m.pose]) pose = m.pose;
+    return { mood, pose };
+}
 function memePic(m, drawing) {
     const g = MEME_GRADS[Math.abs(Number(m.at) || 0) % MEME_GRADS.length].split(',');
-    const emo = m.emoji ? esc(m.emoji) : '😶';
-    return `<div class="iw-meme-pic iw-meme-emo${drawing ? ' iw-meme-drawing' : ''}" style="--mg1:${g[0]};--mg2:${g[1]}"><span>${emo}</span></div>`;
+    const { mood, pose } = memeSceneOf(m);
+    const decor = MEME_SCENE_DECOR[mood] || MEME_SCENE_DECOR.plain;
+    return `<div class="iw-meme-pic iw-meme-scene iw-ms-${mood}${drawing ? ' iw-meme-drawing' : ''}" style="--mg1:${g[0]};--mg2:${g[1]}"><span class="iw-ms-bg" aria-hidden="true"></span><span class="iw-ms-decor" aria-hidden="true">${decor}</span><span class="iw-ms-stage" aria-hidden="true">${doodle(pose, 'iw-meme-doodle')}<i class="iw-ms-shadow"></i></span></div>`;
 }
 const ALIGN = ['Законный добрый', 'Нейтральный добрый', 'Хаотичный добрый', 'Законный нейтральный', 'Истинно нейтральный', 'Хаотичный нейтральный', 'Законный злой', 'Нейтральный злой', 'Хаотичный злой'];
 const PAIR = { compare: ['', ''], expect: ['Ожидание', 'Реальность'], before: ['До', 'После'], started: ['Как начиналось', 'Как идёт'], plan: ['План', 'Реальность'], now: ['Тогда', 'Сейчас'] };
 const PAIR_EMO = { expect: ['✨', '🫠'], before: ['🙂', '💀'], started: ['🌱', '🔥'], plan: ['📋', '🫠'], now: ['🌸', '🥀'] };
 const pct = v => Math.max(0, Math.min(100, Number(v) || 0));
+// Неразрывные дефисы и пробелы для коротких связок в мемах («90‑е», «5000 руб.», «1 труп»)
+const noWidow = s => String(s ?? '')
+    .replace(/(\d)-([а-яёa-z]{1,3})(?=$|[\s.,!?;:»"')\]])/gi, '$1\u2011$2')
+    .replace(/(\d)\s+(руб\.?|р\.|₽|\$|€|%|шт\.?|г\.|кг|см|мл|л|мин\.?|ч\.?|дн\.?|раз|труп[а-яё]*)/gi, '$1\u00A0$2');
 const stripLbl = (t, lbls) => String(t || '').replace(new RegExp(`^(${lbls.filter(Boolean).join('|')})\\s*[:—-]\\s*`, 'i'), '');
 function memeList(m, L, kind, mark) {
     return `<div class="iw-meme-doc iw-mdoc-${kind}">${m.title ? `<div class="iw-mdoc-title">${ce(m.title)}</div>` : ''}<ul class="iw-mdoc-list">${L.map((l, i) => `<li><i aria-hidden="true">${typeof mark === 'function' ? mark(l, i) : mark}</i><span>${ce(l.text)}</span></li>`).join('')}</ul>${m.bottom ? `<div class="iw-mdoc-foot">${ce(m.bottom)}</div>` : ''}</div>`;
@@ -617,7 +654,11 @@ export function memeBody(m, { drawing = false } = {}) {
     const f = m.format || 'macro';
     const L = m.lines || [];
     if (f === 'demotivator') return `<div class="iw-meme-demo">${memePic(m, drawing)}<div class="iw-md-title">${ce(m.title || m.top || '')}</div>${m.text || m.bottom ? `<div class="iw-md-sub">${ce(m.text || m.bottom)}</div>` : ''}</div>`;
-    if (f === 'macro' || f === 'pov') return `<div class="iw-meme-macro">${memePic(m, drawing)}${m.top || f === 'pov' ? `<div class="iw-mm-top">${ce(m.top || m.text || '')}</div>` : ''}${m.bottom ? `<div class="iw-mm-bot">${ce(m.bottom)}</div>` : ''}${!m.top && !m.bottom && L.length ? `<div class="iw-mm-bot">${ce(L.map(l => l.text).join(' / '))}</div>` : ''}</div>`;
+    if (f === 'macro' || f === 'pov') {
+        const topTxt = m.top || (f === 'pov' ? (m.text || m.title || '') : (m.title || (!m.bottom && !L.length ? m.text : '') || ''));
+        const botTxt = m.bottom || (m.top || m.title ? (f === 'macro' ? (m.text || '') : '') : '');
+        return `<div class="iw-meme-macro">${memePic(m, drawing)}${topTxt || f === 'pov' ? `<div class="iw-mm-top">${ce(topTxt)}</div>` : ''}${botTxt ? `<div class="iw-mm-bot">${ce(botTxt)}</div>` : ''}${!topTxt && !botTxt && L.length ? `<div class="iw-mm-bot">${ce(L.map(l => l.text).join(' / '))}</div>` : ''}</div>`;
+    }
     if (f === 'when' || f === 'reaction') return `<div class="iw-meme-when"><div class="iw-mw-cap">${ce(m.top || m.text || m.title || '')}</div>${memePic(m, drawing)}${m.bottom ? `<div class="iw-mw-cap iw-mw-bot">${ce(m.bottom)}</div>` : ''}</div>`;
     if (f === 'nature') return `<div class="iw-meme-nature">${memePic(m, drawing)}<div class="iw-mn-sub">${ce(m.text || m.top || m.title || '')}</div></div>`;
     if (f === 'trailer') return `<div class="iw-meme-trailer">${memePic(m, drawing)}<div class="iw-mt-voice">${ce(m.text || m.top || '')}</div>${m.title ? `<div class="iw-mt-name">${esc(m.title)}</div>` : ''}<div class="iw-mt-soon">Скоро в кино</div></div>`;
@@ -643,7 +684,7 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'battery') { const v = pct(m.score ?? 12); return `<div class="iw-meme-battery"><div class="iw-mbat-title">${ce(m.title || 'Заряд')}</div><div class="iw-mbat-cell${v <= 20 ? ' iw-mbat-low' : ''}"><i style="width:${v}%"></i><b>${v}%</b></div>${m.bottom || m.text ? `<div class="iw-mbat-cap">${ce(m.bottom || m.text)}</div>` : ''}</div>`; }
     if (f === 'timeline' || f === 'forecast') return `<div class="iw-meme-timeline iw-mtl-${f}">${m.title ? `<div class="iw-mtl-title">${ce(m.title)}</div>` : ''}${L.map(l => `<div class="iw-mtl-row"><b>${esc(l.who || '')}</b><span>${ce(l.text)}</span></div>`).join('')}</div>`;
     if (f === 'manual') return memeList(m, L, 'manual', (l, i) => `${i + 1}`);
-    if (f === 'menu') return `<div class="iw-meme-receipt iw-mr-menu">${m.title ? `<div class="iw-mr-title">${esc(m.title)}</div>` : ''}${L.map(l => `<div class="iw-mr-row"><span>${ce(l.text)}</span><i aria-hidden="true"></i><b>${esc(l.who || '')}</b></div>`).join('')}${m.bottom ? `<div class="iw-mr-total">${ce(m.bottom)}</div>` : ''}</div>`;
+    if (f === 'menu') return `<div class="iw-meme-receipt iw-mr-menu">${m.title ? `<div class="iw-mr-title">${ce(noWidow(m.title))}</div>` : ''}${L.map(l => `<div class="iw-mr-row"><span>${ce(noWidow(l.text))}</span><i aria-hidden="true"></i><b>${esc(noWidow(l.who || ''))}</b></div>`).join('')}${m.bottom ? `<div class="iw-mr-total">${ce(noWidow(m.bottom))}</div>` : ''}</div>`;
     if (f === 'top') return memeList(m, L, 'top', (l, i) => `${i + 1}.`);
     if (f === 'redflags') return memeList(m, L, 'red', '🚩');
     if (f === 'greenflags') return memeList(m, L, 'green', '💚');
@@ -654,7 +695,7 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'starter') return `<div class="iw-meme-doc iw-mdoc-starter"><div class="iw-mdoc-title">${ce(m.title || 'Стартовый набор')}</div><div class="iw-mst-grid">${L.map(l => `<div class="iw-mst-item">${l.who && l.who.length <= 6 ? `<i aria-hidden="true">${esc(l.who)}</i>` : ''}<span>${ce(l.text)}</span></div>`).join('')}</div></div>`;
     if (f === 'recipe') return `<div class="iw-meme-doc iw-mdoc-recipe"><div class="iw-mdoc-title">${ce(m.title || 'Рецепт')}</div><ul class="iw-mdoc-list">${L.map(l => `<li><i>${esc(l.who || '•')}</i><span>${ce(l.text)}</span></li>`).join('')}</ul>${m.bottom ? `<div class="iw-mdoc-foot">${ce(m.bottom)}</div>` : ''}</div>`;
     if (f === 'patch') return `<div class="iw-meme-doc iw-mdoc-patch"><div class="iw-mdoc-title">${ce(m.title || 'Список изменений')}</div><ul class="iw-mdoc-list">${L.map(l => { const w = String(l.who || '+'); const k = /^[−-]/.test(w) ? 'del' : (/^\+/.test(w) ? 'add' : 'fix'); return `<li class="iw-mp-${k}"><i>${esc(w.slice(0, 8))}</i><span>${ce(l.text)}</span></li>`; }).join('')}</ul></div>`;
-    if (f === 'receipt' || f === 'priceless') return `<div class="iw-meme-receipt iw-mr-${f}">${m.title ? `<div class="iw-mr-title">${esc(m.title)}</div>` : ''}${L.map(l => `<div class="iw-mr-row"><span>${ce(l.text)}</span><b>${esc(l.who || '')}</b></div>`).join('')}${m.bottom ? `<div class="iw-mr-total">${ce(m.bottom)}</div>` : ''}</div>`;
+    if (f === 'receipt' || f === 'priceless') return `<div class="iw-meme-receipt iw-mr-${f}">${m.title ? `<div class="iw-mr-title">${esc(noWidow(m.title))}</div>` : ''}${L.map(l => `<div class="iw-mr-row"><span>${ce(noWidow(l.text))}</span><b>${esc(noWidow(l.who || ''))}</b></div>`).join('')}${m.bottom ? `<div class="iw-mr-total">${ce(noWidow(m.bottom))}</div>` : ''}</div>`;
     if (f === 'bingo') return `<div class="iw-meme-bingo">${m.title ? `<div class="iw-mbg-title">${ce(m.title)}</div>` : ''}<div class="iw-mbg-grid">${L.slice(0, 9).map((l, i) => `<div class="iw-mbg-c${l.val ? ' iw-mbg-on' : ''}">${i === 4 && !l.text ? 'СВОБОДНО' : ce(l.text)}</div>`).join('')}</div></div>`;
     if (f === 'align') return `<div class="iw-meme-align">${m.title ? `<div class="iw-mal-title">${ce(m.title)}</div>` : ''}<div class="iw-mal-grid">${L.slice(0, 9).map((l, i) => `<div class="iw-mal-c iw-mal-${i}"><b>${ALIGN[i]}</b><span>${ce(l.text)}</span></div>`).join('')}</div></div>`;
     if (f === 'tier') return `<div class="iw-meme-tier">${m.title ? `<div class="iw-mti-title">${ce(m.title)}</div>` : ''}${L.map((l, i) => `<div class="iw-mti-row"><b class="iw-mti-${esc(String(l.who || 'SABCDF'[i] || 'F').charAt(0).toUpperCase())}">${esc(String(l.who || 'SABCDF'[i] || 'F').slice(0, 3))}</b><span>${ce(l.text)}</span></div>`).join('')}</div>`;
@@ -684,10 +725,11 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'trolley') return `<div class="iw-meme-trolley">${m.title ? `<div class="iw-mtr-title">${ce(m.title)}</div>` : ''}<svg viewBox="0 0 300 120" aria-hidden="true"><path d="M10 60H120L290 20M120 60L290 100" stroke="#555" stroke-width="5" fill="none"/><path d="M10 66H118M124 66L290 106M124 54L290 14" stroke="#999" stroke-width="2" fill="none"/><rect x="24" y="44" width="34" height="18" rx="3" fill="#c0392b"/><circle cx="32" cy="64" r="4" fill="#333"/><circle cx="50" cy="64" r="4" fill="#333"/><path d="M112 40l14 20" stroke="#333" stroke-width="3"/><circle cx="112" cy="38" r="4" fill="#e74c3c"/></svg><div class="iw-mtr-up">${ce(pick(0, ''))}</div><div class="iw-mtr-down">${ce(pick(1, ''))}</div>${m.who ? `<div class="iw-mtr-who">${doodle('think')}<span>${ce(m.who)}</span></div>` : ''}</div>`;
     if (f === 'exit') return `<div class="iw-meme-exit"><div class="iw-mex-sign"><span class="iw-mex-l">${ce(pick(0, 'прямо'))}<i>↑</i></span><span class="iw-mex-r">${ce(pick(1, 'съезд'))}<i>↗</i></span></div><svg viewBox="0 0 300 110" aria-hidden="true"><path d="M60 110L120 0M240 110L180 0" stroke="#fff" stroke-width="3"/><path d="M150 110V0" stroke="#ffd400" stroke-width="3" stroke-dasharray="12 10"/><path d="M220 110Q230 50 300 30" stroke="#fff" stroke-width="3" fill="none"/><g transform="translate(180 64) rotate(-28)"><rect x="-16" y="-9" width="32" height="18" rx="5" fill="#d33"/><rect x="-6" y="-7" width="12" height="14" rx="2" fill="#bfe3ff"/></g><path d="M172 92q8 -6 14 -2" stroke="#999" stroke-width="2" fill="none"/></svg>${m.who ? `<div class="iw-mex-car">${ce(m.who)}</div>` : ''}</div>`;
     if (f === 'pie') {
-        const tot = L.reduce((a, l) => a + (Number(l.val) || 0), 0) || 100;
+        const valOf = l => (Number.isFinite(l && l.val) ? l.val : Math.round(100 / L.length));
+        const tot = L.slice(0, 5).reduce((a, l) => a + valOf(l), 0) || 100;
         const cols = ['#ff6b6b', '#ffd166', '#4ecdc4', '#5c7cfa', '#c084fc'];
         let acc = 0;
-        const stops = L.slice(0, 5).map((l, i) => { const a0 = acc; acc += (Number(l.val) || Math.round(100 / L.length)) / tot * 100; return `${cols[i]} ${a0}% ${acc}%`; }).join(', ');
+        const stops = L.slice(0, 5).map((l, i) => { const a0 = acc; acc += valOf(l) / tot * 100; return `${cols[i]} ${a0}% ${acc}%`; }).join(', ');
         return `<div class="iw-meme-pie">${m.title ? `<div class="iw-mpi-title">${ce(m.title)}</div>` : ''}<div class="iw-mpi-body"><span class="iw-mpi-disc" style="background:conic-gradient(${stops})" aria-hidden="true"></span><ul>${L.slice(0, 5).map((l, i) => `<li><i style="background:${cols[i]}"></i><span>${ce(l.text)}</span>${Number.isFinite(l.val) ? `<b>${l.val}%</b>` : ''}</li>`).join('')}</ul></div></div>`;
     }
     if (f === 'venn') return `<div class="iw-meme-venn"><div class="iw-mvn-pic"><span class="iw-mvn-a">${ce(pick(0, ''))}</span><span class="iw-mvn-b">${ce(pick(1, ''))}</span><b class="iw-mvn-mid">${ce(m.text || '')}</b></div></div>`;
@@ -713,7 +755,7 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'wikihow') return `<div class="iw-meme-how"><div class="iw-mhow-title">${ce(m.title || 'Как сделать всё за 3 шага')}</div><div class="iw-mhow-steps">${L.slice(0, 3).map((l, i) => `<div class="iw-mhow-step"><div class="iw-mhow-pic">${doodle(l.pose || ['stand', 'think', 'happy'][i])}</div><b>${i + 1}</b><span>${ce(l.text)}</span></div>`).join('')}</div></div>`;
     if (f === 'scroll') return `<div class="iw-meme-scroll"><div class="iw-msc-row">${doodle('read')}<div class="iw-msc-paper">${ce(m.text || '')}</div></div><div class="iw-msc-row iw-msc-2">${doodle('rage')}<span>${esc(m.who || '')}</span></div></div>`;
     if (f === 'dating') return `<div class="iw-meme-dating"><div class="iw-mdt-photo" aria-hidden="true">${esc(m.emoji || '🙂')}</div><div class="iw-mdt-info"><b>${esc(m.who || 'Кто-то, 27')}</b><span>${ce(m.text || '')}</span>${L.length ? `<div class="iw-mdt-tags">${L.slice(0, 4).map(l => `<i>${esc(l.text)}</i>`).join('')}</div>` : ''}</div><div class="iw-mdt-btns" aria-hidden="true"><span>✕</span><span>★</span><span>♥</span></div></div>`;
-    if (f === 'sale') { const sc = m.score || 4; return `<div class="iw-meme-sale"><div class="iw-msl-pic" aria-hidden="true">${esc(m.emoji || '📦')}</div><div class="iw-msl-info"><b class="iw-msl-price">${esc(m.who || '999 ₽')}</b><span class="iw-msl-name">${ce(m.title || '')}</span><span class="iw-msl-stars">${'★'.repeat(sc)}${'☆'.repeat(5 - sc)} <small>${L.length || 12} ${plural(L.length || 12, 'отзыв', 'отзыва', 'отзывов')}</small></span>${m.text ? `<p>${ce(m.text)}</p>` : ''}${L.length ? L.slice(0, 2).map(l => `<q>${ce(l.text)}</q>`).join('') : ''}<span class="iw-msl-buy">В корзину</span></div></div>`; }
+    if (f === 'sale') { const sc = Math.max(1, Math.min(5, Math.round(Number(m.score) || 4))); return `<div class="iw-meme-sale"><div class="iw-msl-pic" aria-hidden="true">${esc(m.emoji || '📦')}</div><div class="iw-msl-info"><b class="iw-msl-price">${esc(m.who || '999 ₽')}</b><span class="iw-msl-name">${ce(m.title || '')}</span><span class="iw-msl-stars">${'★'.repeat(sc)}${'☆'.repeat(5 - sc)} <small>${L.length || 12} ${plural(L.length || 12, 'отзыв', 'отзыва', 'отзывов')}</small></span>${m.text ? `<p>${ce(m.text)}</p>` : ''}${L.length ? L.slice(0, 2).map(l => `<q>${ce(l.text)}</q>`).join('') : ''}<span class="iw-msl-buy">В корзину</span></div></div>`; }
     if (f === 'playlist') return `<div class="iw-meme-playlist"><div class="iw-mpl-head"><span class="iw-mpl-cover" aria-hidden="true">${esc(m.emoji || '♫')}</span><div><small>ПЛЕЙЛИСТ</small><b>${ce(m.title || 'Без названия')}</b></div></div><ol>${L.slice(0, 6).map((l, i) => `<li><span>${ce(l.text)}</span><small>${esc(l.who || '')}</small><i>${2 + (i * 7) % 3}:${String(10 + (i * 23) % 49).padStart(2, '0')}</i></li>`).join('')}</ol></div>`;
     if (f === 'wrapped') return `<div class="iw-meme-wrapped"><div class="iw-mwr-title">${ce(m.title || 'Итоги года')}</div>${L.slice(0, 4).map((l, i) => `<div class="iw-mwr-card iw-mwr-${i}"><b>${esc(l.who || '')}</b><span>${ce(l.text)}</span></div>`).join('')}</div>`;
     if (f === 'free') return memeFree(m);
@@ -736,7 +778,7 @@ const POSTLIKE = ['story', 'saywithout', 'likeif'];
 export function memePost(m, body) {
     if (!m.public || NO_POST.includes(m.format) || POSTLIKE.includes(m.format)) return body;
     const seed = Math.abs(Number(m.at) || 7);
-    const name = m.public;
+    const name = noWidow(m.public);
     const likes = m.likes || 120 + (seed % 9000);
     const reposts = Math.round(likes / (6 + (seed % 7)));
     const hue = (seed * 37) % 360;

@@ -917,7 +917,7 @@ export function mergeSettings(saved) {
     if (!ATTR_POWER[s.attrPower]) s.attrPower = 'medium';
     applyAttrPower(s);
     if (s.theme === 'grimoire') s.theme = 'herbal'; // гримуар заменён травницей
-    if (Number(s.maxChars) === 4) s.maxChars = 12; // старое значение по умолчанию: с НПС мало
+    if (!s.maxCharsV2) { if (Number(s.maxChars) === 4) s.maxChars = 12; s.maxCharsV2 = true; } // старое значение по умолчанию: с НПС мало (одноразовая миграция)
     if (s.source === 'profile') { s.source = 'custom'; s.apiKind = 'profile'; }
     if (!['русском', 'английском'].includes(s.language)) s.language = 'русском';
     if (!Array.isArray(s.apiModels)) s.apiModels = [];
@@ -1195,7 +1195,7 @@ export function cleanCharacter(raw, opts = {}) {
     if (NPC_ROLES.includes(raw.role)) c.role = raw.role;
     if (Array.isArray(raw.heard)) c.heard = cleanHeard(raw.heard);
 
-    if (raw.mood !== undefined) c.mood = moodPhrase(typeof raw.mood === 'object' ? raw.mood.label : raw.mood);
+    if (raw.mood !== undefined && raw.mood !== null) c.mood = moodPhrase(typeof raw.mood === 'object' ? raw.mood.label : raw.mood);
     if (raw.face !== undefined) c.face = oneOf(raw.face, FACES, 'neutral');
     if (raw.mood_why !== undefined || (raw.mood && typeof raw.mood === 'object' && raw.mood.why)) c.moodWhy = str(raw.mood_why || raw.mood.why, 160);
     if (Array.isArray(raw.moodlets)) {
@@ -2126,7 +2126,7 @@ export function carryOwnEdits(base, own, mesId) {
         // варианты новой мечты ждут выбора, пока мечта та же
         if (Array.isArray(mine.dreamOptions) && mine.dreamOptions.length && c.dream && mine.dream && c.dream.title === mine.dream.title) c.dreamOptions = JSON.parse(JSON.stringify(mine.dreamOptions));
         // сны, уже записанные к этому сообщению, не теряются при повторном разборе — к ним добавляются новые
-        if (Array.isArray(mine.dreams) && mine.dreams.length) {
+        if (Array.isArray(mine.dreams) && mine.dreams.length && !(mine.edited && mine.edited.dreams === mesId)) {
             const have = Array.isArray(c.dreams) ? c.dreams.slice() : [];
             for (const d of mine.dreams) if (d && d.text && !have.some(x => x && x.text === d.text)) have.push(JSON.parse(JSON.stringify(d)));
             c.dreams = have.sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-8);
@@ -2150,7 +2150,7 @@ export function carryOwnEdits(base, own, mesId) {
             if (mine.orient) c.orient = mine.orient; else delete c.orient;
         }
         // правки игрока руками (удалил, закрепил, перенёс) — переносим блок целиком
-        for (const f of ['wants', 'fears', 'traits', 'moodlets', 'likes', 'dislikes']) {
+        for (const f of ['wants', 'fears', 'traits', 'moodlets', 'likes', 'dislikes', 'dreams']) {
             if (mine.edited && mine.edited[f] === mesId && mine[f]) c[f] = JSON.parse(JSON.stringify(mine[f]));
         }
         for (const w of mine.wants || []) {
@@ -2458,6 +2458,15 @@ export function memePose(v) {
 }
 const FREE_BG = ['white', 'black', 'paper', 'pink', 'blue', 'yellow', 'green', 'purple', 'dark'];
 const FREE_FONT = ['impact', 'comic', 'serif', 'hand', 'pixel', 'mono', 'lobster', 'round', 'bold'];
+// Аккуратная обрезка по границе слова (не режет слово пополам)
+function cutWord(v, max) {
+    const s = String(v ?? '').replace(/\s+/g, ' ').trim();
+    if (!s || s.length <= max) return s;
+    const part = s.slice(0, max - 1);
+    const sp = part.lastIndexOf(' ');
+    return (sp > max * 0.6 ? part.slice(0, sp) : part).replace(/[,:;\-–—]+$/, '').trim() + '…';
+}
+
 // «Свой формат»: модель собирает мем из блоков, а мы проверяем каждый
 function cleanFreeMeme(raw) {
     const st = raw.style && typeof raw.style === 'object' ? raw.style : {};
@@ -2466,21 +2475,21 @@ function cleanFreeMeme(raw) {
     for (const b of (Array.isArray(raw.blocks) ? raw.blocks : []).slice(0, 10)) {
         if (!b || typeof b !== 'object') continue;
         const t = String(b.t || b.type || '').toLowerCase();
-        if (t === 'text' && cut(b.text, 200)) blocks.push({ t, text: cut(b.text, 200), size: ['s', 'm', 'l', 'xl'].includes(b.size) ? b.size : 'm', align: b.align === 'left' ? 'left' : 'center' });
-        else if (t === 'draw') blocks.push({ t, pose: memePose(b.pose) || 'stand', label: cut(b.label || b.text, 80) });
+        if (t === 'text' && cutWord(b.text, 320)) blocks.push({ t, text: cutWord(b.text, 320), size: ['s', 'm', 'l', 'xl'].includes(b.size) ? b.size : 'm', align: b.align === 'left' ? 'left' : 'center' });
+        else if (t === 'draw') blocks.push({ t, pose: memePose(b.pose) || 'stand', label: cutWord(b.label || b.text, 140) });
         else if (t === 'emoji' && cut(b.emoji, 12)) blocks.push({ t, emoji: cut(b.emoji, 12) });
         else if (t === 'row') {
-            const items = (Array.isArray(b.items) ? b.items : []).slice(0, 4).map(x => x && typeof x === 'object' ? { pose: memePose(x.pose), emoji: cut(x.emoji, 8), label: cut(x.label || x.text, 60) } : { label: cut(x, 60) }).filter(x => x.pose || x.emoji || x.label);
+            const items = (Array.isArray(b.items) ? b.items : []).slice(0, 4).map(x => x && typeof x === 'object' ? { pose: memePose(x.pose), emoji: cut(x.emoji, 8), label: cutWord(x.label || x.text, 120) } : { label: cutWord(x, 120) }).filter(x => x.pose || x.emoji || x.label);
             if (items.length) blocks.push({ t, items });
-        } else if (t === 'bubble' && cut(b.text, 200)) blocks.push({ t, who: capFirst(cut(b.who, 40)), text: cut(b.text, 200) });
-        else if (t === 'list') { const items = (Array.isArray(b.items) ? b.items : []).map(x => cut(typeof x === 'object' && x ? x.text : x, 120)).filter(Boolean).slice(0, 6); if (items.length) blocks.push({ t, items }); }
-        else if (t === 'bar') { const v = Math.round(Number(b.val ?? b.value)); blocks.push({ t, label: cut(b.label || b.text, 80), val: Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 50 }); }
-        else if (t === 'stamp' && cut(b.text, 40)) blocks.push({ t, text: cut(b.text, 40) });
+        } else if (t === 'bubble' && cutWord(b.text, 320)) blocks.push({ t, who: capFirst(cutWord(b.who, 60)), text: cutWord(b.text, 320) });
+        else if (t === 'list') { const items = (Array.isArray(b.items) ? b.items : []).map(x => cutWord(typeof x === 'object' && x ? x.text : x, 240)).filter(Boolean).slice(0, 6); if (items.length) blocks.push({ t, items }); }
+        else if (t === 'bar') { const v = Math.round(Number(b.val ?? b.value)); blocks.push({ t, label: cutWord(b.label || b.text, 140), val: Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 50 }); }
+        else if (t === 'stamp' && cutWord(b.text, 60)) blocks.push({ t, text: cutWord(b.text, 60) });
         else if (t === 'divider') blocks.push({ t });
         if (blocks.length >= 8) break;
     }
     if (blocks.filter(b => b.t !== 'divider').length < 2) return null;
-    return { name: cut(raw.name || raw.title, 60), bg: FREE_BG.includes(bg) ? bg : 'white', font: FREE_FONT.includes(font) ? font : 'bold', blocks };
+    return { name: cutWord(raw.name || raw.title, 80), bg: FREE_BG.includes(bg) ? bg : 'white', font: FREE_FONT.includes(font) ? font : 'bold', blocks };
 }
 // Подпись паблика — только у части мемов: если у одного из двух последних уже была, у нового убираем
 export function memePublicGate(mm, list) {
@@ -2494,19 +2503,19 @@ export function cleanMeme(raw) {
     const num = v => { const x = Math.round(Number(v)); return Number.isFinite(x) ? x : null; };
     const lines = (Array.isArray(raw.lines) ? raw.lines : [])
         .map(l => {
-            if (!l || typeof l !== 'object') return { who: '', text: cut(l, 160) };
-            const o = { who: capFirst(cut(l.who || l.name || l.label, 40)), text: cut(l.text || l.say, 160) };
+            if (!l || typeof l !== 'object') return { who: '', text: cutWord(l, 320) };
+            const o = { who: capFirst(cutWord(l.who || l.name || l.label, 60)), text: cutWord(l.text || l.say, 320) };
             const ps = memePose(l.pose);
             if (ps) o.pose = ps;
             const v = num(l.val ?? l.value ?? l.pct);
             if (v !== null) o.val = Math.max(0, Math.min(100, v));
             return o;
         })
-        .filter(l => l.text || ((format === 'nobody' || format === 'stats') && l.who)).slice(0, ['bingo', 'align', 'captcha'].includes(format) ? 9 : format === 'week' ? 7 : 6);
+        .filter((l, idx) => l.text || ((format === 'nobody' || format === 'stats') && l.who) || (format === 'bingo' && idx === 4)).slice(0, ['bingo', 'align', 'captcha'].includes(format) ? 9 : format === 'week' ? 7 : 6);
     const need = (MEME_DEFS[format] || {}).need || 0;
     if (need && lines.length < need) format = format === 'align' && lines.length >= 3 ? 'top' : 'macro';
-    const top = cut(raw.top, 120), bottom = cut(raw.bottom, 120), title = cut(raw.title, 120), text = cut(raw.text, 280);
-    const out = { format, top, bottom, title, text, lines, emoji: cut(raw.emoji, 12), public: capFirst(cut(raw.public || raw.channel, 50)), who: cut(raw.who || raw.author, 60), source: cut(raw.source || raw.handle, 60) };
+    const top = cutWord(raw.top, 320), bottom = cutWord(raw.bottom, 320), title = cutWord(raw.title, 200), text = cutWord(raw.text, 500);
+    const out = { format, top, bottom, title, text, lines, emoji: cut(raw.emoji, 12), public: capFirst(cutWord(raw.public || raw.channel, 60)), who: cutWord(raw.who || raw.author, 80), source: cutWord(raw.source || raw.handle, 80) };
     if (format === 'free') {
         const fr = cleanFreeMeme(raw);
         if (fr) Object.assign(out, fr);

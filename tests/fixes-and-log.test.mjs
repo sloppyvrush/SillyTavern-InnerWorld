@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, samePerson, namesMatch, parseRoster, applyAnalysis, emptyState, responseBudget, DEFAULT_SETTINGS } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, samePerson, namesMatch, parseRoster, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
-import { settingsSchema, renderSettingsForm } from '../src/settings-ui.js';
+import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
+import { memeBody } from '../src/render.js';
 
 let n = 0;
 function test(name, fn) {
@@ -174,6 +175,163 @@ test('responseBudget: поднятый budgetCap и профиль получа�
     const defProf = { ...DEFAULT_SETTINGS, source: 'custom', apiKind: 'profile', budgetMode: 'auto', budgetCap: 16000 };
     assert.ok(responseBudget(defProf, { kind: 'chat', mains: 2, npcs: 1, model: 'google/gemini-3.8-flash' }) >= 12000);
     assert.equal(responseBudget(defProf, { kind: 'chat', mains: 1, npcs: 0, model: 'plain-model', boost: 12000 }), 16000);
+});
+
+// 9. Защита от поломок перед релизом: без UTF-8 BOM, валидный manifest.json, совпадение версий, целые CSS-фиксы
+test('release integrity: нет UTF-8 BOM, валидный manifest.json и версии совпадают', () => {
+    const root = new URL('../', import.meta.url);
+    const checkFiles = ['manifest.json', 'index.js', 'style.css', 'ui.css', 'src/core.js', 'src/render.js', 'src/settings-ui.js', 'src/logger.js', 'src/themes.js', 'src/sound.js'];
+    for (const rel of checkFiles) {
+        const buf = fs.readFileSync(new URL(rel, root));
+        assert.ok(!(buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF), `Найден UTF-8 BOM в ${rel}`);
+    }
+    const manifest = JSON.parse(fs.readFileSync(new URL('manifest.json', root), 'utf8'));
+    const indexSrc = fs.readFileSync(new URL('index.js', root), 'utf8');
+    const m = indexSrc.match(/const VERSION = '([^']+)'/);
+    assert.ok(m && m[1] === manifest.version, `Версия в manifest.json (${manifest.version}) != index.js (${m && m[1]})`);
+});
+
+test('release integrity: баланс скобок в ui.css/style.css и ключевые CSS-фиксы на месте', () => {
+    const root = new URL('../', import.meta.url);
+    for (const rel of ['ui.css', 'style.css']) {
+        const css = fs.readFileSync(new URL(rel, root), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '');
+        const opens = (css.match(/\{/g) || []).length;
+        const closes = (css.match(/\}/g) || []).length;
+        assert.equal(opens, closes, `Несовпадение скобок в ${rel}: {=${opens}, }=${closes}`);
+    }
+    const uiCss = fs.readFileSync(new URL('ui.css', root), 'utf8');
+    assert.ok(uiCss.includes('.iw-panel:is(.iw-theme-sims, .iw-theme-vk, .iw-theme-icq)'));
+    assert.ok(uiCss.includes('.iw-range-val'));
+    assert.ok(uiCss.includes('scrollbar-gutter: stable'));
+});
+
+// 10. Мемы не обрываются на 120/160 символах и режутся аккуратно по границе слова
+test('cleanMeme: длинные подписи до 320 символов не обрезаются на полуслове', () => {
+    const longTop = 'Поставь лайк, если в 2007-м тоже клеила на набережной загадочного челкаря в рваных узкачах: он пафосно кипятил чайник паром от сигареты и читал стихи под дождём';
+    const longLine = 'Он отключил все уведомления от свиты, перемазался в золе у топки и молча таскает твою плитку в темноте, пока ты пытаешься вылечить его детскую травму кремом за триста рублей';
+    const m = cleanMeme({ format: 'macro', top: longTop, lines: [{ text: longLine }] });
+    assert.equal(m.top, longTop);
+    assert.equal(m.lines[0].text, longLine);
+    const huge = cleanMeme({ format: 'when', top: 'слово '.repeat(80) });
+    assert.ok(huge.top.endsWith('…') && huge.top.length <= 320);
+});
+
+test('memeBody: в мемах с картинкой рисуется HTML/CSS/SVG-сцена вместо голых эмодзи', () => {
+    const html = memeBody({ format: 'when', top: 'Поставь лайк, если в 2007-м кипятил чайник', emoji: '🖤🔥🍵', at: 1 });
+    assert.ok(html.includes('iw-meme-scene'));
+    assert.ok(html.includes('iw-meme-doodle'));
+    assert.ok(!html.includes('🖤🔥🍵'));
+});
+
+test('memeBody: рендер всех ключевых форматов без падений, undefined и разрыва 90-е / 5000 руб.', () => {
+    const samples = [
+        { format: 'macro', top: 'Верх', bottom: 'Низ', at: 1 },
+        { format: 'when', top: 'Когда 90-е', emoji: '😎', at: 2 },
+        { format: 'menu', title: 'Бизнес-ланч 90-е', lines: [{ text: 'Пельмени', who: '5000 руб.' }, { text: 'Водка', who: '1 труп' }], at: 3 },
+        { format: 'priceless', lines: [{ text: 'Выдержка', who: 'Бесценно' }], bottom: 'Для остального есть карта', at: 4 },
+        { format: 'receipt', title: 'Чек', lines: [{ text: 'Кофе', who: '200 руб.' }], at: 5 },
+        { format: 'tier', title: 'Тир', lines: [{ who: 'S', text: 'Чай' }], at: 6 },
+        { format: 'chat', lines: [{ who: 'А', text: 'Привет' }, { who: 'Б', text: 'Да' }], at: 7 },
+        { format: 'quote', text: 'Цитата', who: 'Витя', at: 8 },
+    ];
+    for (const m of samples) {
+        const html = memeBody(m);
+        assert.ok(html && html.length > 20, `Пустой рендер для ${m.format}`);
+        assert.ok(!html.includes('undefined') && !html.includes('NaN'), `Мусор в рендере ${m.format}`);
+    }
+    const menuHtml = memeBody(samples[2]);
+    assert.ok(menuHtml.includes('90\u2011е'));
+    assert.ok(menuHtml.includes('5000\u00A0руб.'));
+});
+
+test('release integrity: файлы js/css из manifest.json реально существуют', () => {
+    const root = new URL('../', import.meta.url);
+    const manifest = JSON.parse(fs.readFileSync(new URL('manifest.json', root), 'utf8'));
+    assert.ok(fs.existsSync(new URL(manifest.js, root)), `Нет файла ${manifest.js}`);
+    assert.ok(fs.existsSync(new URL(manifest.css, root)), `Нет файла ${manifest.css}`);
+});
+
+test('memeBody: эмодзи в сценках выбирают разные настроения, а не всегда love', () => {
+    const cases = [
+        ['🔥', 'iw-ms-fire'],
+        ['💀', 'iw-ms-cringe'],
+        ['😂', 'iw-ms-joy'],
+        ['☕', 'iw-ms-cozy'],
+        ['😱', 'iw-ms-panic'],
+        ['🤔', 'iw-ms-think'],
+    ];
+    for (const [emoji, cls] of cases) {
+        const html = memeBody({ format: 'when', top: 'Нейтральная строка', emoji, at: 1 });
+        assert.ok(html.includes(cls), `Для эмодзи ${emoji} ожидался класс ${cls}`);
+        assert.ok(!html.includes('iw-ms-love'), `Для эмодзи ${emoji} ошибочно выбрался love`);
+    }
+});
+
+test('cleanCharacter / parseAnalysis: "mood": null не роняет парсер', () => {
+    const c = cleanCharacter({ name: 'Виктор', mood: null, face: 'neutral' });
+    assert.equal(c.name, 'Виктор');
+    const arr = parseAnalysis(JSON.stringify({ characters: [{ name: 'Виктор', mood: null }] }));
+    assert.equal(arr.length, 1);
+});
+
+test('cleanMeme & memeBody: bingo сохраняет пустую 5-ю клетку, macro рисует title/text, sale не падает', () => {
+    const bingoLines = Array.from({ length: 9 }, (_, i) => ({ text: i === 4 ? '' : `Клетка ${i}` }));
+    const bm = cleanMeme({ format: 'bingo', title: 'Бинго', lines: bingoLines });
+    assert.equal(bm.format, 'bingo');
+    assert.equal(bm.lines.length, 9);
+    const bHtml = memeBody(bm);
+    assert.ok(bHtml.includes('СВОБОДНО'));
+
+    const macroHtml = memeBody({ format: 'macro', title: 'Заголовок', text: 'Основной текст', at: 1 });
+    assert.ok(macroHtml.includes('Заголовок') && macroHtml.includes('Основной текст'));
+
+    const saleHtml = memeBody({ format: 'sale', title: 'Лот', score: 99, lines: [], at: 1 });
+    assert.ok(saleHtml.includes('★★★★★') && !saleHtml.includes('undefined'));
+});
+
+test('carryOwnEdits: удалённый вручную сон не возвращается при повторном разборе', () => {
+    const base = {
+        order: ['Виктор'],
+        characters: {
+            'Виктор': {
+                name: 'Виктор',
+                dreams: [{ text: 'Новый сон', at: 2 }],
+            },
+        },
+    };
+    const own = {
+        characters: {
+            'Виктор': {
+                name: 'Виктор',
+                dreams: [],
+                edited: { dreams: 5 },
+            },
+        },
+    };
+    const merged = carryOwnEdits(base, own, 5);
+    assert.equal(merged.characters['Виктор'].dreams.length, 0);
+});
+
+test('mergeSettings: maxChars=4 мигрирует один раз, затем сохраняется при maxCharsV2=true', () => {
+    assert.equal(mergeSettings({ maxChars: 4 }).maxChars, 12);
+    assert.equal(mergeSettings({ maxChars: 4, maxCharsV2: true }).maxChars, 4);
+});
+
+test('logger redactString: маскирует секреты в query-параметрах URL', () => {
+    const out = redactString('https://api.example.com/v1/chat?api_key=secret123&token=abc&ok=1');
+    assert.ok(!out.includes('secret123') && !out.includes('=abc'));
+    assert.ok(out.includes('api_key=[СКРЫТО]') && out.includes('token=[СКРЫТО]') && out.includes('ok=1'));
+});
+
+test('settings-ui: npcLimit есть в форме, budgetCap зажимается, toasts синхронизирует popups', () => {
+    const allFields = settingsSchema(DEFAULT_SETTINGS).flatMap(sec => sec.fields);
+    assert.ok(allFields.some(f => f.key === 'npcLimit'), 'Нет поля npcLimit в settingsSchema');
+    const s = mergeSettings({});
+    applySettingChange(s, { dataset: { iwSet: 'budgetCap' }, type: 'number', value: '9999999' });
+    assert.equal(s.budgetCap, TOKENS_MAX);
+    applySettingChange(s, { dataset: { iwSet: 'toasts' }, type: 'checkbox', checked: false });
+    assert.equal(s.toasts, false);
+    assert.equal(s.popups, false);
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

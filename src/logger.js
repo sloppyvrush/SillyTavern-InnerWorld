@@ -14,12 +14,17 @@ const SECRET_VAL_PATTERNS = [
     /\bAIza[0-9A-Za-z_\-]{20,}\b/g,
     /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g,
     /\b(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi,
+    /([?&](?:api[_-]?key|key|token|secret|auth|access_token)=)([^&#\s]+)/gi,
 ];
 
 export function redactString(value, maxLen = MAX_STR_LEN) {
     let s = String(value ?? '');
     for (const re of SECRET_VAL_PATTERNS) {
-        s = s.replace(re, (m, p1) => (typeof p1 === 'string' && p1.startsWith('http') ? `${p1}[СКРЫТО]@` : '[СКРЫТО]'));
+        s = s.replace(re, (m, p1) => {
+            if (typeof p1 === 'string' && p1.startsWith('http')) return `${p1}[СКРЫТО]@`;
+            if (typeof p1 === 'string' && (p1.startsWith('?') || p1.startsWith('&'))) return `${p1}[СКРЫТО]`;
+            return '[СКРЫТО]';
+        });
     }
     if (s.length > maxLen) s = s.slice(0, maxLen) + '…';
     return s;
@@ -62,7 +67,7 @@ function loadFromStorage() {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return [];
         const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed.slice(-MAX_ENTRIES) : [];
+        return Array.isArray(parsed) ? parsed.filter(e => e && typeof e === 'object').slice(-MAX_ENTRIES) : [];
     } catch {
         return [];
     }
