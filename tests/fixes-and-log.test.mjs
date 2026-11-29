@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, samePerson, DEFAULT_SETTINGS } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, samePerson, namesMatch, parseRoster, applyAnalysis, emptyState, DEFAULT_SETTINGS } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { settingsSchema, renderSettingsForm } from '../src/settings-ui.js';
 
@@ -118,6 +118,38 @@ test('ui.css: в теме Аськи задан контрастный цвет 
     const css = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
     assert.ok(css.includes('.iw-panel.iw-theme-icq .iw-sign-nick'));
     assert.ok(css.includes('.iw-panel.iw-theme-icq.iw-dark .iw-sign-nick'));
+});
+
+// 6. Склейка дубликатов НПС на английском и русском
+test('namesMatch: склеивает EN/RU пары (Hawk/Хоук, Yasen/Ясень, Wyatt/Уайатт) и не путает родственников', () => {
+    assert.equal(namesMatch('Irina Hawk', 'Ирина Хоук'), true);
+    assert.equal(namesMatch('Daniel Hawk', 'Дэниэл Хоук'), true);
+    assert.equal(namesMatch('Dmitry Yasen', 'Дмитрий Ясень'), true);
+    assert.equal(namesMatch('Wyatt Hawk', 'Уайатт Хоук'), true);
+    assert.equal(namesMatch('Lev Morozov', 'Лев Морозов'), true);
+    assert.equal(namesMatch('Ирина Хоук', 'Дэниэл Хоук'), false);
+});
+
+test('parseRoster и applyAnalysis: не создают дубликаты одного НПС на EN и RU', () => {
+    const ros = parseRoster(JSON.stringify({
+        main: ['Wyatt Hawk'],
+        npc: [
+            { name: 'Lev Morozov', who: 'друг' },
+            { name: 'Лев Морозов', who: 'друг' },
+            { name: 'Irina Hawk', who: 'мать' },
+            { name: 'Ирина Хоук', who: 'мать' },
+        ],
+    }), 'Diana');
+    assert.equal(ros.npc.length, 2);
+
+    const { state } = applyAnalysis(emptyState(), [
+        { name: 'Wyatt Hawk', mood: 'спокоен' },
+        { name: 'Lev Morozov', mood: 'весел' },
+        { name: 'Лев Морозов', mood: 'весел' },
+        { name: 'Irina Hawk', mood: 'строга' },
+        { name: 'Ирина Хоук', mood: 'строга' },
+    ], DEFAULT_SETTINGS.modules, { userName: 'Diana', mains: ['Wyatt Hawk'], maxChars: 10 });
+    assert.equal(state.order.length, 3);
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);
