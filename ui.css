@@ -24583,12 +24583,15 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-panel.iw-theme-icq.iw-dark .iw-sign-nick { color: #7fd45e !important; }
 .iw-panel.iw-theme-telegram .iw-sign-nick { color: #2481cc !important; }
 .iw-panel.iw-theme-telegram.iw-dark .iw-sign-nick { color: #6ab3f3 !important; }
-/* в темах без каракулей (--iw-scribble: transparent) кружочки шагов на экране первого разбора берут акцент темы */
-.iw-panel:is(.iw-theme-sims, .iw-theme-vk, .iw-theme-telegram, .iw-theme-icq) .iw-quick-num {
-    border-color: var(--iw-label-color, var(--iw-ink));
+/* в темах без каракулей (--iw-scribble: transparent) и с белым заголовком шапки: все акценты, цифры ползунков, шаги, пины и заголовок живого листка берут --iw-label-color */
+.iw-panel:is(.iw-theme-sims, .iw-theme-vk, .iw-theme-telegram, .iw-theme-icq) :is(.iw-quick-num, .iw-range-val, .iw-quick-go, .iw-sketch-arrow, .iw-book-opt.done .iw-ico, .iw-trait-pinmark, .iw-spinner.spin, .iw-live-title) {
     color: var(--iw-label-color, var(--iw-ink));
 }
-.iw-panel:is(.iw-theme-sims, .iw-theme-vk, .iw-theme-telegram, .iw-theme-icq) .iw-qopt.on {
+.iw-panel:is(.iw-theme-sims, .iw-theme-vk, .iw-theme-telegram, .iw-theme-icq) :is(.iw-quick-num, .iw-qopt.on, .iw-qopt:hover) {
+    border-color: var(--iw-label-color, var(--iw-ink));
+}
+.iw-panel:is(.iw-theme-sims, .iw-theme-vk, .iw-theme-telegram, .iw-theme-icq) :is(.iw-want .iw-want-pin.on, .iw-trait-tool.on) {
+    background: var(--iw-label-color, var(--iw-ink));
     border-color: var(--iw-label-color, var(--iw-ink));
 }
 /* «Сейчас он / она …» — главная строка блока: не мельче названий эмоций под ней, во всех темах */
