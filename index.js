@@ -1,4 +1,4 @@
-// «Внутренний мир» — желания, страхи, настроение, мечта, черты и первое впечатление персонажей.
+﻿// «Внутренний мир» — желания, страхи, настроение, мечта, черты и первое впечатление персонажей.
 import {
     MODULES, MODEL_MODULES, MODULE_NAMES, normText, mergeSettings, emptyState, parseAnalysis, applyAnalysis, sameName, samePerson, swapPersona, decayState,
     buildSystemPrompt, buildUserPrompt, buildInjection, buildAttrInjection, cleanMessageText, mentioned,
@@ -29,7 +29,7 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const UPDATED = '29.11.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;

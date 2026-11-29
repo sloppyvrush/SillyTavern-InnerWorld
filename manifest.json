@@ -1,4 +1,4 @@
-{
+﻿{
     "display_name": "💭 Внутренний мир",
     "loading_order": 50,
     "requires": [],
@@ -6,7 +6,7 @@
     "js": "index.js",
     "css": "style.css",
     "author": "sloppyvrush",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "homePage": "https://github.com/sloppyvrush/SillyTavern-InnerWorld",
     "auto_update": false
 }
