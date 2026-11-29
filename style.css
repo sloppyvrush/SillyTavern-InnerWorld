@@ -591,3 +591,35 @@
    и эта тень просвечивала сквозь них — надпись темнела и мутнела. Здесь тень убираем. */
 .iw-settings .iw-drawer-title,
 .iw-settings .iw-drawer-title * { text-shadow: none !important; }
+
+/* ---------- Лог ошибок в панели расширений ---------- */
+.iw-form-st .iw-log-wrap { display: flex; flex-direction: column; gap: 8px; }
+.iw-form-st .iw-log-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; }
+.iw-form-st .iw-log-stats { font-size: .88em; opacity: .85; }
+.iw-form-st .iw-log-err-cnt { color: #ff6b6b; }
+.iw-form-st .iw-log-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.iw-form-st .iw-log-box {
+    max-height: 220px;
+    overflow: auto;
+    padding: 8px;
+    border-radius: 6px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, .18));
+    background: rgba(0, 0, 0, .2);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.4;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.iw-form-st .iw-log-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; padding: 3px 5px; border-radius: 4px; word-break: break-word; }
+.iw-form-st .iw-log-row.iw-log-error { background: rgba(220, 60, 60, .2); }
+.iw-form-st .iw-log-row.iw-log-warn { background: rgba(220, 160, 40, .18); }
+.iw-form-st .iw-log-time { opacity: .65; flex: none; }
+.iw-form-st .iw-log-lvl { font-weight: 700; font-size: 10px; padding: 1px 4px; border-radius: 3px; flex: none; background: rgba(255, 255, 255, .14); }
+.iw-form-st .iw-log-error .iw-log-lvl { background: rgba(220, 60, 60, .35); color: #ff8b8b; }
+.iw-form-st .iw-log-warn .iw-log-lvl { background: rgba(220, 160, 40, .35); color: #ffd166; }
+.iw-form-st .iw-log-scope { font-weight: 600; opacity: .85; flex: none; }
+.iw-form-st .iw-log-msg { flex: 1 1 140px; }
+.iw-form-st .iw-log-data { opacity: .75; font-size: 10.5px; }
+.iw-form-st .iw-log-empty { opacity: .7; font-family: inherit; padding: 6px 2px; }

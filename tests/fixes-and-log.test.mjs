@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, DEFAULT_SETTINGS } from '../src/core.js';
+import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
+import { settingsSchema, renderSettingsForm } from '../src/settings-ui.js';
+
+let n = 0;
+function test(name, fn) {
+    fn();
+    n++;
+}
+
+// 1. Логгер: скрытие секретов и базовые операции
+test('logger: redactString скрывает ключи, токены и пароли в URL', () => {
+    assert.equal(redactString('Authorization: Bearer secret_tok_123456'), 'Authorization: [СКРЫТО]');
+    assert.equal(redactString('key=sk-1234567890abcdef12345'), 'key=[СКРЫТО]');
+    assert.equal(redactString('key=AIzaSyA123456789012345678901'), 'key=[СКРЫТО]');
+    assert.equal(redactString('https://admin:mysecret@139.100.239.18:8000/'), 'https://[СКРЫТО]@139.100.239.18:8000/');
+});
+
+test('logger: sanitizeData скрывает поля apiKey/password/token в объектах', () => {
+    const clean = sanitizeData({
+        model: 'gemini-3.1-pro',
+        apiKey: 'sk-supersecret123456789',
+        nested: { password: '123', token: 'abc', ok: 'yes' },
+    });
+    assert.equal(clean.model, 'gemini-3.1-pro');
+    assert.equal(clean.apiKey, '[СКРЫТО]');
+    assert.equal(clean.nested.password, '[СКРЫТО]');
+    assert.equal(clean.nested.token, '[СКРЫТО]');
+    assert.equal(clean.nested.ok, 'yes');
+});
+
+test('logger: запись, статистика, экспорт и очистка', () => {
+    clearLogs();
+    logInfo('lore', 'Старт разбора', { apiKey: 'sk-should-be-hidden-12345', sources: ['card'] });
+    logWarn('lore', 'Предупреждение');
+    logError('analyze', 'Ошибка сети', { err: new Error('500 fail') });
+    const st = getLogStats();
+    assert.equal(st.total, 3);
+    assert.equal(st.errors, 1);
+    assert.equal(st.warns, 1);
+    const txt = formatLogText({ version: '1.0.0', apiKey: 'secret' });
+    assert.ok(txt.includes('Старт разбора'));
+    assert.ok(txt.includes('Ошибка сети'));
+    assert.ok(!txt.includes('sk-should-be-hidden'));
+    assert.ok(!txt.includes('"secret"'));
+    assert.ok(txt.includes('[СКРЫТО]'));
+    clearLogs();
+    assert.equal(getLogs().length, 0);
+});
+
+// 2. Баг мультибота / НПС из лорбука персоны
+test('buildRosterPrompt: обычный бот запрещает мультибот и людей из лорбука персоны в main', () => {
+    const { system } = buildRosterPrompt([{ title: 'Карточка: Витя', text: 'x' }], 'Ева', 'русском', { multi: false, botName: 'Витя' });
+    assert.ok(system.includes('НЕ мультибот'));
+    assert.ok(system.includes('максимум 1 имя'));
+    assert.ok(system.includes('лорбука персоны игрока'));
+});
+
+test('buildRosterPrompt: onlyPersona требует пустой main []', () => {
+    const { system } = buildRosterPrompt([{ title: 'Лорбук персоны игрока: Ева', text: 'x' }], 'Ева', 'русском', { multi: false, botName: 'Витя', onlyPersona: true });
+    assert.ok(system.includes('пустой массив []'));
+});
+
+test('mergeRoster: в обычном боте не добавляет лишнего main из fresh', () => {
+    const old = { main: ['Витя'], npc: [] };
+    const fresh = { main: ['Витя', 'Подруга из лорбука персоны'], npc: [{ name: 'Лёша' }] };
+    const mSingle = mergeRoster(old, fresh, { multi: false });
+    assert.deepEqual(mSingle.main, ['Витя']);
+    assert.equal(mSingle.npc.length, 1);
+
+    const mMulti = mergeRoster(old, fresh, { multi: true });
+    assert.deepEqual(mMulti.main, ['Витя', 'Подруга из лорбука персоны']);
+});
+
+// 3. Выборочный разбор
+test('buildSystemPrompt: onlyPersona исключает бота', () => {
+    const sys = buildSystemPrompt(DEFAULT_SETTINGS, {
+        botName: 'Витя',
+        userName: 'Ева',
+        trackNames: ['Витя'],
+        trackPersona: true,
+        onlyPersona: true,
+        onlyPersonaHasBooks: false,
+    });
+    assert.ok(sys.includes('ТОЛЬКО ПЕРСОНЫ ИГРОКА (Ева)'));
+    assert.ok(sys.includes('Главного персонажа карточки (Витя) и других героев НЕ разбирай'));
+});
+
+// 4. Вкладка «Лог ошибок» в настройках
+test('settingsSchema: вкладка «Лог ошибок» стоит сразу после «Инфоблок»', () => {
+    const ids = settingsSchema({}).map(s => s.id);
+    const ibIdx = ids.indexOf('infobar');
+    const logIdx = ids.indexOf('log');
+    assert.ok(ibIdx >= 0);
+    assert.equal(logIdx, ibIdx + 1);
+
+    const htmlDiary = renderSettingsForm(DEFAULT_SETTINGS, { variant: 'diary' });
+    assert.ok(htmlDiary.includes('Лог ошибок'));
+    assert.ok(htmlDiary.includes('data-iw-action="downloadLog"'));
+    assert.ok(htmlDiary.includes('data-iw-action="copyLog"'));
+    assert.ok(htmlDiary.includes('data-iw-action="clearLog"'));
+
+    const htmlSt = renderSettingsForm(DEFAULT_SETTINGS, { variant: 'st' });
+    assert.ok(htmlSt.includes('Лог ошибок'));
+    assert.ok(htmlSt.includes('data-iw-action="downloadLog"'));
+});
+
+console.log(`fixes-and-log: ${n} проверок прошло`);

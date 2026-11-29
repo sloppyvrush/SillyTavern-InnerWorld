@@ -24858,3 +24858,50 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-panel .iw-sims-tip.iw-tip-in { animation: iw-tip-in .45s ease both; }
 @keyframes iw-tip-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .iw-noanim .iw-panel .iw-sims-tip, .iw-panel.iw-noanim .iw-sims-tip { animation: none !important; }
+
+/* ---------- Лог ошибок (настройки) ---------- */
+.iw-log-wrap { display: flex; flex-direction: column; gap: 8px; }
+.iw-log-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; }
+.iw-log-stats { font-size: .86em; opacity: .82; }
+.iw-log-err-cnt { color: #d94343; }
+.iw-log-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.iw-log-box {
+    max-height: 240px;
+    overflow: auto;
+    padding: 8px;
+    border-radius: 8px;
+    border: 1px solid var(--iw-border, rgba(127, 127, 127, .3));
+    background: var(--iw-paper-alt, rgba(127, 127, 127, .07));
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.4;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.iw-log-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 5px;
+    padding: 3px 5px;
+    border-radius: 5px;
+    word-break: break-word;
+}
+.iw-log-row.iw-log-error { background: rgba(217, 67, 67, .14); }
+.iw-log-row.iw-log-warn { background: rgba(217, 155, 38, .14); }
+.iw-log-time { opacity: .6; flex: none; }
+.iw-log-lvl {
+    font-weight: 700;
+    font-size: 10px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    flex: none;
+    background: rgba(127, 127, 127, .18);
+}
+.iw-log-error .iw-log-lvl { background: rgba(217, 67, 67, .28); color: #e05252; }
+.iw-log-warn .iw-log-lvl { background: rgba(217, 155, 38, .28); color: #c78b18; }
+.iw-log-scope { font-weight: 600; opacity: .8; flex: none; }
+.iw-log-msg { flex: 1 1 140px; }
+.iw-log-data { opacity: .75; font-size: 10.5px; }
+.iw-log-empty { opacity: .68; font-family: inherit; font-size: .92em; padding: 6px 2px; }

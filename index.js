@@ -27,9 +27,10 @@ import { lifeText as lifeTextIb } from './src/core.js';
 import { simsTipAt, renderPanel, renderToast, renderGroupToast, renderInfobarHtml, ibShortName, renderErrorToast, renderFab, renderBooksField, setSignInfo, esc, orderOfBlocks } from './src/render.js';
 import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settings-ui.js';
 import { chatRequest, fetchModels, missingFields } from './src/api.js';
+import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
 const VERSION = '1.0.0';
-const UPDATED = '26.11.2026'; // дата последнего обновления — видна внизу дневника и настроек
+const UPDATED = '29.11.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
 
@@ -186,17 +187,30 @@ function mainNames() {
         for (const n of picked) if (n && !sameName(n, c.name1) && !outM.some(x => namesMatch(x, n) || namesLookAlike(x, n))) outM.push(n);
         if (outM.length) return outM;
     }
-    const names = [...(r.main || [])];
+    const names = [];
     if (c.groupId) {
+        names.push(...(r.main || []));
         const g = (c.groups || []).find(x => x.id === c.groupId);
         for (const av of (g && g.members) || []) {
             const ch = (c.characters || []).find(x => x.avatar === av);
             if (ch) names.push(ch.name.trim(), String(ch.avatar).replace(/\.[^.]+$/, ''));
         }
     } else {
+        // обычный бот (НЕ мультибот): главный герой строго один — персонаж карточки.
+        // Чужие имена из лорбука персоны или лишние записи из r.main сюда не попадают.
         const narrator = r.at && !(r.main || []).length;
         const ch = c.characters[c.characterId];
-        if (!narrator && ch) names.push(String(ch.name || '').trim(), String(ch.avatar || '').replace(/\.[^.]+$/, ''));
+        const chName = ch ? String(ch.name || '').trim() : '';
+        const chAv = ch ? String(ch.avatar || '').replace(/\.[^.]+$/, '') : '';
+        if (!narrator && ch) {
+            if (chName) names.push(chName);
+            if (chAv) names.push(chAv);
+            const matched = (r.main || []).find(m => m && ((chName && (namesMatch(m, chName) || namesLookAlike(m, chName))) || (chAv && (namesMatch(m, chAv) || namesLookAlike(m, chAv)))));
+            if (matched) names.push(matched);
+            else if (!chName && r.main && r.main[0]) names.push(r.main[0]);
+        } else if (r.main && r.main[0]) {
+            names.push(r.main[0]);
+        }
     }
     const out = [];
     for (const n of names) {
@@ -227,9 +241,18 @@ function npcCap() {
 const rosterWeight = e => npcWeight(null, e) + (e && e.relUser ? 4 : 0);
 
 function splitCast(state) {
+    const c = ctx();
+    const r = roster();
     const mn = mainNames();
     const pk = personaKeyOf(state);
-    const mainsInState = state.order.filter(k => k !== pk && isMain(k, mn));
+    let mainsInState = state.order.filter(k => k !== pk && isMain(k, mn));
+    // В обычном (не мультибот) чате главный герой строго один — лишние не превращают шапку в мультибот
+    if (!r.multi && !c.groupId && mainsInState.length > 1) {
+        const ch = c.characters && c.characters[c.characterId];
+        const chName = ch ? String(ch.name || '').trim() : '';
+        const best = (chName && mainsInState.find(k => namesMatch(k, chName) || namesLookAlike(k, chName))) || mainsInState[0];
+        mainsInState = [best];
+    }
     // пустая вкладка нужна, только если главного в дневнике ещё нет совсем (одна на персонажа карточки)
     const placeholders = mainsInState.length ? [] : mn.slice(0, 1);
     const mains = [...mainsInState, ...placeholders];
@@ -301,22 +324,25 @@ async function collectLoreSources(onlyBook = '') {
     const out = [];
     const chatText = chatTextAll();
     const names = [c.name2, c.name1, ...((roster() && roster().main) || [])].filter(Boolean);
+    const personaBookName = c.powerUserSettings && c.powerUserSettings.persona_description_lorebook;
     if (onlyBook) {
         try {
             const data = await c.loadWorldInfo(onlyBook);
             const text = loreText(data && data.entries, 14000, { chatText, names });
-            if (text) out.push({ title: `Лорбук: ${onlyBook}`, text });
+            const isPB = !!(personaBookName && onlyBook === personaBookName);
+            if (text) out.push({ title: `${isPB ? 'Лорбук персоны игрока' : 'Лорбук'}: ${onlyBook}`, text, srcKind: isPB ? 'personaBook' : 'book', bookName: onlyBook });
         } catch (e) {
             console.warn('[Внутренний мир] лорбук не прочитан', onlyBook, e);
+            logWarn('lore', 'Не удалось прочитать лорбук', { book: onlyBook, err: e });
         }
         return out;
     }
     const ch = c.characters && c.characters[c.characterId];
     const off = new Set(offBooks());
     const card = off.has('__card') ? '' : cardDescription(c);
-    if (card.trim()) out.push({ title: `Карточка: ${c.name2}`, text: cleanMessageText(card, 5000) });
+    if (card.trim()) out.push({ title: `Карточка: ${c.name2}`, text: cleanMessageText(card, 5000), srcKind: 'card' });
     const persona = !off.has('__persona') && c.powerUserSettings && c.powerUserSettings.persona_description;
-    if (persona) out.push({ title: `Игрок: ${c.name1}`, text: cleanMessageText(persona, 1500) });
+    if (persona) out.push({ title: `Игрок: ${c.name1}`, text: cleanMessageText(persona, 1500), srcKind: 'persona' });
 
     const books = new Set();
     const charBook = ch && ch.data && ch.data.extensions && ch.data.extensions.world;
@@ -327,8 +353,7 @@ async function collectLoreSources(onlyBook = '') {
         for (const b of (extra && extra.extraBooks) || []) books.add(b);
     } catch { /* нет доступа к доп. лорбукам */ }
     if (c.chatMetadata && c.chatMetadata.world_info) books.add(c.chatMetadata.world_info);
-    const personaBook = c.powerUserSettings && c.powerUserSettings.persona_description_lorebook;
-    if (personaBook) books.add(personaBook);
+    if (personaBookName) books.add(personaBookName);
     // снятые галочками привязанные лорбуки не читаем
     for (const b of off) books.delete(b);
     // лорбуки, отмеченные галочками для этого чата
@@ -338,12 +363,25 @@ async function collectLoreSources(onlyBook = '') {
         try {
             const data = await c.loadWorldInfo(name);
             const text = loreText(data && data.entries, per, { chatText, names });
-            if (text) out.push({ title: `Лорбук: ${name}`, text });
+            const isPB = !!(personaBookName && name === personaBookName);
+            if (text) out.push({ title: `${isPB ? 'Лорбук персоны игрока' : 'Лорбук'}: ${name}`, text, srcKind: isPB ? 'personaBook' : 'book', bookName: name });
         } catch (e) {
             console.warn('[Внутренний мир] лорбук не прочитан', name, e);
+            logWarn('lore', 'Не удалось прочитать лорбук', { book: name, err: e });
         }
     }
     return out;
+}
+
+function buildLoreScope(sources) {
+    const hasCard = sources.some(x => x.srcKind === 'card');
+    const hasPersona = sources.some(x => x.srcKind === 'persona');
+    const hasPersonaBook = sources.some(x => x.srcKind === 'personaBook');
+    const hasBotBooks = sources.some(x => x.srcKind === 'book');
+    const hasBooks = hasBotBooks || hasPersonaBook;
+    const onlyPersona = (hasPersona || hasPersonaBook) && !hasCard && !hasBotBooks;
+    const onlyBot = (hasCard || hasBotBooks) && !hasPersona && !hasPersonaBook;
+    return { hasCard, hasPersona, hasPersonaBook, hasBotBooks, hasBooks, onlyPersona, onlyBot, titles: sources.map(x => x.title) };
 }
 
 // Разбор карточки и лорбуков: список НПС (дополняется, а не заменяется) и сведения для главного персонажа.
@@ -354,34 +392,51 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false } = {}) {
     if (!key || !hasChat()) return notice('Сначала открой чат с персонажем.');
     if (rosterBusy || busy) return;
     const my = runId;
+    const t0 = Date.now();
     rosterBusy = true;
     busyKind = mode === 'all' ? 'all' : 'lore';
     status = book ? `Читаю лорбук «${book}»…` : 'Читаю карточку и лорбуки…';
     setLive({ kind: 'roster', stage: 'prep', t0: Date.now(), chars: [], len: 0 });
     renderAll();
     let sources = [];
+    let loreScope = null;
     let loreFp = '';
     try {
         sources = await collectLoreSources(book);
-        if (!sources.length) throw new Error(book ? 'в этом лорбуке нет включённых записей' : 'нечего читать: карточка и лорбук пустые');
+        if (!sources.length) throw new Error(book ? 'в этом лорбуке нет включённых записей' : 'нечего читать: ничего не отмечено или карточка и лорбуки пустые');
+        loreScope = buildLoreScope(sources);
+        const isMulti = !!(settings().rosters[key] && settings().rosters[key].multi);
+        logInfo('lore', `Старт разбора (${mode})`, {
+            book: book || null,
+            multi: isMulti,
+            off: offBooks(),
+            picked: pickedBooks(),
+            sources: sources.map(x => `${x.srcKind}:${x.title}(${x.text.length})`),
+            onlyPersona: loreScope.onlyPersona,
+            onlyBot: loreScope.onlyBot,
+        });
         // ничего не поменялось с прошлого разбора — новое не добавляем
         loreFp = hashStr(mode + '|' + sources.map(x => x.title + '\n' + x.text).join('\n'));
         const fp = chatMeta().fp || {};
         const sameLore = fp.lore === loreFp;
         const last0 = lastBotMessageId();
         const sameChat = last0 < 0 || (!!recordOf((c.chat || [])[last0]) && fp.chat === chatFp(last0));
-        if (sameLore && (mode === 'lore' || sameChat) && !missingPersona() && settings().rosters[key] && (settings().rosters[key].v || 0) >= ROSTER_V) {
+        const needPersonaCheck = (mode === 'all' || loreScope.hasPersona || loreScope.hasPersonaBook) && missingPersona();
+        if (sameLore && (mode === 'lore' || sameChat) && !needPersonaCheck && settings().rosters[key] && (settings().rosters[key].v || 0) >= ROSTER_V) {
             rosterBusy = false;
             busyKind = '';
             setLive(null);
             status = 'Ничего нового с прошлого разбора';
+            logInfo('lore', 'Пропуск разбора: ничего не изменилось', { mode });
             nothingNew(mode === 'lore' ? 'карточка и лорбуки' : 'чат, карточка и лорбуки');
             renderAll();
             return;
         }
         const rosterOld = !settings().rosters[key] || (settings().rosters[key].v || 0) < ROSTER_V;
-        if ((!sameLore || rosterOld) && (settings().showNpc !== false || !(settings().rosters[key] && settings().rosters[key].at))) {
-            const { system, user } = buildRosterPrompt(sources, c.name1, settings().language, { multi: !!(settings().rosters[key] && settings().rosters[key].multi) });
+        // Если отмечено ТОЛЬКО описание персоны без лорбуков — список НПС мира не перестраиваем
+        const needRosterCall = (!sameLore || rosterOld) && (settings().showNpc !== false || !(settings().rosters[key] && settings().rosters[key].at)) && !(loreScope.onlyPersona && !loreScope.hasPersonaBook);
+        if (needRosterCall) {
+            const { system, user } = buildRosterPrompt(sources, c.name1, settings().language, { multi: isMulti, botName: c.name2, onlyPersona: loreScope.onlyPersona });
             const rAsk = withBudget('roster');
             if (live) live.est = tokenEstimate(system, user, rAsk.responseLength);
             liveStage('think');
@@ -390,8 +445,27 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false } = {}) {
                 if (live) live.len = text.length;
             });
             const fresh = verifyAliases(parseRoster(raw, c.name1), sources.map(x => x.text).join('\n'));
+            // Защита от попадания НПС из лорбука персоны в main у обычного (не мультибот) бота
+            if (!isMulti) {
+                if (loreScope.onlyPersona) {
+                    for (const extraMain of fresh.main || []) {
+                        if (extraMain && !sameName(extraMain, c.name1) && !sameName(extraMain, c.name2) && !fresh.npc.some(n => namesMatch(n.name, extraMain))) {
+                            fresh.npc.push({ name: extraMain, aliases: [], g: 'n', who: '', traits: [], rel: '', relUser: '', dead: false, role: 'minor' });
+                        }
+                    }
+                    fresh.main = [];
+                } else if ((fresh.main || []).length > 1) {
+                    const keep = fresh.main.find(m => c.name2 && (namesMatch(m, c.name2) || namesLookAlike(m, c.name2))) || fresh.main[0];
+                    for (const extraMain of fresh.main) {
+                        if (extraMain !== keep && !namesMatch(extraMain, keep) && !fresh.npc.some(n => namesMatch(n.name, extraMain))) {
+                            fresh.npc.push({ name: extraMain, aliases: [], g: 'n', who: '', traits: [], rel: '', relUser: '', dead: false, role: 'minor' });
+                        }
+                    }
+                    fresh.main = keep ? [keep] : [];
+                }
+            }
             const old = settings().rosters[key];
-            const merged = old && old.at ? mergeRoster(old, fresh) : { main: fresh.main, npc: fresh.npc };
+            const merged = old && old.at ? mergeRoster(old, fresh, { multi: isMulti }) : { main: fresh.main, npc: fresh.npc };
             const books = new Set((old && old.books) || []);
             if (book) books.add(book);
             settings().rosters[key] = Object.assign({ main: merged.main, npc: merged.npc, at: Date.now(), books: [...books], v: ROSTER_V },
@@ -401,11 +475,13 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false } = {}) {
             rememberKnowledge(sources);
             status = `Знаю персонажей мира: ${merged.npc.length}`;
             historyCache.key = '';
+            logInfo('lore', 'Ростер обновлён', { main: merged.main, npcCount: merged.npc.length, ms: Date.now() - t0 });
         }
     } catch (err) {
         if ((err && err.cancelled) || my !== runId) return;
         console.error('[Внутренний мир]', err);
         const info = classifyError(err, { raw: lastCall.raw, budget: lastCall.budget, cut: looksCut(lastCall.raw), thinking: settings().thinking });
+        logError('lore', `Ошибка изучения: ${info.title}`, { err, kind: info.kind, rawLen: (lastCall.raw || '').length, budget: lastCall.budget });
         status = 'Не получилось изучить: ' + info.title;
         showError(info, { manual: true, what: 'Изучение лорбука' });
         setLive(null);
@@ -425,10 +501,11 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false } = {}) {
     }
     if (live) live.stage = 'prep';
     renderAll();
-    // сведения из карточки и лорбука — главному персонажу и тем, кто в сцене
+    // сведения из карточки и лорбука — только по отмеченным источникам
     const last = lastBotMessageId();
     if (last >= 0) {
-        await analyze(last, { manual: true, fromLore: sources.map(x => `[${x.title}]\n${x.text}`), kind: mode === 'all' ? 'all' : 'lore', keepLive: true });
+        const bookOnlySources = sources.filter(x => x.srcKind === 'book' || x.srcKind === 'personaBook').map(x => `[${x.title}]\n${x.text}`);
+        await analyze(last, { manual: true, fromLore: bookOnlySources, loreScope, kind: mode === 'all' ? 'all' : 'lore', keepLive: true });
     }
     if (my !== runId) return;
     chatMeta().fp = Object.assign({}, chatMeta().fp, { lore: loreFp });
@@ -1799,7 +1876,7 @@ function livePreview(raw, base, s, opts) {
     renderAll();
 }
 
-async function analyze(messageId, { manual = false, catchUp = null, fromLore = null, kind = 'chat', keepLive = false, study = null } = {}) {
+async function analyze(messageId, { manual = false, catchUp = null, fromLore = null, loreScope = null, kind = 'chat', keepLive = false, study = null } = {}) {
     const s = settings();
     const c = ctx();
     if (!MODEL_MODULES.some(m => s.modules[m])) {
@@ -1810,16 +1887,18 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         pending = { messageId, manual };
         return;
     }
+    const isLoreRun = !!(fromLore !== null || loreScope);
     // самый первый разбор этой карточки (даже автоматический после ответа бота) — сначала спросить, какая это карточка
-    if (!manual && !fromLore && !(await askCardMode())) return;
+    if (!manual && !isLoreRun && !(await askCardMode())) return;
     const chatId = c.getCurrentChatId && c.getCurrentChatId();
     const my = runId;
+    const t0 = Date.now();
     let raw = '';
     let budget = 0;
     busy = true;
     if (manual) busyKind = kind;
-    status = fromLore ? 'Дополняю дневник по карточке и лорбуку…' : 'Пишу в дневник…';
-    setLive({ kind: fromLore ? kind : (catchUp ? 'catchup' : 'chat'), stage: 'prep', t0: (live && live.t0) || Date.now(), chars: [], len: 0, hidden: !!(live && live.hidden) });
+    status = isLoreRun ? 'Дополняю дневник по карточке и лорбуку…' : 'Пишу в дневник…';
+    setLive({ kind: isLoreRun ? kind : (catchUp ? 'catchup' : 'chat'), stage: 'prep', t0: (live && live.t0) || Date.now(), chars: [], len: 0, hidden: !!(live && live.hidden) });
     // календаря у чата ещё нет — узнаём его одновременно с разбором, а не после: листок не закроется, пока всё не встанет
     let calP = null;
     if (s.clock !== false && hasChat() && calendarNeedsModel() && !clockBusy) {
@@ -1889,24 +1968,32 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         }
         const ros = roster();
         const mn = mainNames();
+        const selectiveLore = kind === 'lore' && !!loreScope;
+        const includeCard = loreScope ? loreScope.hasCard : !(kind !== 'chat' && offBooks().includes('__card'));
+        const includePersona = loreScope ? loreScope.hasPersona : !(kind !== 'chat' && offBooks().includes('__persona'));
+        const trackPersonaNow = s.persona !== false && !(selectiveLore && !loreScope.hasPersona && !loreScope.hasPersonaBook);
+        const onlyPersonaNow = !!(selectiveLore && loreScope.onlyPersona);
+        const onlyBotNow = !!(selectiveLore && loreScope.onlyBot);
         const info = {
             botName: c.name2,
             userName: c.name1,
-            card: kind !== 'chat' && offBooks().includes('__card') ? '' : cardText(c),
-            persona: kind !== 'chat' && offBooks().includes('__persona') ? '' : personaText(c),
+            card: includeCard ? cardText(c) : '',
+            persona: includePersona ? personaText(c) : '',
             trackNames: [c.name2, ...trackNames(s)],
-            trackPersona: s.persona !== false,
-            prevPersonas: s.persona !== false ? base.order.filter(k => base.characters[k] && base.characters[k].wasPersona).map(k => base.characters[k].name || k) : [],
+            trackPersona: trackPersonaNow,
+            onlyPersona: onlyPersonaNow,
+            onlyPersonaHasBooks: !!(onlyPersonaNow && loreScope.hasPersonaBook),
+            prevPersonas: trackPersonaNow ? base.order.filter(k => base.characters[k] && base.characters[k].wasPersona).map(k => base.characters[k].name || k) : [],
             messages: msgs,
             mainNames: mn,
             typeHints: typeHintsFor(mn),
             studyNames: study || null,
             catchUp,
-            fromLore: !!fromLore,
+            fromLore: isLoreRun,
             kind,
-            loreMain: fromLore ? fromLore.map(t => cleanMessageText(t, 6000)).slice(0, 6) : [],
+            loreMain: fromLore && fromLore.length ? fromLore.map(t => cleanMessageText(t, 6000)).slice(0, 6) : [],
             history,
-            knownNames: s.showNpc === false ? [] : [...(ros.main || []), ...(ros.npc || []).map(e => e.name).filter(n => !isIgnored(n))].slice(0, 40),
+            knownNames: (s.showNpc === false || (selectiveLore && !loreScope.hasBooks)) ? [] : [...(ros.main || []), ...(ros.npc || []).map(e => e.name).filter(n => !isIgnored(n))].slice(0, 40),
             ignored: ignoredNames(),
             lore: [],
             clockNow: kind !== 'lore' && s.clock !== false ? (syncClockFromChat(), clockForAnalysis(messageId)) : '',
@@ -1914,6 +2001,22 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             love: loveScoreInfo(),
             hasGifts: Object.values(base.characters || {}).some(ch => ch && (ch.buffs || []).some(b => b.kind === 'gift')),
         };
+        logInfo('analyze', `Старт анализа (${kind})`, {
+            mesId: messageId,
+            manual,
+            multi: !!ros.multi,
+            mainNames: mn,
+            includeCard,
+            includePersona,
+            trackPersona: trackPersonaNow,
+            onlyPersona: onlyPersonaNow,
+            onlyBot: onlyBotNow,
+            loreBooks: info.loreMain.length,
+            msgs: msgs.length,
+            source: s.source,
+            apiKind: s.source === 'custom' ? s.apiKind : 'main',
+            model: s.source === 'custom' ? (s.apiModel || '') : '',
+        });
         // экономия: в запрос идут только те, кто есть в последнем обмене репликами
         const recent = [];
         for (let i = messageId; i >= 0 && recent.length < 2; i--) {
@@ -1929,15 +2032,30 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         let present = null;
         if (s.onlyPresent && base.order.length) present = base.order.filter(inScene);
         // персона игрока всегда «в сцене»: это её реплики
-        const pk = s.persona !== false ? personaKeyOf(base) : null;
+        const pk = trackPersonaNow ? personaKeyOf(base) : null;
         if (present && pk && !present.includes(pk)) present.push(pk);
+        // Выборочный разбор ТОЛЬКО персоны: ограничиваем контекст только персоной (и её НПС, если отмечен её лорбук)
+        if (onlyPersonaNow && base.order.length) {
+            present = base.order.filter(k => {
+                if (k === pk) return true;
+                if (!loreScope.hasPersonaBook) return false;
+                const entry = ros.find(k);
+                return !!(entry && entry.relUser && !isMain(k, mn));
+            });
+        } else if (onlyBotNow && base.order.length) {
+            present = (present || base.order).filter(k => k !== pk);
+        }
         // НПС с пустым профилем (завели, но ни черт, ни желаний, ни страхов, ни мечты): дозаполняем основу понемногу —
         // при разборе лорбука и «всё сразу» до 6 за раз, при обычном разборе чата — по 2, самые важные первыми
-        if (s.showNpc !== false) {
+        if (s.showNpc !== false && !(selectiveLore && !loreScope.hasBooks)) {
             const mods = s.modules || {};
             const hollow = k => {
                 const ch = base.characters && base.characters[k];
                 if (!ch || ch.persona || ch.met === false || isShortRecord(ch) || isMain(ch.name, mainNames())) return false;
+                if (onlyPersonaNow) {
+                    const entry = ros.find(k);
+                    if (!entry || !entry.relUser) return false;
+                }
                 const gaps = [mods.traits !== false && !(ch.traits || []).length, mods.wants !== false && !(ch.wants || []).some(w => w.status === 'active'),
                     mods.fears !== false && !(ch.fears || []).some(f => f.status === 'active'), mods.dream !== false && !ch.dream].filter(Boolean).length;
                 return gaps >= 2;
@@ -1960,11 +2078,13 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         const plainChat = kind === 'chat' && !(catchUp && catchUp.length);
         const seenInChat = plainChat ? new Set(historySeen().seen.map(e => e.name)) : null;
         const acqEntries = [];
-        if (s.showNpc !== false) {
+        if (s.showNpc !== false && !(selectiveLore && !loreScope.hasBooks)) {
             info.acquainted = [];
             for (const e of byWeight(ros.npc || [])) {
                 if (npcRoom <= 0) break;
                 if (!e.rel && !e.relUser) continue;
+                if (onlyPersonaNow && !e.relUser) continue;
+                if (onlyBotNow && !e.rel) continue;
                 if (plainChat && !e.relUser && !seenInChat.has(e.name)) continue;
                 if (isIgnored(e.name)) continue;
                 if (base.order.some(k => rosterFind(ros, k) === e || namesMatch(k, e.name))) continue;
@@ -1976,7 +2096,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             }
         }
         // НПС из лорбука, которые впервые пришли в сцену: даём модели их описание
-        if (s.showNpc !== false) {
+        if (s.showNpc !== false && !selectiveLore) {
             for (const e of byWeight(ros.npc || [])) {
                 if (npcRoom <= 0) break;
                 if (base.order.some(k => rosterFind(ros, k) === e)) continue;
@@ -2087,7 +2207,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             }
         }
         // знакомые персоны ещё до истории, которых модель всё равно пропустила, — заводим сами: карточка «знакомы лично»
-        {
+        if (!onlyBotNow) {
             for (const e of acqEntries) {
                 if (!e.relUser) continue;
                 if (base.order.some(k => namesMatch(k, e.name)) || fresh.some(f => namesMatch(f.name, e.name))) continue;
@@ -2096,7 +2216,17 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
                 fresh.push(rec);
             }
         }
-        if (s.showNpc === false) fresh = fresh.filter(x => isMain(x.name, mn));
+        // Жёсткий фильтр выборочного разбора: не трогаем неотмеченные источники
+        if (onlyPersonaNow) {
+            fresh = fresh.filter(x => {
+                if (sameName(x.name, c.name1)) return true;
+                if (isMain(x.name, mn)) return false;
+                return !!loreScope.hasPersonaBook;
+            });
+        } else if (onlyBotNow) {
+            fresh = fresh.filter(x => !sameName(x.name, c.name1));
+        }
+        if (s.showNpc === false) fresh = fresh.filter(x => isMain(x.name, mn) || (trackPersonaNow && sameName(x.name, c.name1)));
         if (ignoredNames().length) fresh = fresh.filter(x => isMain(x.name, mn) || sameName(x.name, c.name1) || !isIgnored(x.name));
         if (s.track === 'bot') fresh = fresh.filter(x => sameName(x.name, c.name2));
         if (s.track === 'list') {
@@ -2104,6 +2234,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             fresh = fresh.filter(x => allowed.some(n => sameName(n, x.name)));
         }
         if (!fresh.length) throw new Error('Модель не вернула ни одного персонажа');
+        logInfo('analyze', `Анализ завершён (${kind})`, { chars: fresh.map(x => x.name), rawLen: (raw || '').length, budget, ms: Date.now() - t0 });
         evBatch = [];
         const { state, events: rawEvents } = applyAnalysis(base, fresh, s.modules, { maxChars: Number(s.maxChars) || 4, userName: c.name1, mains: mn, noChat: !(msgs && msgs.length), mesId: messageId, points: s.points !== false, claimWants: s.points !== false && s.claimAuto !== true, persona: s.persona !== false, rebuild: kind !== 'chat' || !!(catchUp && catchUp.length), force: study || null });
         // дозаполненным НПС не в сцене новые желания, страхи и черты всплывашками не объявляем — это основа, а не событие
@@ -2179,6 +2310,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         if (err && err.cancelled) return;
         console.error('[Внутренний мир]', err);
         const info = classifyError(err, { raw, budget, cut: looksCut(raw) && /JSON|испорчен|персонаж/.test(String(err && err.message)), thinking: settings().thinking });
+        logError('analyze', `Ошибка анализа (${kind}): ${info.title}`, { err, kind: info.kind, rawLen: (raw || '').length, budget, ms: Date.now() - t0 });
         status = 'Не получилось: ' + info.title;
         showError(info, { manual });
     } finally {
@@ -2344,6 +2476,9 @@ function showEvent(ev, delay = 0) {
 // При автоматическом разборе одна и та же ошибка не всплывает чаще раза в 2 минуты.
 const lastErrShown = {};
 function showError(info, { manual = false, what = '' } = {}) {
+    if (info && info.kind !== 'test') {
+        logError('error', `${what ? what + ': ' : ''}${info.title || 'Ошибка'}`, { kind: info.kind, text: info.text || '' });
+    }
     const now = Date.now();
     if (!manual && lastErrShown[info.kind] && now - lastErrShown[info.kind] < 120000) return;
     lastErrShown[info.kind] = now;
@@ -5158,6 +5293,7 @@ function toggleOffBook(key) {
     else list.add(key);
     meta.off = [...list];
     ctx().saveMetadataDebounced?.();
+    logInfo('books', `Переключён источник: ${key}`, { enabled: !list.has(key), off: meta.off });
     return !list.has(key); // true — снова отмечено
 }
 
@@ -5304,11 +5440,58 @@ async function onSettingsAction(action, el) {
     if (action === 'study') {
         await studyLore({ mode: 'lore' });
         openPanel();
+    } else if (action === 'downloadLog') {
+        const meta = safeLogMeta();
+        const text = formatLogText(meta);
+        const now = new Date();
+        const p = n => String(n).padStart(2, '0');
+        const fname = `inner-world-log-${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}_${p(now.getHours())}-${p(now.getMinutes())}.txt`;
+        const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fname;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1000);
+        notice('Лог скачан: ' + fname);
+    } else if (action === 'copyLog') {
+        const text = formatLogText(safeLogMeta());
+        try {
+            await navigator.clipboard.writeText(text);
+            notice('Лог скопирован в буфер обмена');
+        } catch {
+            notice('Не удалось скопировать — воспользуйся кнопкой «Скачать лог»');
+        }
+    } else if (action === 'clearLog') {
+        clearLogs();
+        notice('Лог очищен');
+        refreshForms();
     } else if (action === 'reset') {
         await resetChat();
     } else if (action === 'resetSettings') {
         await resetAllSettings();
     }
+}
+
+function safeLogMeta() {
+    const s = settings();
+    const r = hasChat() ? roster() : null;
+    return {
+        version: VERSION,
+        updated: UPDATED,
+        source: s.source,
+        apiKind: s.source === 'custom' ? s.apiKind : 'main',
+        model: s.source === 'custom' ? (s.apiModel || '') : '',
+        budgetMode: s.budgetMode,
+        thinking: s.thinking,
+        showNpc: s.showNpc !== false,
+        persona: s.persona !== false,
+        multi: !!(r && r.multi),
+        theme: s.theme,
+        offBooks: hasChat() ? offBooks() : [],
+        pickedBooks: hasChat() ? pickedBooks() : [],
+    };
 }
 
 function addSettings() {
@@ -5428,6 +5611,7 @@ async function onChatChanged() {
 }
 
 function init() {
+    logInfo('app', 'Расширение загружено', { version: VERSION, updated: UPDATED });
     const c = ctx();
     const ev = c.eventTypes || c.event_types;
     settings();
@@ -5473,5 +5657,6 @@ jQuery(() => {
         init();
     } catch (e) {
         console.error('[Внутренний мир] не запустилось', e);
+        logError('app', 'Ошибка запуска расширения', { err: e });
     }
 });
