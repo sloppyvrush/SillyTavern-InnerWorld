@@ -152,4 +152,19 @@ test('parseRoster и applyAnalysis: не создают дубликаты од�
     assert.equal(state.order.length, 3);
 });
 
+// 7. Мемы (.iw-mr-row без white-space: nowrap), удаление неразобранных НПС и запрет выдумывать фамилии
+test('ui.css: .iw-mr-row b переносит длинный текст и не сплющивает левую колонку', () => {
+    const css = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    const rowB = css.match(/\.iw-mr-row b\s*\{[^}]*\}/);
+    assert.ok(rowB && rowB[0].includes('white-space: normal') && rowB[0].includes('max-width:'));
+});
+
+test('render.js и core.js: у неразобранных НПС есть крестик удаления, а промпт запрещает выдумывать фамилии', () => {
+    const renderSrc = fs.readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
+    const seenBlock = renderSrc.slice(renderSrc.indexOf('for (const e of seenOnly)'), renderSrc.indexOf('const unknownTiles'));
+    assert.ok((seenBlock.match(/data-iw-npcx=/g) || []).length >= 2);
+    const { system } = buildRosterPrompt([{ title: 'Карточка: Витя', text: 'x' }], 'Ева');
+    assert.ok(system.includes('НИКОГДА не выдумывай'));
+});
+
 console.log(`fixes-and-log: ${n} проверок прошло`);

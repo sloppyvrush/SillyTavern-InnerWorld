@@ -1718,6 +1718,7 @@ export function renderNpcList({ state, npcKeys, roster, rosterBusy, avatarFor, s
             + ' Кнопка «разобрать» заведёт карточку: характер, желания, страхи, мечта. Отношение к тебе появится после встречи в сцене.';
         cards.push(npcTile({
             tag: 'div', cls: `seen${e.checked ? ' checked' : ''}`, title: tip,
+            x: `<span class="iw-npc-x" data-iw-npcx="${esc(e.name)}" role="button" tabindex="0" title="Убрать из НПС" aria-label="Убрать ${esc(e.name)} из НПС">${icon('x')}</span>`,
             face: npcBadge(badgeInfo(e, e)), name: e.name,
             mood: e.checked ? gw(g, 'не появлялся в сцене', 'не появлялась в сцене', 'не появлялся в сцене') : 'Ещё не разобран', moodMark: true, who: e.who,
             action: `<button type="button" class="iw-npc-study" data-iw-npc-study="${esc(e.name)}" title="Завести карточку: характер, желания, страхи, мечта">${icon('rotate')}<span>разобрать</span></button>`,
@@ -1733,6 +1734,7 @@ export function renderNpcList({ state, npcKeys, roster, rosterBusy, avatarFor, s
         const tie = e.relUser ? `тебе — ${e.relUser}` : `знакомы с героем: ${e.rel}`;
         cards.push(npcTile({
             tag: 'div', cls: 'seen known', title: `${e.name}: ${tie}. В сцене ${gw(g, 'ещё не появлялся', 'ещё не появлялась', 'ещё не появлялся')}.`,
+            x: `<span class="iw-npc-x" data-iw-npcx="${esc(e.name)}" role="button" tabindex="0" title="Убрать из НПС" aria-label="Убрать ${esc(e.name)} из НПС">${icon('x')}</span>`,
             face: npcBadge(badgeInfo(e, e)), name: e.name, mood: gw(g, 'ещё не появлялся', 'ещё не появлялась', 'ещё не появлялся'), moodMark: true, who: e.who,
             action: `<button type="button" class="iw-npc-study" data-iw-npc-study="${esc(e.name)}" title="Завести карточку заранее: характер, желания, страхи, мечта">${icon('rotate')}<span>разобрать</span></button>`,
         }));

@@ -4344,12 +4344,38 @@ async function onPanelClick(e) {
         return renderAll();
     }
     if (t.dataset.iwNpcx || t.dataset.iwForget) {
-        // убрать персонажа: только сейчас (вернётся, когда снова придёт в сцену) или навсегда.
+        // убрать персонажа: разобранного — из дневника, неразобранного — из списка НПС / ростера.
         // Одинаково из списка НПС и из настроек «Этот чат»; экран, где был игрок, не меняется.
         const key = t.dataset.iwNpcx || t.dataset.iwForget;
         const state = currentState();
         const ch = state.characters[key];
-        if (!ch) return;
+        if (!ch) {
+            // Неразобранный НПС из ростера (карточки/лорбука)
+            const rKey = rosterKey();
+            const rObj = rKey && settings().rosters[rKey];
+            const entry = rObj && (rObj.npc || []).find(e => sameName(e.name, key));
+            const name = (entry && entry.name) || key;
+            if (!entry) return;
+            const res = await iwDialog({
+                title: `Убрать ${name} из списка НПС?`,
+                html: `<p class="iw-modal-text"><b>Скрыть в этом чате</b> — ${esc(name)} уйдёт в «Забыты навсегда» и больше не будет показываться здесь (можно вернуть внизу списка НПС).</p><p class="iw-modal-text"><b>Удалить из ростера</b> — убрать ${esc(name)} из изученного списка лорбука целиком (полезно, если модель выдумала лишнее имя или неправильную фамилию).</p>`,
+                buttons: [{ text: 'Скрыть в этом чате', value: 1, kind: 'main' }, { text: 'Удалить из ростера', value: 2, kind: 'danger' }, { text: 'Отмена', value: null }],
+            });
+            if (res !== 1 && res !== 2) return;
+            const meta = chatMeta();
+            meta.ignored = [...ignoredNames().filter(n => !sameName(n, name)), name];
+            if (res === 2 && rObj && Array.isArray(rObj.npc)) {
+                rObj.npc = rObj.npc.filter(e => !sameName(e.name, name));
+                saveSettings();
+            }
+            historyCache.key = '';
+            meta.fp = {};
+            ctx().saveMetadataDebounced?.();
+            syncSettingsForm();
+            logInfo('npc', res === 2 ? `Неразобранный НПС удалён из ростера: ${name}` : `Неразобранный НПС скрыт в чате: ${name}`);
+            notice(res === 2 ? `${name}: удалён из списка лорбука` : `${name}: скрыт в этом чате`);
+            return renderAll();
+        }
         const res = await iwDialog({ title: `Убрать ${ch.name} из дневника?`, html: `<p class="iw-modal-text"><b>Только сейчас</b> — запись пропадёт, но если ${esc(ch.name)} снова появится в сцене, она заведётся заново.</p><p class="iw-modal-text"><b>Навсегда</b> — в этом чате ${esc(ch.name)} больше не попадёт ни в записи, ни в списки. Вернуть можно внизу списка НПС или в настройках, раздел «Этот чат», — с чистого листа.</p>`, buttons: [{ text: 'Только сейчас', value: 1, kind: 'main' }, { text: 'Навсегда', value: 2, kind: 'danger' }, { text: 'Отмена', value: null }] });
         if (res !== 1 && res !== 2) return;
         delete state.characters[key];
