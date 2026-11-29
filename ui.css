@@ -8867,17 +8867,22 @@ ol {
 
 .iw-quick-num {
     flex: none;
-    display: inline-grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    box-sizing: border-box;
     width: 28px;
     height: 28px;
+    padding: 0;
     border: 2px solid var(--iw-scribble);
     border-radius: 50% 46% 52% 48%;
     color: var(--iw-scribble);
-    font-family: var(--iw-title-font);
-    font-size: 17px;
+    font-family: var(--iw-body-font);
+    font-size: 14px;
     font-weight: 700;
     line-height: 1;
+    font-variant-numeric: tabular-nums;
 }
 
 .iw-quick-body {
@@ -8906,6 +8911,13 @@ ol {
 }
 
 .iw-qopt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    box-sizing: border-box;
+    min-width: 34px;
+    min-height: 30px;
     padding: 5px 11px;
     border: 1.5px solid color-mix(in srgb, var(--iw-ink) 35%, transparent);
     border-radius: 999px;
@@ -8913,7 +8925,8 @@ ol {
     color: var(--iw-ink);
     font: inherit;
     font-size: .88em;
-    line-height: 1.2;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
     cursor: pointer;
     transition: background .15s, border-color .15s;
 }
