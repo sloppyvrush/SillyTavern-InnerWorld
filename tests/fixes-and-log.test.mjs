@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, samePerson, namesMatch, parseRoster, applyAnalysis, emptyState, DEFAULT_SETTINGS } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, samePerson, namesMatch, parseRoster, applyAnalysis, emptyState, responseBudget, DEFAULT_SETTINGS } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { settingsSchema, renderSettingsForm } from '../src/settings-ui.js';
 
@@ -165,6 +165,15 @@ test('render.js и core.js: у неразобранных НПС есть кре
     assert.ok((seenBlock.match(/data-iw-npcx=/g) || []).length >= 2);
     const { system } = buildRosterPrompt([{ title: 'Карточка: Витя', text: 'x' }], 'Ева');
     assert.ok(system.includes('НИКОГДА не выдумывай'));
+});
+
+// 8. Бюджет токенов: высокий budgetCap реально даёт запас для думающих моделей и профилей + cutBoost
+test('responseBudget: поднятый budgetCap и профиль получают достаточный запас токенов', () => {
+    const prof = { ...DEFAULT_SETTINGS, source: 'custom', apiKind: 'profile', budgetMode: 'auto', budgetCap: 32000 };
+    assert.equal(responseBudget(prof, { kind: 'chat', mains: 2, npcs: 1, model: 'google/gemini-3.8-flash' }), 32000);
+    const defProf = { ...DEFAULT_SETTINGS, source: 'custom', apiKind: 'profile', budgetMode: 'auto', budgetCap: 16000 };
+    assert.ok(responseBudget(defProf, { kind: 'chat', mains: 2, npcs: 1, model: 'google/gemini-3.8-flash' }) >= 12000);
+    assert.equal(responseBudget(defProf, { kind: 'chat', mains: 1, npcs: 0, model: 'plain-model', boost: 12000 }), 16000);
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

@@ -530,7 +530,7 @@ export function includeBodyWithThinking(body, level) {
 
 // Новые версии тоже думают: Gemini 3/4 (Argon), GLM 4.5+ и 5, DeepSeek V3.1+/V4, Kimi K2/K3, Grok 3+, Qwen 3 и т. д.
 export const THINKING_MODEL = /gemini-(2\.5|[3-9])|think|reason|deepseek-(r|v3\.[1-9]|v[4-9])|-r1\b|\bo[134](-|$)|gpt-[5-9]|qwq|qwen-?[3-9]|kimi-k[2-9]|glm-(4\.[5-9]|[5-9])|grok-[3-9]|magistral|claude-(opus|sonnet)-[4-9]|claude-3[.-]7|claude-[a-z-]*thinking/i;
-export function responseBudget(s, { kind = 'chat', mains = 1, npcs = 0, model = '' } = {}) {
+export function responseBudget(s, { kind = 'chat', mains = 1, npcs = 0, model = '', boost = 0 } = {}) {
     if (s.budgetMode === 'fixed') return Math.min(TOKENS_MAX, Math.max(TOKENS_MIN, Number(s.responseLength) || 4000));
     const cap = Math.min(TOKENS_MAX, Math.max(2000, Number(s.budgetCap) || 16000));
     const on = MODEL_MODULES.filter(m => s.modules && s.modules[m]).length / MODEL_MODULES.length;
@@ -545,7 +545,21 @@ export function responseBudget(s, { kind = 'chat', mains = 1, npcs = 0, model = 
         const per = Math.max(1, mains) * 900 + Math.max(0, npcs) * 450;
         need = 600 + per * Math.max(0.3, on) * (kind === 'chat' ? 1 : 1.6);
     }
-    if (THINKING_MODEL.test(model || '')) need += kind === 'test' ? 1500 : (kind === 'chat' ? 4000 : 5000); // место на размышления: Gemini 3/4 думает тысячами токенов
+    const isThinking = THINKING_MODEL.test(model || '');
+    const isProfile = s.source === 'custom' && s.apiKind === 'profile';
+    // Думающие модели и подключения через «Профиль» (где таверна сама задаёт reasoning) тратят много токенов на размышления
+    if (isThinking) {
+        const heavy = isProfile || s.thinking === 'chat';
+        need += kind === 'test' ? 1500 : (kind === 'chat' ? (heavy ? 10000 : 6000) : (heavy ? 12000 : 8000));
+    } else if (isProfile && kind !== 'test') {
+        need += 4000;
+    }
+    // Если пользователь сам поднял потолок выше 16 000 — для думающих моделей и профилей отдаём полный потолок,
+    // чтобы поднятие «Потолка на один ответ» реально помогало (платится всё равно только за написанное).
+    if (cap > 16000 && kind !== 'test' && (isThinking || isProfile)) {
+        need = Math.max(need, cap);
+    }
+    if (boost > 0 && kind !== 'test') need += boost;
     return Math.min(cap, Math.max(1500, Math.ceil(need / 100) * 100));
 }
 

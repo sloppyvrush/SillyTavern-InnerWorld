@@ -29,7 +29,7 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 const UPDATED = '29.11.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
@@ -1551,9 +1551,10 @@ function tokenEstimate(system, user, limit) {
     return { prompt: Math.round((String(system || '').length + String(user || '').length) / 3.2), limit: Number(limit) || 0, auto: settings().budgetMode !== 'fixed' };
 }
 
+let cutBoost = 0;
 function withBudget(kind, counts = {}) {
     const s = settings();
-    return Object.assign({}, s, { responseLength: responseBudget(s, Object.assign({ kind, model: modelName(s) }, counts)) });
+    return Object.assign({}, s, { responseLength: responseBudget(s, Object.assign({ kind, model: modelName(s), boost: cutBoost }, counts)) });
 }
 
 function modelName(s) {
@@ -2021,7 +2022,9 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             msgs: msgs.length,
             source: s.source,
             apiKind: s.source === 'custom' ? s.apiKind : 'main',
-            model: s.source === 'custom' ? (s.apiModel || '') : '',
+            model: modelName(s),
+            budgetMode: s.budgetMode,
+            budgetCap: s.budgetCap,
         });
         // экономия: в запрос идут только те, кто есть в последнем обмене репликами
         const recent = [];
@@ -2184,7 +2187,9 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         liveStage('done');
         if (chatId && c.getCurrentChatId && ctx().getCurrentChatId() !== chatId) return; // чат сменился
         if (looksCut(raw)) {
+            cutBoost = Math.min(TOKENS_MAX, cutBoost + 8000);
             console.warn('[Внутренний мир] ответ модели оборвался', String(raw || '').slice(-300));
+            logWarn('analyze', 'Ответ модели оборвался, увеличиваю запас для следующих запросов', { budget, cutBoost, rawLen: (raw || '').length });
             showError(classifyError(null, { cut: true, budget, thinking: settings().thinking }), { manual });
         }
         let fresh = parseAnalysis(raw, { manualTurns: s.moodMode === 'manual' ? s.moodTurns : null });
@@ -5520,8 +5525,10 @@ function safeLogMeta() {
         updated: UPDATED,
         source: s.source,
         apiKind: s.source === 'custom' ? s.apiKind : 'main',
-        model: s.source === 'custom' ? (s.apiModel || '') : '',
+        model: modelName(s),
         budgetMode: s.budgetMode,
+        budgetCap: s.budgetCap,
+        responseLength: s.responseLength,
         thinking: s.thinking,
         showNpc: s.showNpc !== false,
         persona: s.persona !== false,
