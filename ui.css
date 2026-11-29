@@ -24581,6 +24581,16 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-panel.iw-theme-sims.iw-dark .iw-sign-nick { color: #7fb4ee !important; }
 .iw-panel.iw-theme-icq .iw-sign-nick { color: #2f7d1d !important; }
 .iw-panel.iw-theme-icq.iw-dark .iw-sign-nick { color: #7fd45e !important; }
+.iw-panel.iw-theme-telegram .iw-sign-nick { color: #2481cc !important; }
+.iw-panel.iw-theme-telegram.iw-dark .iw-sign-nick { color: #6ab3f3 !important; }
+/* в темах без каракулей (--iw-scribble: transparent) кружочки шагов на экране первого разбора берут акцент темы */
+.iw-panel:is(.iw-theme-sims, .iw-theme-vk, .iw-theme-telegram, .iw-theme-icq) .iw-quick-num {
+    border-color: var(--iw-label-color, var(--iw-ink));
+    color: var(--iw-label-color, var(--iw-ink));
+}
+.iw-panel:is(.iw-theme-sims, .iw-theme-vk, .iw-theme-telegram, .iw-theme-icq) .iw-qopt.on {
+    border-color: var(--iw-label-color, var(--iw-ink));
+}
 /* «Сейчас он / она …» — главная строка блока: не мельче названий эмоций под ней, во всех темах */
 /* крупнее названий эмоций под ней, но спокойнее заголовка блока */
 .iw-panel .iw-b-mood .iw-mood-now { font-size: max(15px, calc(var(--iw-sub-size, 20px) * .92)) !important; line-height: 1.25; gap: 4px 10px; align-items: center; }
