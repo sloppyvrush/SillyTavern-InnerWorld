@@ -2,6 +2,7 @@
 import { achPctLabel, TOKENS_MIN, TOKENS_MAX, MODULES, MODULE_NAMES, EXTRA_MODULES, catchUpTokens, applyAttrPower, CONTEXT_OPTIONS, CATCHUP_OPTIONS, BUDGET_CAP_OPTIONS, RESPONSE_LENGTH_OPTIONS, THINKING_OPTIONS, ACH_RATE_NAMES, DEFAULT_SETTINGS, TOAST_KINDS } from './core.js';
 import { THEMES, THEME_IDS, THEME_SWATCHES, THEME_CARDS, THEME_VARIANTS, themeFamily, icon } from './themes.js';
 import { API_KINDS } from './api.js';
+import { getLogStats, renderLogPreview } from './logger.js';
 
 function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -158,6 +159,13 @@ export function settingsSchema(ctx = {}) {
                 { type: 'toggle', key: 'ibSoon', label: 'Ближайшие праздники и дни рождения', show: s => s.infobar !== false },
             ],
         },
+        {
+            id: 'log',
+            title: 'Лог ошибок',
+            fields: [
+                { type: 'log', label: 'Локальный журнал действий и ошибок', hint: 'Хранится только у тебя в браузере и никуда не отправляется. API-ключи, пароли и тексты переписки сюда не попадают. Если что-то пошло не так — скачай лог и отправь его автору.' },
+            ],
+        },
     ];
 }
 
@@ -287,6 +295,27 @@ export function renderSettingsForm(s, { variant = 'st', profiles = [], models = 
             }
             if (f.type === 'buttons') {
                 return `<div class="iw-f iw-f-buttons"${hidden}>${f.buttons.map(b => `<div class="iw-f-btn"><button type="button" class="${st ? 'menu_button' : 'iw-btn'}${b.danger ? ' iw-danger' : ''}" data-iw-action="${b.id}">${esc(b.label)}</button>${b.hint ? `<small class="iw-f-hint">${esc(b.hint)}</small>` : ''}</div>`).join('')}</div>`;
+            }
+            if (f.type === 'log') {
+                const stats = getLogStats();
+                const items = renderLogPreview(40);
+                const btn = st ? 'menu_button' : 'iw-btn';
+                const rows = items.length
+                    ? items.map(it => `<div class="iw-log-row iw-log-${esc(it.level)}"><span class="iw-log-time">${esc(it.time)}</span><span class="iw-log-lvl">${it.level === 'error' ? 'ERR' : it.level === 'warn' ? 'WARN' : 'INFO'}</span><span class="iw-log-scope">${esc(it.scope)}</span><span class="iw-log-msg">${esc(it.msg)}${it.data ? ` <code class="iw-log-data">${esc(it.data)}</code>` : ''}</span></div>`).join('')
+                    : '<div class="iw-log-empty">Записей пока нет. Как только расширение начнёт работу или случится ошибка, события появятся здесь.</div>';
+                return `<div class="iw-f iw-log-wrap"${hidden}>
+                  <div class="iw-log-head">
+                    <span class="iw-f-label">${esc(f.label)}</span>
+                    <span class="iw-log-stats">Записей: <b>${stats.total}</b>${stats.errors ? ` · ошибок: <b class="iw-log-err-cnt">${stats.errors}</b>` : ''}${stats.warns ? ` · предупреждений: <b>${stats.warns}</b>` : ''}</span>
+                  </div>
+                  ${hintHtml}
+                  <div class="iw-log-actions">
+                    <button type="button" class="${btn}" data-iw-action="downloadLog">Скачать лог (.txt)</button>
+                    <button type="button" class="${btn}" data-iw-action="copyLog">Скопировать</button>
+                    <button type="button" class="${btn} iw-danger" data-iw-action="clearLog">Очистить</button>
+                  </div>
+                  <div class="iw-log-box" role="log" aria-label="Журнал событий">${rows}</div>
+                </div>`;
             }
             return '';
         }).join('');

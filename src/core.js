@@ -1395,10 +1395,13 @@ export function mentionedIn(name, prepared) {
 
 const TRANSLIT = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ж: 'zh', з: 'z', и: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'u', я: 'a' };
 
-// Грубый «скелет» слова, одинаковый для кириллицы и латиницы: «Дамиан» и «Damian» → «ksn».
+// Грубый «скелет» слова, одинаковый для кириллицы и латиницы: «Дамиан» и «Damian» → «dmn», «Hawk» и «Хоук» → «hk».
 export function nameSkeleton(word) {
     let w = normText(word).split('').map(ch => TRANSLIT[ch] ?? ch).join('');
-    w = w.replace(/ph/g, 'f').replace(/[cq]/g, 'k').replace(/w/g, 'v').replace(/x/g, 'ks').replace(/[yj]/g, 'i').replace(/kh/g, 'h');
+    w = w.replace(/^(?:y|j)([aeou])/g, '$1')
+        .replace(/^w(?=[yi])/g, 'u')
+        .replace(/([aeou])w/g, '$1u')
+        .replace(/ph/g, 'f').replace(/[cq]/g, 'k').replace(/w/g, 'v').replace(/x/g, 'ks').replace(/[yj]/g, 'i').replace(/kh/g, 'h');
     w = w.replace(/(.)\1+/g, '$1');
     return w[0] + w.slice(1).replace(/[aeiou]/g, '');
 }
@@ -2018,7 +2021,7 @@ export function applyAnalysis(state, freshList, modules, opts = {}) {
             ? (Object.keys(next.characters).find(k => next.characters[k].persona && samePerson(k, userName))
                 || Object.keys(next.characters).find(k => samePerson(k, userName))
                 || userName)
-            : (Object.keys(next.characters).find(k => sameName(k, fresh.name) && !next.characters[k].persona) || fresh.name);
+            : (Object.keys(next.characters).find(k => !next.characters[k].persona && (sameName(k, fresh.name) || namesMatch(k, fresh.name))) || fresh.name);
         if (isPersona) fresh.name = next.characters[key] ? next.characters[key].name : userName;
         const old = next.characters[key];
         // «знаком ли лично» — только про НПС: у персоны и главного персонажа этого поля нет
@@ -2664,9 +2667,11 @@ export function buildSystemPrompt(settings, ctx) {
     const rules = [
         'Ты ведёшь «внутренний мир» персонажей ролевой истории, как в симуляторе жизни. По последним сообщениям обнови их состояние.',
         `Отвечай ТОЛЬКО JSON, без пояснений и без markdown. Все тексты — на ${lang} языке, коротко.`,
-        ctx.trackPersona
-            ? `Кого вести: ${who}. Кроме них ВСЕГДА веди и ${user} — это персона игрока: отдельный персонаж с name "${user}" (имя пиши ровно так, полностью; запись игрока нужна в КАЖДОМ ответе, даже в самом первом разборе). Её состояние выводи только из её описания и из того, что она сама сказала и сделала в сообщениях; не придумывай ей поступков и мыслей. У ${user} impression — её отношение к ${ctx.botName} (а не к игроку).`
-            : `Кого вести: ${who}. ${user} — это игрок: его внутренний мир не веди и в список не включай.`,
+        ctx.onlyPersona
+            ? `Кого вести: СЕЙЧАС ВЫБОРОЧНЫЙ РАЗБОР ТОЛЬКО ПЕРСОНЫ ИГРОКА (${user})${ctx.onlyPersonaHasBooks && settings.showNpc !== false ? ' и персонажей из её лорбука' : ''}. Главного персонажа карточки (${ctx.botName}) и других героев НЕ разбирай и в ответ НЕ включай. Заведи/обнови запись ${user} с name "${user}" (ровно так, полностью) строго по её описанию${ctx.onlyPersonaHasBooks ? ' и лорбуку' : ''}. У ${user} impression — её отношение к ${ctx.botName} (если оно упоминается).`
+            : (ctx.trackPersona
+                ? `Кого вести: ${who}. Кроме них ВСЕГДА веди и ${user} — это персона игрока: отдельный персонаж с name "${user}" (имя пиши ровно так, полностью; запись игрока нужна в КАЖДОМ ответе, даже в самом первом разборе). Её состояние выводи только из её описания и из того, что она сама сказала и сделала в сообщениях; не придумывай ей поступков и мыслей. У ${user} impression — её отношение к ${ctx.botName} (а не к игроку).`
+                : `Кого вести: ${who}. ${user} — это игрок: его внутренний мир не веди и в список не включай.`),
         ...(ctx.prevPersonas && ctx.prevPersonas.length ? [`Игрок сменил персону. Раньше он играл за ${ctx.prevPersonas.join(', ')} — теперь это обычные персонажи истории (их сообщения в чате — от них). Сейчас персона игрока — ${user}: впечатление (impression), отношения (rel), совместимость и всё «к игроку» пиши про ${user}, с чистого листа, если с ${user} ещё не знакомы; события и заслуги прежней персоны ${user} не приписывай.`] : []),
         'Если у персонажа уже есть пункты, повторяй их текст дословно, пока они не изменились. Ничего не выдумывай сверх того, что следует из текста и карточки.',
         'who — только для персонажа, которого ещё нет в текущем состоянии: кто это одной строкой. Начинай с короткого статуса — кем он приходится героям, с именем в родительном падеже («мама Вити», «друг Евы», «начальник Громова»), потом через запятую роль. У известных персонажей who не пиши.',
@@ -3116,7 +3121,19 @@ export function parseRoster(text, userName = '') {
         const name = str(raw.name, 60);
         if (!name || seen.has(normText(name))) continue;
         if (userName && sameName(name, userName)) continue;
-        if (main.some(m => sameName(m, name))) continue;
+        if (main.some(m => sameName(m, name) || namesMatch(m, name))) continue;
+        const dup = npc.find(e => namesMatch(e.name, name));
+        if (dup) {
+            if (!dup.aliases.some(a => sameName(a, name)) && !sameName(dup.name, name)) dup.aliases.push(name);
+            for (const a of (Array.isArray(raw.aliases) ? raw.aliases : []).map(x => str(x, 40)).filter(Boolean)) {
+                if (!sameName(a, dup.name) && !dup.aliases.some(x => sameName(x, a)) && dup.aliases.length < 6) dup.aliases.push(a);
+            }
+            if (!dup.who && raw.who) dup.who = str(raw.who, 160);
+            if (!dup.rel && (raw.knows_main || raw.rel)) dup.rel = lowerWord(raw.knows_main || raw.rel, 40);
+            if (!dup.relUser && (raw.knows_player || raw.relUser)) dup.relUser = lowerWord(raw.knows_player || raw.relUser, 40);
+            seen.add(normText(name));
+            continue;
+        }
         seen.add(normText(name));
         npc.push({
             name,
@@ -3179,16 +3196,20 @@ export function isMain(name, mainNames) {
     return (mainNames || []).some(m => namesMatch(m, name) || namesLookAlike(m, name));
 }
 
-export function buildRosterPrompt(sources, userName, lang = 'русском', { multi = false } = {}) {
+export function buildRosterPrompt(sources, userName, lang = 'русском', { multi = false, botName = '', onlyPersona = false } = {}) {
+    const mainRule = onlyPersona
+        ? `Сейчас разбирается только описание/лорбук персоны игрока (${userName || 'игрок'}). В main верни пустой массив []. Всех найденных людей пиши ТОЛЬКО в npc.`
+        : (multi
+            ? `main — главные персонажи карточки, от лица которых пишет бот. Игрока (${userName || 'игрок'}) не включай никуда. Эта карточка — мультибот: бот ведёт сразу несколько главных героев (команда, экипаж, семья, группа). В main перечисли всех главных героев — тех, у кого в карточке или лорбуке свои подробные описания и кто постоянно в центре истории. Название карточки, рассказчика или мир в main не пиши. Людей из описания или лорбука персоны игрока в main НЕ включай — они идут в npc. Эпизодических людей — в npc.`
+            : `main — ТОЛЬКО ОДИН главный персонаж карточки${botName ? ` (${botName})` : ''}, от лица которого пишет бот (максимум 1 имя). Игрока (${userName || 'игрок'}) не включай никуда. Эта карточка — обычный одиночный бот, НЕ мультибот: никого из описания или лорбука персоны игрока и никого из второстепенных персонажей в main НЕ включай — все они идут ТОЛЬКО в npc.`);
     const system = [
-        'Ты помогаешь вести дневник персонажей ролевой истории. Прочитай карточку, описание игрока и лорбук и выпиши персонажей этого мира.',
+        'Ты помогаешь вести дневник персонажей ролевой истории. Прочитай переданные источники и выпиши персонажей этого мира.',
         `Отвечай ТОЛЬКО JSON, без пояснений. Тексты — на ${lang} языке, коротко.`,
-        `main — главный персонаж (или персонажи) карточки, от лица которых пишет бот. Игрока (${userName || 'игрок'}) не включай никуда.`,
-        ...(multi ? ['Эта карточка — мультибот: бот ведёт сразу несколько главных героев (команда, экипаж, семья, группа). В main перечисли всех главных героев — тех, у кого в карточке или лорбуке свои подробные описания и кто постоянно в центре истории. Название карточки, рассказчика или мир в main не пиши. Эпизодических людей — в npc.'] : []),
-        'npc — остальные люди и разумные существа, которые могут появиться в сцене: имя так, как его пишут в тексте; g — пол m/f; who — кто это одной строкой: сначала короткий статус — кем приходится героям, с именем в родительном падеже («мама Вити», «друг Евы»), потом через запятую роль; traits — 2–4 черты характера, если они описаны.',
+        mainRule,
+        'npc — остальные люди и разумные существа, которые могут появиться в сцене: name — имя и фамилия ТОЧНО так, как они написаны в карточке или лорбуке (НИКОГДА не выдумывай, не дописывай и не подменяй фамилию из головы; если фамилии в тексте нет — пиши только имя); g — пол m/f; who — кто это одной строкой: сначала короткий статус — кем приходится героям, с именем в родительном падеже («мама Вити», «друг Евы»), потом через запятую роль; traits — 2–4 черты характера, если они описаны.',
         'aliases — ТОЛЬКО клички, прозвища и другие имена, которые прямо написаны в карточке или лорбуке. Не придумывай уменьшительные формы и не разбивай имя на части (фамилию отдельно не пиши). Если таких нет — пустой список.',
         `knows_main — если главный персонаж знаком с этим человеком ещё ДО начала истории (родня, друзья, бывшие, коллеги, враги, соседи — по карточке или лорбуку), кто он главному персонажу, 1–3 слова («бывшая», «друг детства», «сестра»); если не знакомы — пустая строка. knows_player — то же для игрока (${userName || 'игрок'}), по описанию игрока и лорбуку: кто он игроку, если они знакомы до истории, иначе пустая строка. dead — true, если по карточке или лорбуку этого человека уже нет в живых (умер, погиб, казнён); иначе не пиши. role — насколько он важен для сюжета: key — ключевой (без него история не идёт: союзник, враг, любовь, семья главного), major — заметный (часто рядом, влияет на события), minor — эпизодический (упомянут вскользь, фон).`,
-        'Не включай группы людей без имени («охрана», «соседи»), места, предметы и организации. Не больше 30 персонажей, самые важные — первыми.',
+        'Не включай группы людей без имени («охрана», «соседи»), места, предметы и организации. Не дублируй одного и того же персонажа на двух языках (например, «Lev Morozov» и «Лев Морозов» — это один человек, пиши его один раз, а второй вариант написания можно указать в aliases). Не больше 30 персонажей, самые важные — первыми.',
         'Формат: {"main":["Имя"],"npc":[{"name":"Имя","aliases":["прозвище"],"g":"m","who":"кто это","traits":["черта"],"knows_main":"","knows_player":"","dead":false,"role":"key|major|minor"}]}',
     ].join('\n');
     const user = sources.map(src => `[${src.title}]\n${src.text}`).join('\n\n') + '\n\nВерни JSON.';
@@ -3567,9 +3588,13 @@ export function buyReward(c, reward, state = null, one = true) {
 // ---------- Несколько лорбуков ----------
 
 // Новый разбор лорбука дополняет список, а не заменяет: новые НПС добавляются, у известных — дополняются описание и черты.
-export function mergeRoster(old, fresh) {
+export function mergeRoster(old, fresh, { multi = false } = {}) {
     const out = { main: [...((old && old.main) || [])], npc: ((old && old.npc) || []).map(e => Object.assign({}, e)) };
-    for (const m of fresh.main || []) if (!out.main.some(x => sameName(x, m))) out.main.push(m);
+    if (!multi && out.main.length > 1) out.main = out.main.slice(0, 1);
+    for (const m of fresh.main || []) {
+        if (!multi && out.main.length >= 1) break;
+        if (!out.main.some(x => sameName(x, m))) out.main.push(m);
+    }
     for (const e of fresh.npc || []) {
         const prev = out.npc.find(x => sameName(x.name, e.name) || namesMatch(x.name, e.name));
         if (prev) {
