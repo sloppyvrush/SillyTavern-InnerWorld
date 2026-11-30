@@ -334,4 +334,20 @@ test('settings-ui: npcLimit есть в форме, budgetCap зажимаетс
     assert.equal(s.popups, false);
 });
 
+test('settings-ui & core: тумблеры влияния слухов и снов (rumorInject / dreamInject) присутствуют и переключаются', () => {
+    assert.equal(DEFAULT_SETTINGS.rumorInject, true);
+    assert.equal(DEFAULT_SETTINGS.dreamInject, true);
+    const emoSec = settingsSchema(DEFAULT_SETTINGS).find(sec => sec.id === 'emotions');
+    assert.ok(emoSec, 'Нет раздела Влияние на ролевую');
+    assert.ok(emoSec.fields.some(f => f.key === 'rumorInject'), 'Нет тумблера rumorInject');
+    assert.ok(emoSec.fields.some(f => f.key === 'dreamInject'), 'Нет тумблера dreamInject');
+    const s = mergeSettings({ rumorInject: false, dreamInject: false });
+    assert.equal(s.rumorInject, false);
+    assert.equal(s.dreamInject, false);
+    applySettingChange(s, { dataset: { iwSet: 'rumorInject' }, type: 'checkbox', checked: true });
+    applySettingChange(s, { dataset: { iwSet: 'dreamInject' }, type: 'checkbox', checked: true });
+    assert.equal(s.rumorInject, true);
+    assert.equal(s.dreamInject, true);
+});
+
 console.log(`fixes-and-log: ${n} проверок прошло`);

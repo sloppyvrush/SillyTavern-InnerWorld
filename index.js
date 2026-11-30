@@ -29,8 +29,8 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.5';
-const UPDATED = '29.11.2026'; // дата последнего обновления — видна внизу дневника и настроек
+const VERSION = '1.0.6';
+const UPDATED = '30.11.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
 
@@ -39,6 +39,7 @@ const META_KEY = 'inner_world';
 const PROMPT_KEY = 'inner_world';
 const ATTR_PROMPT_KEY = 'inner_world_attraction';
 const CLOCK_PROMPT_KEY = 'inner_world_clock';
+const WORLD_PROMPT_KEY = 'inner_world_world';
 const BUY_PROMPT_KEY = 'inner_world_shop';
 const CLOCK_KEY = 'inner_world_clock';
 const KEEP_SNAPSHOTS = 12;
@@ -1283,24 +1284,33 @@ function updateInjection(beforeId) {
     if (s.enabled && hasChat() && c.chat && c.chat.length) {
         try { clockText = clockPromptText(beforeId); } catch (e) { console.warn('[Внутренний мир] часы', e); }
     }
+    // сны и слухи — отдельно от часов и НЕ на глубине 0, а на ближайший 1 ответ бота,
+    // чтобы модель не обсасывала один и тот же слух или сон несколько постов подряд
+    let worldText = '';
+    const worldDepth = Math.max(2, Number(s.injectDepth) || 2);
     if (s.enabled && s.inject && hasChat() && c.chat && c.chat.length) {
         const bound = beforeId !== undefined ? beforeId - 1 : (c.chat.length - 1);
-        // свежий сон (записан в последних сообщениях) — пусть отзовётся в утре героя; сны персоны — только для игрока
-        if (s.dreams !== false) {
+        const worldParts = [];
+        // свежий сон (строго до следующего 1 ответа бота); сны персоны — только для игрока
+        if (s.dreams !== false && s.dreamInject !== false) {
             try {
                 const fresh = Object.values(liveState(beforeId).characters || {}).filter(x => x && !x.persona).map(x => ({ c: x, d: (x.dreams || [])[(x.dreams || []).length - 1] }))
-                    .filter(x => x.d && x.d.mes !== undefined && x.d.mes <= bound && bound - x.d.mes <= 4);
-                if (fresh.length) clockText += `${clockText ? ' ' : ''}[${fresh.map(x => `Прошлой ночью ${x.c.name} снилось: ${x.d.text}${x.d.tone ? ` (${x.d.tone} сон)` : ''}`).join('. ')}. Можно мимоходом отразить это в настроении утром, но не пересказывать сон дословно.]`;
+                    .filter(x => x.d && x.d.mes !== undefined && x.d.mes <= bound && bound - x.d.mes <= 2 && botRepliesBetween(x.d.mes, bound) === 0);
+                if (fresh.length) worldParts.push(`[${fresh.map(x => `Прошлой ночью ${x.c.name} снилось: ${x.d.text}${x.d.tone ? ` (${x.d.tone} сон)` : ''}`).join('. ')}. Фоновая деталь: можно один раз мягко отразить в настроении утром; не пересказывай сон дословно и не повторяй, если уже упоминали.]`);
             } catch { /* без сна */ }
         }
-        // свежий слух — чтобы мир вокруг жил: персонажи могут его услышать или упомянуть
-        try {
-            const rs = s.rumors !== false ? (chatMeta().rumors || []).filter(r => r && r.mes !== undefined && r.mes <= bound && bound - r.mes <= 6).slice(-2) : [];
-            if (rs.length) clockText += `${clockText ? ' ' : ''}[Слухи вокруг: ${rs.map(r => { const t = rumorPlain(r); const q = r.form === 'dialog' || r.form === 'news' ? t : `«${t}»`; return `${q}${r.who || r.source ? ` (${r.form && r.form !== 'dialog' ? (RUMOR_FORM_NAMES[r.form] + ', ') : 'болтает '}${r.source || r.who})` : ''}`; }).join('; ')}. Если к месту, кто-то из персонажей может это услышать, обсудить или отреагировать; не вставляй дословно и не делай главным в сцене.]`;
-        } catch { /* без слухов */ }
+        // свежий слух — только 1 самый новый и строго на ближайший 1 ответ бота
+        if (s.rumors !== false && s.rumorInject !== false) {
+            try {
+                const rs = (chatMeta().rumors || []).filter(r => r && r.mes !== undefined && r.mes <= bound && bound - r.mes <= 2 && botRepliesBetween(r.mes, bound) === 0).slice(-1);
+                if (rs.length) worldParts.push(`[Свежий слух вокруг: ${rs.map(r => { const t = rumorPlain(r); const q = r.form === 'dialog' || r.form === 'news' ? t : `«${t}»`; return `${q}${r.who || r.source ? ` (${r.form && r.form !== 'dialog' ? (RUMOR_FORM_NAMES[r.form] + ', ') : 'болтает '}${r.source || r.who})` : ''}`; }).join('; ')}. Фоновая деталь: если к месту, кто-то может один раз мимоходом отреагировать или упомянуть; если об этом уже говорили в последних сообщениях или сцена про другое — пропусти, не повторяй и не делай главным в сцене.]`);
+            } catch { /* без слухов */ }
+        }
+        worldText = worldParts.join(' ');
     }
     c.setExtensionPrompt(CLOCK_PROMPT_KEY, clockText, 1, 0, false, 0);
-    lastInjected = { mood: text, attr, clock: clockText, shop: buyText, moodDepth: Number(s.injectDepth) || 0, attrDepth: Number(s.attrDepth) || 4, moodLevel: s.moodInfluence, attrLevel: s.attrInfluence, attrHits: attrHits.slice(0, 20), attrMode: s.attrKeys === 'always' ? 'always' : 'keys' };
+    c.setExtensionPrompt(WORLD_PROMPT_KEY, worldText, 1, worldDepth, false, 0);
+    lastInjected = { mood: text, attr, clock: clockText, world: worldText, shop: buyText, moodDepth: Number(s.injectDepth) || 0, attrDepth: Number(s.attrDepth) || 4, worldDepth, moodLevel: s.moodInfluence, attrLevel: s.attrInfluence, attrHits: attrHits.slice(0, 20), attrMode: s.attrKeys === 'always' ? 'always' : 'keys' };
 }
 
 // ---------- Теги влияния в чате (диагностика) ----------
@@ -1313,7 +1323,7 @@ let pendingDiag = null;
 function snapshotDiag() {
     if (!lastInjected) return null;
     const x = lastInjected;
-    if (!x.mood && !x.attr && !x.clock && !x.shop) return null;
+    if (!x.mood && !x.attr && !x.clock && !x.world && !x.shop) return null;
     return Object.assign({ at: Date.now() }, clone(x));
 }
 
@@ -1437,12 +1447,13 @@ function diagHtml(mes, id) {
             const kinds = [/В ЭТОМ ответе обязательно происходит/.test(m[2]) && 'событие', /дарит/.test(m[2]) && 'подарок', /сейчас действует/.test(m[2]) && 'эффект'].filter(Boolean);
             chip('shop', m[1].split(/\s+/)[0], `куплено: ${kinds.join(', ')}`, `${m[1]}: купленное в лавке → модели в этот ответ`);
         }
-        if (/снилось:/.test(x.clock || '')) chip('night', 'сон', 'свежий — в настроении', 'свежий сон → модели: может отозваться в настроении героя');
+        if (/снилось:/.test(x.world || x.clock || '')) chip('night', 'сон', 'свежий — на 1 ответ', 'свежий сон → модели: может мягко отозваться в настроении утром');
+        if (/слух вокруг:/i.test(x.world || '')) chip('rumor', 'слух', 'свежий — на 1 ответ', 'свежий слух → модели: мягкая фоновая деталь на ближайший ответ');
     }
     const after = d && d.after ? d.after : [];
     if (!chips.length && !after.length && !(d && d.sent)) return '';
     const tok = t => Math.round(String(t || '').length / 3.6);
-    const sentTxt = d && d.sent ? [['Купленное в лавке', d.sent.shop], ['Эмоции, желания, отношение', d.sent.mood], ['Притяжение', d.sent.attr], ['Часы сцены и сон', d.sent.clock]].filter(([, t]) => t) : [];
+    const sentTxt = d && d.sent ? [['Купленное в лавке', d.sent.shop], ['Эмоции, желания, отношение', d.sent.mood], ['Притяжение', d.sent.attr], ['Сон и слух вокруг', d.sent.world], ['Часы сцены', d.sent.clock]].filter(([, t]) => t) : [];
     const total = sentTxt.reduce((n, [, t]) => n + tok(t), 0);
     return `<div class="iw-dg-row"><b class="iw-dg-head" title="Теги влияния «Внутреннего мира» — видны только тебе">ВМ</b>${chips.join('')}${after.length ? `<span class="iw-dg iw-dg-after"><i>после разбора</i>${after.length} ${plural(after.length, 'перемена', 'перемены', 'перемен')}</span>` : ''}</div>`
         + (sentTxt.length || after.length ? `<details class="iw-dg-more"><summary>${sentTxt.length ? `что ушло модели · ≈${total} ток.` : ''}${sentTxt.length && after.length ? ' · ' : ''}${after.length ? 'что изменилось' : ''}</summary>`
