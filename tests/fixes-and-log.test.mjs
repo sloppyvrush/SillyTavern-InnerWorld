@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, samePerson, namesMatch, parseRoster, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, parseRoster, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
 import { memeBody, renderPanel, renderCharacter, renderNpcList } from '../src/render.js';
@@ -366,9 +366,10 @@ test('spoilers: настройки, первый экран, стикеры на
     const sOn = mergeSettings({ spoilers: true });
     const sOff = mergeSettings({ spoilers: false });
 
-    // Пустой чат до первого разбора
+    // Пустой чат до первого разбора: переключатель спойлеров есть на стартовой, а в шапке нет глазика и тестовых кнопок
     const waitHtml = renderPanel({ state: emptyState(), settings: sOn, theme: 'diary', view: 'main:Виктор', mains: ['Виктор'], npcKeys: [], roster: null });
-    assert.ok(waitHtml.includes('iw-quick-spoilers') && waitHtml.includes('iw-spoilers on'));
+    assert.ok(waitHtml.includes('iw-quick-spoilers') && waitHtml.includes('data-iw-quick="spoilers:on" aria-pressed="true"'));
+    assert.ok(!waitHtml.includes('iw-tool iw-spoilers') && !waitHtml.includes('iw-vol-test') && !waitHtml.includes('data-iw-test'));
 
     const bot = {
         name: 'Виктор',
@@ -427,6 +428,79 @@ test('spoilers: настройки, первый экран, стикеры на
     const npcKatyaOpen = renderNpcList({ state: npcState, npcKeys: ['Катя', 'Слава'], roster: rosterMock, spoilers: true, spoilersOpen: { 'npc_who:катя': true } });
     assert.ok(!npcKatyaOpen.includes('data-iw-peel="npc_who:катя"'));
     assert.ok(npcKatyaOpen.includes('нет в живых'), 'После отдирания стикера статус «нет в живых» показывается');
+});
+
+// 13. Ручной выбор типа личности (MBTI) и темперамента (кнопки как у зодиака, умный возврат к Авто, замок и заметка)
+test('MBTI и темперамент: кнопки-перья, умное Авто с возвратом, замок и заметка под персонажа', () => {
+    const mods = Object.assign({}, DEFAULT_SETTINGS.modules, { ptype: true });
+    // Пустая карточка персоны показывает кнопки выбора в стиле Знака зодиака (без встроенного <select>)
+    const emptyPc = { name: 'Ева', g: 'f', persona: true };
+    const hEmpty = renderCharacter(emptyPc, mods, 'diary', { key: 'Ева', persona: true });
+    assert.ok(hEmpty.includes('class="iw-born-edit iw-pc-edit" data-iw-ptype="Ева"'));
+    assert.ok(hEmpty.includes('class="iw-born-edit iw-pc-edit" data-iw-temper="Ева"'));
+    assert.ok(!hEmpty.includes('data-iw-ptype="Ева"') || !hEmpty.includes('<select data-iw-ptype'));
+    assert.ok(hEmpty.includes('Тип не выбран'));
+    assert.ok(hEmpty.includes('Не выбран'));
+
+    // В открытом дневнике в шапке нет глазика и тестовых пунктов
+    const stFull = applyAnalysis(emptyState(), [{ name: 'Виктор', g: 'm', mood: 'спокоен' }], mods, { botName: 'Виктор' }).state;
+    const fullHtml = renderPanel({ state: stFull, settings: mergeSettings({ spoilers: true }), theme: 'diary', view: 'main:Виктор', mains: ['Виктор'], npcKeys: [], roster: null });
+    assert.ok(!fullHtml.includes('iw-tool iw-spoilers') && !fullHtml.includes('iw-vol-test') && !fullHtml.includes('data-iw-test'));
+
+    // После ручного выбора карточки показывают описание в роде персонажа, пометку «вручную» и статус генерации
+    const manualPc = { name: 'Ева', g: 'f', persona: true, ptype: 'ENFP-T', ptypeManual: true, temper: 'choleric', temperManual: true };
+    const hManual = renderCharacter(manualPc, mods, 'diary', { key: 'Ева', persona: true, noteBusy: 'temper:Ева' });
+    assert.ok(hManual.includes('Активист') && hManual.includes('Энтузиастка') && hManual.includes('Беспокойная'));
+    assert.ok(hManual.includes('Холерик') && hManual.includes('Быстрая и горячая'));
+    assert.ok(hManual.includes('· вручную'));
+    assert.ok(hManual.includes('Подбираю описание под персонажа'));
+
+    // Умный выбор «Авто» (applyPersonaChoice):
+    // 1) если ранее было значение от разбора (Auto), при выборе руками запоминается ptypeAuto, а возврат на «Авто» мгновенно его возвращает
+    const aiChar = { name: 'Ева', g: 'f', ptype: 'INFJ-A', ptypeNote: 'Тихо считывает чужие паузы.' };
+    const toManual = applyPersonaChoice(aiChar, 'ptype', 'ENFP-T');
+    assert.equal(toManual.changed, true);
+    assert.equal(toManual.needNote, true);
+    assert.equal(aiChar.ptypeManual, true);
+    assert.deepEqual(aiChar.ptypeAuto, { value: 'INFJ-A', note: 'Тихо считывает чужие паузы.' });
+    const backAuto = applyPersonaChoice(aiChar, 'ptype', '');
+    assert.equal(backAuto.changed, true);
+    assert.equal(backAuto.restored, true);
+    assert.equal(aiChar.ptype, 'INFJ-A');
+    assert.equal(aiChar.ptypeNote, 'Тихо считывает чужие паузы.');
+    assert.ok(!aiChar.ptypeManual);
+
+    // 2) если разбора не было, возврат на «Авто» очищает значение и оставляет пустым до следующего анализа
+    const unanalyzed = { name: 'Новый', g: 'm' };
+    applyPersonaChoice(unanalyzed, 'temper', 'choleric');
+    assert.equal(unanalyzed.temper, 'choleric');
+    assert.equal(unanalyzed.temperManual, true);
+    const cleared = applyPersonaChoice(unanalyzed, 'temper', '');
+    assert.equal(cleared.changed, true);
+    assert.equal(cleared.restored, false);
+    assert.equal(unanalyzed.temper, undefined);
+    assert.ok(!unanalyzed.temperManual);
+
+    // carryOwnEdits и applyAnalysis сохраняют как ручной выбор, так и сохранённое Авто-значение
+    const baseSt = applyAnalysis(emptyState(), [{ name: 'Ева', g: 'f', ptype: 'ISTJ-A', ptypeNote: 'ИИ-версия.', temper: 'phlegmatic', mood: 'спокойна' }], mods, { persona: true, userName: 'Ева' }).state;
+    const editedOwn = JSON.parse(JSON.stringify(baseSt));
+    applyPersonaChoice(editedOwn.characters['Ева'], 'ptype', 'ENFP-T');
+    editedOwn.characters['Ева'].ptypeNote = 'Живёт порывами.';
+    const carried = carryOwnEdits(baseSt, editedOwn, 5);
+    assert.equal(carried.characters['Ева'].ptype, 'ENFP-T');
+    assert.equal(carried.characters['Ева'].ptypeManual, true);
+    assert.equal(carried.characters['Ева'].ptypeAuto?.value, 'ISTJ-A');
+    const reapplied = applyAnalysis(carried, [{ name: 'Ева', g: 'f', ptype: 'INTJ-A', temper: 'melancholic', mood: 'собрана' }], mods, { persona: true, userName: 'Ева', rebuild: true }).state;
+    assert.equal(reapplied.characters['Ева'].ptype, 'ENFP-T', 'Модель не должна перезаписывать вручную выбранный MBTI');
+    const promptU = buildUserPrompt({ botName: 'Виктор', userName: 'Ева' }, reapplied, mods);
+    assert.ok(promptU.includes('ptype_locked') && promptU.includes('ENFP-T'));
+
+    // Промпт и парсер индивидуальной заметки
+    const pNote = buildPersonaNotePrompt(manualPc, 'ptype', { persona: 'Смелая студентка-художница' }, 'русском');
+    assert.ok(pNote.system.includes('ENFP-T') && pNote.system.includes('женский (она)'));
+    assert.ok(pNote.user.includes('Смелая студентка-художница'));
+    assert.equal(parsePersonaNote('{"note": "Загорается новой идеей раньше, чем успевает всё взвесить."}'), 'Загорается новой идеей раньше, чем успевает всё взвесить.');
+    assert.equal(parsePersonaNote('```json\n{"note": "Короткая заметка."}\n```'), 'Короткая заметка.');
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

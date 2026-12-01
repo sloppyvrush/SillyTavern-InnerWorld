@@ -115,34 +115,6 @@ function renderWallet(wallet, theme = '') {
       </div></details>`;
 }
 
-// Проверка звуков и всплывашек: прячется под «Проверить» в меню громкости
-const TEST_EVENTS = [
-    ['want_done', 'Желание сбылось'], ['dream_step', 'Шаг к мечте'], ['dream_grow', 'Мечта дополнилась'], ['dream_change', 'Мечта изменилась'],
-    ['dream_done', 'Мечта сбылась'], ['fear_real', 'Страх сбылся'], ['fear_gone', 'Страх отступил'], ['trait_new', 'Новая черта'],
-    ['trait_up', 'Черта сильнее'], ['trait_down', 'Черта слабее'], ['impression', 'Первое впечатление'], ['attitude', 'Отношение'],
-    ['reward', 'Покупка'], ['write', 'Запись в дневник'], ['error', 'Ошибка'],
-];
-const TEST_PICK = `<details class="iw-vol-test"><summary>▶ Проверить звуки и всплывашки</summary><div class="iw-vol-test-body">
-        <button type="button" class="iw-test-all" data-iw-test="all">▶ Все по очереди</button>
-        <div class="iw-test-grid">${TEST_EVENTS.map(([k, n]) => `<button type="button" data-iw-test="${k}">${n}</button>`).join('')}</div>
-        <div class="iw-vol-row"><span>Сны и слухи</span></div>
-        <div class="iw-test-grid"><button type="button" data-iw-test="night">Сон боту</button><button type="button" data-iw-test="rumor">Слух</button><button type="button" data-iw-test="meme">Мем</button></div>
-        <div class="iw-vol-row"><span>Витрина</span></div>
-        <div class="iw-test-grid"><button type="button" data-iw-test="ach">Достижение</button><button type="button" data-iw-test="keep">Памятная вещь</button><button type="button" data-iw-test="clearcase">Стереть тестовые</button></div>
-      </div></details>`;
-const TEST_MENU = `<details class="iw-vol iw-testmenu">
-      <summary class="iw-tool" title="Проверка уведомлений и звуков (временно)" aria-label="Проверка уведомлений и звуков">${'<svg class="iw-ico" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>'}</summary>
-      <div class="iw-vol-menu iw-test-menu">
-        <div class="iw-vol-row"><span>Проверка (временно)</span></div>
-        <button type="button" class="iw-test-all" data-iw-test="all">▶ Все по очереди</button>
-        <div class="iw-test-grid">${TEST_EVENTS.map(([k, n]) => `<button type="button" data-iw-test="${k}">${n}</button>`).join('')}</div>
-        <div class="iw-vol-row"><span>Сны и слухи</span></div>
-        <div class="iw-test-grid"><button type="button" data-iw-test="night">Сон боту</button><button type="button" data-iw-test="rumor">Слух</button><button type="button" data-iw-test="meme">Мем</button></div>
-        <div class="iw-vol-row"><span>Витрина</span></div>
-        <div class="iw-test-grid"><button type="button" data-iw-test="ach">Достижение</button><button type="button" data-iw-test="keep">Памятная вещь</button><button type="button" data-iw-test="clearcase">Стереть тестовые</button></div>
-      </div>
-    </details>`;
-
 // acts — кнопки разбора: на телефоне они живут в шапке (прилипают сверху вместе с ней), на компьютере — под вкладками.
 let CASE_BTN = null; // { on, fresh } — значок витрины в шапке
 export function renderHeader(settings, theme, busy, inSettings = false, wallet = null, shop = null, acts = '') {
@@ -168,10 +140,8 @@ export function renderHeader(settings, theme, busy, inSettings = false, wallet =
         <div class="iw-vol-row"><span>Громкость</span><output class="iw-range-val">${Number(settings.volume ?? 50)}%</output></div>
         <input type="range" class="iw-range iw-vol-range" data-iw-volume min="0" max="100" step="1" value="${Number(settings.volume ?? 50)}" aria-label="Громкость звуков"${sound ? '' : ' disabled'}>
         <button type="button" class="iw-vol-toggle iw-popups${settings.popups === false ? ' off' : ''}" aria-pressed="${settings.popups !== false}">${icon(settings.popups === false ? 'bell_off' : 'bell')}<span>${settings.popups === false ? 'Всплывашки выключены' : 'Всплывашки включены'}</span></button>
-        ${TEST_PICK}
       </div>
     </details>
-    <button type="button" class="iw-tool iw-spoilers${settings.spoilers ? ' on' : ''}" title="${settings.spoilers ? 'Спойлеры скрыты стикерами: нажми, чтобы выключить' : 'Включить систему спойлеров: скрывать спойлерные места стикерами'}" aria-label="Спойлеры" aria-pressed="${!!settings.spoilers}">${icon(settings.spoilers ? 'eye_off' : 'eye')}</button>
     <button type="button" class="iw-tool iw-anim${settings.animations === false ? ' off' : ''}" title="${settings.animations === false ? 'Анимации выключены: нажми, чтобы включить' : 'Выключить анимации'}" aria-label="Анимации" aria-pressed="${settings.animations !== false}">${icon(settings.animations === false ? 'sparkle_off' : 'sparkle')}</button>
     <button type="button" class="iw-tool iw-gear${inSettings ? ' on' : ''}" title="${inSettings ? 'Вернуться к дневнику' : 'Настройки'}" aria-label="Настройки" aria-pressed="${inSettings}">${icon('gear')}</button>
     <button type="button" class="iw-tool iw-close" title="Закрыть" aria-label="Закрыть">${icon('x')}</button>
@@ -1282,7 +1252,7 @@ function traitChip(t, i) {
 // Тип личности (16 типов) и темперамент — отдельный блок «про персонажа»:
 // общее описание типа и то, как он проявляется именно в этом персонаже.
 // Общие описания — в роде персонажа: [он, она].
-const PTYPE_TEXT = {
+export const PTYPE_TEXT = {
     INTJ: ['Стратег с планом на всё: независим, рационален, видит систему там, где другие видят хаос.', 'Стратег с планом на всё: независима, рациональна, видит систему там, где другие видят хаос.'],
     INTP: ['Изобретательный мыслитель: любопытен, ищет логику во всём, легко уходит в свои мысли.', 'Изобретательный ум: любопытна, ищет логику во всём, легко уходит в свои мысли.'],
     ENTJ: ['Прирождённый лидер: решителен, требователен, умеет вести людей к цели.', 'Прирождённый лидер: решительна, требовательна, умеет вести людей к цели.'],
@@ -1300,11 +1270,11 @@ const PTYPE_TEXT = {
     ESTP: ['Человек действия: смел, азартен, хорошо чувствует обстановку здесь и сейчас.', 'Человек действия: смела, азартна, хорошо чувствует обстановку здесь и сейчас.'],
     ESFP: ['Звезда момента: спонтанен, энергичен, любит людей и внимание.', 'Звезда момента: спонтанна, энергична, любит людей и внимание.'],
 };
-const PTYPE_TAIL = {
+export const PTYPE_TAIL = {
     A: [['уверенный', 'спокойно держит удар'], ['уверенная', 'спокойно держит удар']],
     T: [['беспокойный', 'требователен к себе, остро переживает'], ['беспокойная', 'требовательна к себе, остро переживает']],
 };
-const TEMPER_TEXT = {
+export const TEMPER_TEXT = {
     choleric: ['Быстрый и горячий: решителен, вспыльчив, легко заводится и так же быстро остывает.', 'Быстрая и горячая: решительна, вспыльчива, легко заводится и так же быстро остывает.'],
     sanguine: ['Живой и лёгкий: общителен, оптимистичен, быстро переключается и не держит зла.', 'Живая и лёгкая: общительна, оптимистична, быстро переключается и не держит зла.'],
     phlegmatic: ['Спокойный и ровный: раскачивается не сразу, зато надёжен и почти никогда не теряет самообладания.', 'Спокойная и ровная: раскачивается не сразу, зато надёжна и почти никогда не теряет самообладания.'],
@@ -1313,33 +1283,44 @@ const TEMPER_TEXT = {
 const byGender = (pair, g) => (Array.isArray(pair) ? pair[g === 'f' ? 1 : 0] : pair || '');
 
 function renderPersona(c, L, opts = {}) {
-    const code = c.ptype ? c.ptype.slice(0, 4) : '';
+    const rawPtype = String(c.ptype || '');
+    const code = rawPtype.slice(0, 4);
     const name = PTYPES[code];
     const grp = ptypeGroup(code);
-    const tail = c.ptype && c.ptype.length > 5 ? c.ptype.slice(5) : '';
+    const tail = rawPtype.length > 5 ? rawPtype.slice(5) : '';
     const g = genderOf(c.g, c.name, c.who);
     const tailPair = tail && PTYPE_TAIL[tail] ? byGender(PTYPE_TAIL[tail], g) : null;
     const cards = [];
-    if (name) {
+    {
+        // тип личности (MBTI): выбирается в окне в стиле темы — как знак зодиака
+        const ptypeBtn = opts.key ? `<button type="button" class="iw-born-edit iw-pc-edit" data-iw-ptype="${esc(opts.key)}" title="${name ? 'Поменять тип личности или вернуть автовыбор' : 'Выбрать тип личности вручную'}" aria-label="${name ? 'Изменить тип личности' : 'Выбрать тип личности'}">${icon('feather')}</button>` : '';
+        const ptypeBusy = !!(opts.key && opts.noteBusy === `ptype:${opts.key}`);
+        const ptypeSub = name ? `${esc(PTYPE_GROUPS[grp] || '')}${c.ptypeManual ? ' · вручную' : ''}` : 'MBTI · выбери или разбери';
         cards.push(`
-        <div class="iw-persona-card iw-pt-${grp}">
+        <div class="iw-persona-card iw-pc-editable iw-pt-${grp || 'none'}">
           <div class="iw-persona-top">
-            <span class="iw-persona-code">${esc(code)}${tail ? `<i>-${esc(tail)}</i>` : ''}</span>
-            <span class="iw-persona-name">${esc(name)}<small>${esc(PTYPE_GROUPS[grp] || '')}</small></span>
+            <span class="iw-persona-code">${name ? `${esc(code)}${tail ? `<i>-${esc(tail)}</i>` : ''}` : '?'}</span>
+            <span class="iw-persona-name">${esc(name || 'Тип не выбран')}<small>${ptypeSub}</small></span>
+            ${ptypeBtn}
           </div>
-          <p class="iw-persona-general">${esc(byGender(PTYPE_TEXT[code], g))}${tailPair ? ` ${esc(tailPair[0].charAt(0).toUpperCase() + tailPair[0].slice(1))}: ${esc(tailPair[1])}.` : ''}</p>
-          ${c.ptypeNote ? spoilerWrap(spoilerId('ptype_note', opts.key || c.name), `<p class="iw-persona-own">${ce(c.ptypeNote)}</p>`, { cls: 'iw-sp-note' }) : ''}
+          ${name ? `<p class="iw-persona-general">${esc(byGender(PTYPE_TEXT[code], g))}${tailPair ? ` ${esc(tailPair[0].charAt(0).toUpperCase() + tailPair[0].slice(1))}: ${esc(tailPair[1])}.` : ''}</p>` : ''}
+          ${ptypeBusy ? '<p class="iw-persona-own iw-muted">Подбираю описание под персонажа…</p>' : (name && c.ptypeNote ? spoilerWrap(spoilerId('ptype_note', opts.key || c.name), `<p class="iw-persona-own">${ce(c.ptypeNote)}</p>`, { cls: 'iw-sp-note' }) : '')}
         </div>`);
     }
-    if (TEMPERS[c.temper]) {
+    {
+        // темперамент: тоже выбирается в окне в стиле темы
+        const tm = TEMPERS[c.temper] ? c.temper : '';
+        const tmBtn = opts.key ? `<button type="button" class="iw-born-edit iw-pc-edit" data-iw-temper="${esc(opts.key)}" title="${tm ? 'Поменять темперамент или вернуть автовыбор' : 'Выбрать темперамент вручную'}" aria-label="${tm ? 'Изменить темперамент' : 'Выбрать темперамент'}">${icon('feather')}</button>` : '';
+        const tmBusy = !!(opts.key && opts.noteBusy === `temper:${opts.key}`);
         cards.push(`
-        <div class="iw-persona-card iw-tm-${c.temper}">
+        <div class="iw-persona-card iw-pc-editable iw-tm-${tm || 'none'}">
           <div class="iw-persona-top">
             <span class="iw-persona-code">${icon('flame')}</span>
-            <span class="iw-persona-name">${esc(cap1(TEMPERS[c.temper]))}<small>Темперамент</small></span>
+            <span class="iw-persona-name">${esc(tm ? cap1(TEMPERS[tm]) : 'Не выбран')}<small>Темперамент${tm && c.temperManual ? ' · вручную' : (!tm ? ' · выбери или разбери' : '')}</small></span>
+            ${tmBtn}
           </div>
-          <p class="iw-persona-general">${esc(byGender(TEMPER_TEXT[c.temper], g))}</p>
-          ${c.temperNote ? spoilerWrap(spoilerId('temper_note', opts.key || c.name), `<p class="iw-persona-own">${ce(c.temperNote)}</p>`, { cls: 'iw-sp-note' }) : ''}
+          ${tm ? `<p class="iw-persona-general">${esc(byGender(TEMPER_TEXT[tm], g))}</p>` : ''}
+          ${tmBusy ? '<p class="iw-persona-own iw-muted">Подбираю описание под персонажа…</p>' : (tm && c.temperNote ? spoilerWrap(spoilerId('temper_note', opts.key || c.name), `<p class="iw-persona-own">${ce(c.temperNote)}</p>`, { cls: 'iw-sp-note' }) : '')}
         </div>`);
     }
     const z = ZODIAC[c.zodiac];
@@ -2011,7 +1992,7 @@ export function renderClock(clock) {
 </details>`;
 }
 
-export function renderPanel({ state, settings, theme, view, busy, busyKind = '', dreamBusy = false, shopBusy = false, status, avatarFor, mains, npcKeys, persona = null, roster, rosterBusy, seenOnly = [], noChat = false, settingsHtml = '', books = [], picked = [], linked = [], working = false, off = [], live = null, attrMode = 'likes', attrOpen = false, attrMore = {}, mobile = false, clock = null, nextIn = 0, showcase = null, ignored = [], giftTo = 'owner', love = null, rumors = null, memes = null, nights = true, wishBusy = '', histOpen = {}, carDir = '', spoilersOpen = {} }) {
+export function renderPanel({ state, settings, theme, view, busy, busyKind = '', dreamBusy = false, shopBusy = false, status, avatarFor, mains, npcKeys, persona = null, roster, rosterBusy, seenOnly = [], noChat = false, settingsHtml = '', books = [], picked = [], linked = [], working = false, off = [], live = null, attrMode = 'likes', attrOpen = false, attrMore = {}, mobile = false, clock = null, nextIn = 0, showcase = null, ignored = [], giftTo = 'owner', love = null, rumors = null, memes = null, nights = true, wishBusy = '', noteBusy = '', histOpen = {}, carDir = '', spoilersOpen = {} }) {
     const prevSpoilers = SPOILERS;
     SPOILERS = { on: !!(settings && settings.spoilers), open: spoilersOpen || {} };
     try {
@@ -2049,7 +2030,7 @@ export function renderPanel({ state, settings, theme, view, busy, busyKind = '',
   ${footHtml()}
 </div>`;
     }
-    const opts = { manualTurns: settings.moodMode === 'manual' ? settings.moodTurns : null, dreamBusy, points: settings.points !== false, attrMode, attrOpen, attrMore, collapsed: settings.collapsed || {}, blockOrder: settings.blockOrder || null };
+    const opts = { manualTurns: settings.moodMode === 'manual' ? settings.moodTurns : null, dreamBusy, points: settings.points !== false, attrMode, attrOpen, attrMore, collapsed: settings.collapsed || {}, blockOrder: settings.blockOrder || null, noteBusy };
     const showNpc = settings.showNpc !== false;
     let body;
     let current = null;
@@ -2523,7 +2504,7 @@ function renderWaiting(name, s, theme, roster) {
       <div class="iw-quick-body">
         <div class="iw-quick-title">Скрывать спойлеры стикерами</div>
         <div class="iw-qrow">${quickOpt('spoilers', 'on', 'скрывать спойлеры', !!s.spoilers)}${quickOpt('spoilers', 'off', 'показывать всё', !s.spoilers)}</div>
-        <div class="iw-quick-hint"><span>${s.spoilers ? 'Спойлерные места из карточки и лорбука (приписка в «Брак и дети», мечта жизни, заметки типа личности и описания НПС) будут закрыты стикером «Спойлер» — отдираешь сам, если интересно. Неупомянутые НПС не вылезают заранее. Позже меняется в шапке дневника или в настройках.' : 'Все сведения из карточки и лорбука показываются сразу. Если не хочешь случайно словить спойлер по персонажу или НПС — включи стикеры. Позже меняется в шапке дневника или в настройках.'}</span></div>
+        <div class="iw-quick-hint"><span>${s.spoilers ? 'Спойлерные места из карточки и лорбука (приписка в «Брак и дети», мечта жизни, заметки типа личности и описания НПС) будут закрыты стикером «Спойлер» — отдираешь сам, если интересно. Неупомянутые НПС не вылезают заранее. Позже меняется в настройках.' : 'Все сведения из карточки и лорбука показываются сразу. Если не хочешь случайно словить спойлер по персонажу или НПС — включи стикеры. Позже меняется в настройках.'}</span></div>
       </div>
     </div>
     <div class="iw-quick-step">

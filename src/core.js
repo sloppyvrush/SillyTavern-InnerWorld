@@ -1843,11 +1843,13 @@ export function mergeCharacter(old, fresh, modules, mopts = {}) {
     if (wordG) out.g = wordG;
     else if (fresh.g && fresh.g !== 'n') out.g = fresh.g;
     if (!out.who && fresh.who) out.who = fresh.who;
-    // тип личности и темперамент — устойчивые: раз определённые, не переписываются при повторных разборах
-    if (fresh.ptype && !out.ptype) out.ptype = fresh.ptype;
-    if (fresh.temper && !out.temper) out.temper = fresh.temper;
+    // тип личности и темперамент — устойчивые: раз определённые (или выбранные вручную), не переписываются при повторных разборах
+    if (fresh.ptype && !out.ptype && !out.ptypeManual) out.ptype = fresh.ptype;
+    if (fresh.temper && !out.temper && !out.temperManual) out.temper = fresh.temper;
     if (fresh.ptypeNote && !out.ptypeNote) out.ptypeNote = fresh.ptypeNote;
     if (fresh.temperNote && !out.temperNote) out.temperNote = fresh.temperNote;
+    if (!out.ptypeManual && out.ptype) out.ptypeAuto = { value: out.ptype, note: out.ptypeNote || (out.ptypeAuto && out.ptypeAuto.note) || '' };
+    if (!out.temperManual && out.temper) out.temperAuto = { value: out.temper, note: out.temperNote || (out.temperAuto && out.temperAuto.note) || '' };
     if (fresh.born && !out.bornManual) {
         // пришёл только год, а день и месяц уже знали — склеиваем, а не теряем
         out.born = !fresh.born.d && out.born && out.born.d ? Object.assign({}, out.born, { y: fresh.born.y }) : fresh.born;
@@ -2167,6 +2169,25 @@ export function carryOwnEdits(base, own, mesId) {
         if (mine.orientManual) {
             c.orientManual = true;
             if (mine.orient) c.orient = mine.orient; else delete c.orient;
+        }
+        // тип личности и темперамент выбраны руками — модель их не переписывает; запоминаем исходный авто-вариант на случай возврата к «Авто»
+        if (mine.ptypeAuto && mine.ptypeAuto.value) c.ptypeAuto = JSON.parse(JSON.stringify(mine.ptypeAuto));
+        if (mine.temperAuto && mine.temperAuto.value) c.temperAuto = JSON.parse(JSON.stringify(mine.temperAuto));
+        if (mine.ptypeManual) {
+            c.ptypeManual = true;
+            if (mine.ptype) {
+                if (c.ptype !== mine.ptype) delete c.ptypeNote;
+                c.ptype = mine.ptype;
+                if (mine.ptypeNote) c.ptypeNote = mine.ptypeNote;
+            } else { delete c.ptype; delete c.ptypeNote; }
+        }
+        if (mine.temperManual) {
+            c.temperManual = true;
+            if (mine.temper) {
+                if (c.temper !== mine.temper) delete c.temperNote;
+                c.temper = mine.temper;
+                if (mine.temperNote) c.temperNote = mine.temperNote;
+            } else { delete c.temper; delete c.temperNote; }
         }
         // правки игрока руками (удалил, закрепил, перенёс) — переносим блок целиком
         for (const f of ['wants', 'fears', 'traits', 'moodlets', 'likes', 'dislikes', 'dreams']) {
@@ -2757,7 +2778,7 @@ export function buildSystemPrompt(settings, ctx) {
     if (m.wants) rules.push('wants — до 3 текущих желаний, конкретных и живых, из характера, сюжета и мечты; не только про игрока. Желания живут долго: повторяй текст уже записанных желаний ДОСЛОВНО и не переписывай их. Исполнившееся по событиям помечай status "done", ставшее неважным из-за события — "dropped"; только на место закрытого можно добавить новое (за раз не больше одного). Желания с pinned: true игрок закрепил: верни их как есть, не меняй текст и не отменяй — только status "done", когда исполнится.');
     if (m.fears) rules.push('fears — до 3 страхов, из характера, прошлого и сюжета; strength 1–3; level — одно слово. Страхи глубокие и держатся долго: повторяй текст уже записанных страхов ДОСЛОВНО и не заменяй их новыми без причины. Если то, чего персонаж боялся, ПРОИЗОШЛО в последних сообщениях — обязательно помечай "realized" и добавь сильную неприятную эмоцию. Преодолённый — "gone". Новый страх — только на место закрытого или если появилась настоящая новая угроза. fears_realized_recently — что недавно сбылось: это ещё влияет на настроение и поведение, учитывай.');
     if (m.dream) rules.push(`dream — мечта всей жизни: одна большая личная цель, которая следует из характера и истории персонажа (карточка, прошлое, ценности), с 3–5 этапами. Это глобальное и личное, а не текущая сцена. ${user} может появиться в мечте, ТОЛЬКО если между ними уже по-настоящему близкие отношения (отношение +2 и выше) и было сильное общее событие; незнакомец, знакомый или просто приятель в мечту не попадает. Если мечта уже есть — повторяй её название, plus и этапы дословно, отмечай выполненные этапы (done: true) и ставь change "same". Меняй мечту, только если случилось настоящее потрясение, которое переворачивает жизнь персонажа: change "change" — новая мечта (новые title и steps), change "add" — мечта дополнилась (plus — короткое продолжение, например «…вместе с ней»); в why — какое событие. Мелкие события мечту не трогают. Мечта у каждого своя: если у одного персонажа (или у персоны игрока) мечта поменялась, это не повод менять мечту другого — у остальных повторяй их мечты дословно с change "same".`);
-    if (m.ptype !== false) rules.push('ptype — тип личности по 16 типам (как в тесте 16personalities): четыре буквы и -A (уверенный) или -T (беспокойный), например INFP-T, ENTJ-A; temper — темперамент: choleric, sanguine, phlegmatic или melancholic. Определяй их по характеру из карточки, лорбука и поведения в чате. ptype_note и temper_note — по 1–2 предложения: как этот тип и темперамент проявляются именно в этом персонаже, в его привычках и поступках (не общее описание типа). Пиши ptype, ptype_note, temper и temper_note только для персонажей с no_ptype: true и для новых; у остальных эти поля не пиши вовсе — они уже сохранены. Тип и темперамент — устойчивые свойства характера, а не настроение: не выводи их из одной сцены. Если у персонажа есть ptype_was / temper_was или он есть в списке «Ранее определённые типы личности» — это уже определено по той же карточке: верни те же значения, если карточка и лорбук им прямо не противоречат. ptype_note — по каким чертам из карточки выбран тип.');
+    if (m.ptype !== false) rules.push('ptype — тип личности по 16 типам (как в тесте 16personalities): четыре буквы и -A (уверенный) или -T (беспокойный), например INFP-T, ENTJ-A; temper — темперамент: choleric, sanguine, phlegmatic или melancholic. Определяй их по характеру из карточки, лорбука и поведения в чате. ptype_note и temper_note — по 1–2 предложения: как этот тип и темперамент проявляются именно в этом персонаже, в его привычках и поступках (не общее описание типа). Пиши ptype, ptype_note, temper и temper_note только для персонажей с no_ptype: true и для новых; у остальных эти поля не пиши вовсе — они уже сохранены. Если у персонажа стоит ptype_locked или temper_locked — эти значения выбрал игрок вручную: оставь их без изменений и опиши в ptype_note / temper_note именно под них. Тип и темперамент — устойчивые свойства характера, а не настроение: не выводи их из одной сцены. Если у персонажа есть ptype_was / temper_was или он есть в списке «Ранее определённые типы личности» — это уже определено по той же карточке: верни те же значения, если карточка и лорбук им прямо не противоречат. ptype_note — по каким чертам из карточки выбран тип.');
     if (m.ptype !== false) rules.push('orient — сексуальная ориентация: hetero (гетеро), homo (гей или лесбиянка), bi, pan, poly (полисексуальность), omni, ace (асексуальность), demi, gray (грейсексуальность), aro (аромантичность), andro (влечёт к мужчинам), gyne (влечёт к женщинам), queer, fluid, questioning (ищет себя). Пиши её, если она прямо названа в карточке, лорбуке, описании персоны игрока или сам персонаж прямо сказал о ней в чате — на любом языке и любым словом или формой («Orientation: Straight», «Sexuality: bi», «bisexual», «гетеросексуален», «лесбиянка», «openly gay» — всё это прямо названа). Не угадывай по поведению, внешности, стереотипам, по тому, с кем персонаж флиртует или в кого влюблён: влюблённость в человека своего пола ещё не называет ориентацию. Если прямо не названа — orient: "нет". Пиши только для персонажей с no_orient: true и для новых.');
     if (m.ptype !== false) rules.push('born — дата рождения, только если она прямо написана в карточке, лорбуке или (для персоны игрока) в её описании: "ДД.ММ.ГГГГ" или "ДД.ММ". Если даты нет, но назван знак зодиака — верни zodiac (по-русски, например "Скорпион"). Если названа дата без года, но назван возраст, а год истории известен ([Часы сцены] или прямо прописанный в карточке и лорбуке год сеттинга) — вычисли год рождения: born "ДД.ММ.ГГГГ". Если даты нет совсем, но назван возраст и известен год истории — вычисли год рождения и верни born: "ГГГГ" (только год) и age. Если год истории неизвестен — только age (число лет на начало истории). Возраст — только НАСТОЯЩИЙ, сколько лет персонажу на самом деле («ему 30», «тридцатилетний», «родился 300 лет назад»). Кажущийся возраст не возраст: «выглядит на 30», «на вид лет тридцать», «застыл в облике двадцатилетнего» у вампиров, бессмертных, эльфов, духов, андроидов — такое в age и born не бери. Если назван только кажущийся возраст, а настоящего нет — born: "нет", age не пиши. Ничего не выдумывай: если ни даты, ни знака, ни настоящего возраста нет — born: "нет". Пиши эти поля только для персонажей с no_born: true и для новых.');
     if (m.traits) rules.push('traits — 3–6 черт характера. Черта — свойство характера одним прилагательным или коротким словосочетанием («недоверчивый», «вспыльчивый», «упрямый», «заботливый»), а не поступок, роль или отношение к кому-то: «опекает свидетельницу», «любит Еву», «следователь» — НЕ черты. Это касается и приобретённых (kind "new"): новая черта — тоже прилагательное о характере («доверчивее» → «доверчивый», «оттаявший», «ревнивый», «осторожный»), а не процесс или шаг: «учится принимать заботу», «начал доверять», «позволил себе слабость» — НЕ черты; что именно случилось — пиши в why. Если персонаж новый — только kind "base". Характер меняется ТОЛЬКО после по-настоящему значимого события: предательство, измена, потеря, спасение жизни, признание, тяжёлый выбор, крупная победа или провал. В обычной сцене верни черты без изменений. За раз одно изменение: new — появилась, up — усилилась, down — слабеет, gone — черта ушла совсем; в why — какое именно событие. Если событие ломает черту (был доверчив, а ему изменили), верни старую черту с kind "gone" и тут же новую с kind "new" («недоверчивый»). Черты с kind "gone" уже ушли: не возвращай их и не добавляй снова. about — 1–2 предложения, почему эта черта есть у персонажа: для основной — что в его прошлом, воспитании, работе или судьбе (по карточке и лорбуку) её выстроило; для приобретённой — как именно событие её породило. Пиши about только для новых черт и для тех, где стоит no_about: true; у остальных не пиши.');
@@ -2872,6 +2893,8 @@ export function compactState(state, modules, onlyKeys, opts = {}) {
             if (c.ptype && c.temper && c.ptypeNote && c.temperNote) o.ptype = c.ptype;
             else {
                 o.no_ptype = true;
+                if (c.ptypeManual && c.ptype) o.ptype_locked = c.ptype;
+                if (c.temperManual && c.temper) o.temper_locked = c.temper;
                 const hint = opts.typeHints && (opts.typeHints[c.name] || opts.typeHints[String(c.name).toLowerCase()]);
                 if (c.ptype || (hint && hint.ptype)) o.ptype_was = c.ptype || hint.ptype;
                 if (c.temper || (hint && hint.temper)) o.temper_was = c.temper || hint.temper;
@@ -3739,4 +3762,72 @@ export function buildArtPrompt(item, owner, story, lang = 'ru') {
 ${story ? `Что сейчас в истории (для настроения и деталей):\n${String(story).slice(-1500)}` : ''}
 Нарисуй её. Ответ — только SVG.`;
     return { system, user };
+}
+
+// Индивидуальная заметка под выбранный вручную MBTI или темперамент персонажа (1–2 предложения, в его роде).
+export function buildPersonaNotePrompt(ch, kind, info = {}, lang = 'русском') {
+    const isPtype = kind === 'ptype';
+    const g = ch && ch.g === 'f' ? 'женский (она)' : ch && ch.g === 'm' ? 'мужской (он)' : 'нейтральный';
+    const code = isPtype ? String(ch.ptype || '').slice(0, 4) : '';
+    const valLabel = isPtype
+        ? `${ch.ptype}${PTYPES[code] ? ` (${PTYPES[code]})` : ''}`
+        : `${TEMPERS[ch.temper] || ch.temper}`;
+    const traits = ((ch && ch.traits) || []).filter(t => t && t.kind !== 'gone').map(t => t.name).slice(0, 8);
+    const system = `Ты ведёшь личный дневник наблюдений о персонажах ролевой игры на ${lang} языке.
+Игрок выбрал для персонажа ${isPtype ? 'тип личности (MBTI)' : 'темперамент'}: ${valLabel}.
+Напиши 1–2 коротких точных предложения (до 240 знаков) о том, как именно этот ${isPtype ? 'тип личности' : 'темперамент'} проявляется конкретно в этом персонаже — в его привычках, речи, реакциях и поступках.
+Не повторяй общее книжное определение типа. Пиши строго в грамматическом роде персонажа (${g}).
+Верни ТОЛЬКО JSON вида {"note": "..."} без комментариев и пояснений.`;
+    const ctxParts = [
+        `Персонаж: ${ch.name || ''} (${g})`,
+        ch.who ? `Кто это: ${ch.who}` : '',
+        traits.length ? `Черты: ${traits.join(', ')}` : '',
+        info.persona && ch.persona ? `Описание персоны:\n${String(info.persona).slice(0, 1800)}` : '',
+        info.card && !ch.persona ? `Карточка/мир:\n${String(info.card).slice(0, 1800)}` : '',
+        Array.isArray(info.messages) && info.messages.length ? `Последние сообщения:\n${info.messages.slice(-4).join('\n').slice(0, 1600)}` : '',
+    ].filter(Boolean);
+    return { system, user: ctxParts.join('\n\n') };
+}
+export function parsePersonaNote(raw) {
+    try {
+        const data = extractJson(raw);
+        if (data && typeof data === 'object' && typeof data.note === 'string') return str(data.note, 260);
+    } catch { /* ниже запасной разбор обычного текста */ }
+    const txt = String(raw || '').replace(/```[\s\S]*?```/g, '').replace(/^[\s"«]+|[\s"»]+$/g, '').trim();
+    if (!txt || txt.startsWith('{') || txt.startsWith('[')) return '';
+    return str(txt, 260);
+}
+
+// Ручной выбор или возврат к «Авто» для MBTI (ptype) и темперамента (temper):
+// при возврате к «Авто» мгновенно восстанавливает ранее сгенерированное значение и заметку (если анализ уже был).
+export function applyPersonaChoice(ch, kind, rawVal) {
+    if (!ch || (kind !== 'ptype' && kind !== 'temper')) return { changed: false, needNote: false, value: '' };
+    const isPtype = kind === 'ptype';
+    const val = isPtype ? cleanPtype(rawVal) : cleanTemper(rawVal);
+    const manualKey = `${kind}Manual`;
+    const noteKey = `${kind}Note`;
+    const autoKey = `${kind}Auto`;
+    if (val) {
+        if (!ch[manualKey] && ch[kind] && !ch[autoKey]) {
+            ch[autoKey] = { value: ch[kind], note: ch[noteKey] || '' };
+        }
+        if (ch[kind] === val && ch[manualKey]) return { changed: false, needNote: false, value: val };
+        ch[kind] = val;
+        ch[manualKey] = true;
+        delete ch[noteKey];
+        return { changed: true, needNote: true, value: val };
+    }
+    const wasManual = !!ch[manualKey];
+    delete ch[manualKey];
+    if (ch[autoKey] && ch[autoKey].value) {
+        const same = ch[kind] === ch[autoKey].value && (ch[noteKey] || '') === (ch[autoKey].note || '');
+        ch[kind] = ch[autoKey].value;
+        if (ch[autoKey].note) ch[noteKey] = ch[autoKey].note;
+        else delete ch[noteKey];
+        return { changed: wasManual || !same, needNote: false, restored: true, value: ch[kind] };
+    }
+    const hadVal = !!(ch[kind] || ch[noteKey]);
+    delete ch[kind];
+    delete ch[noteKey];
+    return { changed: wasManual || hadVal, needNote: false, restored: false, value: '' };
 }

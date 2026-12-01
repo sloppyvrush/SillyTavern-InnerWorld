@@ -8817,7 +8817,9 @@ ol {
 .iw-zd-earth { --pt: #6f8a3c; }
 .iw-zd-air { --pt: #5b8fc7; }
 .iw-zd-water { --pt: #3a7f9a; }
-.iw-zd-none { --pt: var(--iw-muted); }
+.iw-zd-none,
+.iw-pt-none,
+.iw-tm-none { --pt: var(--iw-muted); }
 
 .iw-zodiac-glyph {
     font-family: 'Segoe UI Symbol', 'Noto Sans Symbols', 'DejaVu Sans', sans-serif;
@@ -25245,4 +25247,35 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     .iw-spoiler-blur {
         transition: none;
     }
+}
+
+/* Выпадающие списки и предпросмотр в модалках (тип личности, темперамент, знак зодиака) */
+.iw-modal-select {
+    width: 100%;
+    cursor: pointer;
+    background-color: var(--iw-block-bg, #fff);
+    color: var(--iw-ink, #222);
+}
+.iw-modal-select option,
+.iw-modal-select optgroup {
+    background-color: var(--iw-bg, #fff);
+    color: var(--iw-ink, #222);
+    font-weight: 500;
+}
+.iw-modal-select optgroup {
+    font-weight: 700;
+}
+:is(.iw-dark, .iw-theme-dark, .iw-theme-cyber, .iw-theme-noir, .iw-theme-seance, .iw-theme-logbook, .iw-theme-china, .iw-theme-herbal, .iw-theme-arcana, .iw-theme-nav) .iw-modal-select option,
+:is(.iw-dark, .iw-theme-dark, .iw-theme-cyber, .iw-theme-noir, .iw-theme-seance, .iw-theme-logbook, .iw-theme-china, .iw-theme-herbal, .iw-theme-arcana, .iw-theme-nav) .iw-modal-select optgroup {
+    background-color: #1f1d28;
+    color: #f0ecf8;
+}
+.iw-modal-preview {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--iw-label-color, var(--iw-ink)) 8%, transparent);
+    border-left: 3px solid color-mix(in srgb, var(--iw-label-color, var(--iw-ink)) 50%, transparent);
+    font-size: 13px;
+    line-height: 1.4;
 }

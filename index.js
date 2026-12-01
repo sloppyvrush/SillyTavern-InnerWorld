@@ -11,7 +11,8 @@ import {
     cancelReward,
     loveToAttitude, loveFor, npcWeight, isShortRecord, cleanWeather, cleanNightDream, cleanNightDreams, cleanRumor, bornFromText, ageFromText,
     eventTitle, signed, WEIGHT_NAMES, moodFaces, settleMood, CHEM_NOW_NAMES, relStatus, seedRel, genderOf, gw,
-    orientFromText, textAbout,
+    orientFromText, textAbout, cleanPtype, cleanTemper, buildPersonaNotePrompt, parsePersonaNote,
+    PTYPES, PTYPE_GROUPS, TEMPERS, ptypeGroup, applyPersonaChoice,
     achGate, memePublicGate, pickMemeAngle, pickMemeTone, pickMemeHook, cleanArt, buildArtPrompt, ACH_RATE_NAMES, buildWishesPrompt, parseWishes, buildAttractionPrompt, parseAttraction,
     toastAllowed, rumorPlain, RUMOR_FORM_NAMES, buildBuyInjection, cleanMeme, memePlain, MEME_FORMAT_NAMES, buildMemePrompt, TOKENS_MIN, TOKENS_MAX,
 } from './src/core.js';
@@ -24,12 +25,12 @@ import {
 import { playSound, setVolume, setSilentMode } from './src/sound.js';
 import { THEMES, THEME_IDS, validTheme, themeFontUrls, themeParts, icon as iconHtml } from './src/themes.js';
 import { lifeText as lifeTextIb } from './src/core.js';
-import { simsTipAt, renderPanel, renderToast, renderGroupToast, renderInfobarHtml, ibShortName, renderErrorToast, renderFab, renderBooksField, setSignInfo, esc, orderOfBlocks } from './src/render.js';
+import { simsTipAt, renderPanel, renderToast, renderGroupToast, renderInfobarHtml, ibShortName, renderErrorToast, renderFab, renderBooksField, setSignInfo, esc, orderOfBlocks, PTYPE_TEXT, PTYPE_TAIL, TEMPER_TEXT } from './src/render.js';
 import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settings-ui.js';
 import { chatRequest, fetchModels, missingFields } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.7';
+const VERSION = '1.0.8';
 const UPDATED = '01.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
@@ -50,6 +51,8 @@ let busy = false;
 let busyKind = '';         // какая кнопка разбора сейчас крутится: chat | lore | all
 let dreamBusy = false;
 let wishBusy = '';   // кому сейчас придумываются новые желания и страхи
+let noteBusy = '';   // 'ptype:<key>' | 'temper:<key>' — кому сейчас пишется заметка под выбранный тип/темперамент
+let noteSeq = 0;   // счётчик фоновых запросов заметки, чтобы старый запрос не перетирал и не сбрасывал новый
 const histOpen = {}; // раскрыты ли «прошлые сны / слухи»
 let shopBusy = false;
 let pending = null;
@@ -137,6 +140,34 @@ function rosterKey() {
     return ch ? ch.avatar : '';
 }
 
+// Ростер хранится в метаданных КОНКРЕТНОГО чата (chatMeta().roster), чтобы НПС, смерти и настройки мультибота из одного чата не утекали в другой чат того же бота.
+function rawRoster(create = false) {
+    if (!hasChat()) return emptyRoster();
+    const meta = chatMeta();
+    if (meta.roster && typeof meta.roster === 'object') return meta.roster;
+    const key = rosterKey();
+    const legacy = key && settings().rosters && settings().rosters[key];
+    const c = ctx();
+    const hasMsgRec = (c.chat || []).some(m => (m && m.extra && m.extra[META_KEY]) || ((m && m.swipe_info) || []).some(sw => sw && sw.extra && sw.extra[META_KEY]));
+    const hadPrevAnalysis = !!(meta.base || (meta.fp && (meta.fp.chat || meta.fp.lore)) || hasMsgRec);
+    if (legacy && hadPrevAnalysis) {
+        meta.roster = clone(legacy);
+        try { c.saveMetadataDebounced?.(); } catch { /* сохранится позже */ }
+        return meta.roster;
+    }
+    if (create) {
+        meta.roster = emptyRoster();
+        return meta.roster;
+    }
+    return emptyRoster();
+}
+
+function saveChatRoster(r) {
+    if (!hasChat() || !r) return;
+    chatMeta().roster = r;
+    try { ctx().saveMetadataDebounced?.(); } catch { /* сохранится позже */ }
+}
+
 // Если при изучении лорбука модель не вернула, кем НПС приходится героям («knows_player» / «knows_main»),
 // достаём это из «кто это»: «бывший жених Евы» → для Евы «бывший жених», «лучший друг Виктора» → для Виктора «лучший друг».
 const REL_TAIL = /\s(с|у|от|для|к|о|об|про|через|возле|рядом|около|при|из|на|в|по)$/i;
@@ -161,8 +192,7 @@ function guessRel(e) {
 }
 
 function roster() {
-    const key = rosterKey();
-    const r = (key && settings().rosters[key]) || emptyRoster();
+    const r = rawRoster();
     for (const e of r.npc || []) guessRel(e);
     return Object.assign({}, r, { find: name => rosterFind(r, name) });
 }
@@ -393,6 +423,7 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false } = {}) {
     if (!key || !hasChat()) return notice('Сначала открой чат с персонажем.');
     if (rosterBusy || busy) return;
     const my = runId;
+    const loreChatId = c.getCurrentChatId?.();
     const t0 = Date.now();
     rosterBusy = true;
     busyKind = mode === 'all' ? 'all' : 'lore';
@@ -404,9 +435,11 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false } = {}) {
     let loreFp = '';
     try {
         sources = await collectLoreSources(book);
+        if (my !== runId || (loreChatId && ctx().getCurrentChatId?.() !== loreChatId)) return;
         if (!sources.length) throw new Error(book ? 'в этом лорбуке нет включённых записей' : 'нечего читать: ничего не отмечено или карточка и лорбуки пустые');
         loreScope = buildLoreScope(sources);
-        const isMulti = !!(settings().rosters[key] && settings().rosters[key].multi);
+        const curRos = rawRoster();
+        const isMulti = !!(curRos && curRos.multi);
         logInfo('lore', `Старт разбора (${mode})`, {
             book: book || null,
             multi: isMulti,
@@ -423,7 +456,7 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false } = {}) {
         const last0 = lastBotMessageId();
         const sameChat = last0 < 0 || (!!recordOf((c.chat || [])[last0]) && fp.chat === chatFp(last0));
         const needPersonaCheck = (mode === 'all' || loreScope.hasPersona || loreScope.hasPersonaBook) && missingPersona();
-        if (sameLore && (mode === 'lore' || sameChat) && !needPersonaCheck && currentState().order.length > 0 && settings().rosters[key] && (settings().rosters[key].v || 0) >= ROSTER_V) {
+        if (sameLore && (mode === 'lore' || sameChat) && !needPersonaCheck && currentState().order.length > 0 && curRos && (curRos.v || 0) >= ROSTER_V) {
             rosterBusy = false;
             busyKind = '';
             setLive(null);
@@ -433,9 +466,9 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false } = {}) {
             renderAll();
             return;
         }
-        const rosterOld = !settings().rosters[key] || (settings().rosters[key].v || 0) < ROSTER_V;
+        const rosterOld = !curRos || (curRos.v || 0) < ROSTER_V;
         // Если отмечено ТОЛЬКО описание персоны без лорбуков — список НПС мира не перестраиваем
-        const needRosterCall = (!sameLore || rosterOld) && (settings().showNpc !== false || !(settings().rosters[key] && settings().rosters[key].at)) && !(loreScope.onlyPersona && !loreScope.hasPersonaBook);
+        const needRosterCall = (!sameLore || rosterOld) && (settings().showNpc !== false || !(curRos && curRos.at)) && !(loreScope.onlyPersona && !loreScope.hasPersonaBook);
         if (needRosterCall) {
             const { system, user } = buildRosterPrompt(sources, c.name1, settings().language, { multi: isMulti, botName: c.name2, onlyPersona: loreScope.onlyPersona });
             const rAsk = withBudget('roster');
@@ -445,8 +478,9 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false } = {}) {
                 if (live && text && live.stage !== 'write') liveStage('write');
                 if (live) live.len = text.length;
             });
+            if (my !== runId || (loreChatId && ctx().getCurrentChatId?.() !== loreChatId)) return;
             const fresh = verifyAliases(parseRoster(raw, c.name1), sources.map(x => x.text).join('\n'));
-            const old = settings().rosters[key];
+            const old = rawRoster();
             // Защита от попадания НПС из лорбука персоны в main у обычного (не мультибот) бота
             if (!isMulti) {
                 if (loreScope.onlyPersona) {
@@ -471,17 +505,17 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false } = {}) {
             const merged = old && old.at ? mergeRoster(old, fresh, { multi: isMulti }) : { main: fresh.main, npc: fresh.npc };
             const books = new Set((old && old.books) || []);
             if (book) books.add(book);
-            settings().rosters[key] = Object.assign({ main: merged.main, npc: merged.npc, at: Date.now(), books: [...books], v: ROSTER_V },
+            const nextRoster = Object.assign({ main: merged.main, npc: merged.npc, at: Date.now(), books: [...books], v: ROSTER_V },
                 // выбор «мультибот» и главных героев переживает повторный разбор карточки
                 old && old.multi ? { multi: true, pickedMain: old.pickedMain, picked: old.picked } : {});
-            saveSettings();
+            saveChatRoster(nextRoster);
             rememberKnowledge(sources);
             status = `Знаю персонажей мира: ${merged.npc.length}`;
             historyCache.key = '';
             logInfo('lore', 'Ростер обновлён', { main: merged.main, npcCount: merged.npc.length, ms: Date.now() - t0 });
         }
     } catch (err) {
-        if ((err && err.cancelled) || my !== runId) return;
+        if ((err && err.cancelled) || my !== runId || (loreChatId && ctx().getCurrentChatId?.() !== loreChatId)) return;
         console.error('[Внутренний мир]', err);
         const info = classifyError(err, { raw: lastCall.raw, budget: lastCall.budget, cut: looksCut(lastCall.raw), thinking: settings().thinking });
         logError('lore', `Ошибка изучения: ${info.title}`, { err, kind: info.kind, rawLen: (lastCall.raw || '').length, budget: lastCall.budget });
@@ -493,13 +527,13 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false } = {}) {
         renderAll();
         return;
     }
-    if (my !== runId) return;
+    if (my !== runId || (loreChatId && ctx().getCurrentChatId?.() !== loreChatId)) return;
     rosterBusy = false;
     // мультибот: модель уже знает, кто есть в мире — спрашиваем главных героев прямо сейчас, до записи дневника
-    const rr = settings().rosters[key];
+    const rr = rawRoster();
     if (rr && rr.multi && !rr.picked && !c.groupId) {
         await pickMainsDialog(rr);
-        if (my !== runId) return;
+        if (my !== runId || (loreChatId && ctx().getCurrentChatId?.() !== loreChatId)) return;
         historyCache.key = '';
     }
     if (live) live.stage = 'prep';
@@ -508,7 +542,7 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false } = {}) {
     const last = lastBotMessageId();
     const bookOnlySources = sources.filter(x => x.srcKind === 'book' || x.srcKind === 'personaBook').map(x => `[${x.title}]\n${x.text}`);
     await analyze(last, { manual: true, fromLore: bookOnlySources, loreScope, kind: mode === 'all' ? 'all' : 'lore', keepLive: true });
-    if (my !== runId) return;
+    if (my !== runId || (loreChatId && ctx().getCurrentChatId?.() !== loreChatId)) return;
     chatMeta().fp = Object.assign({}, chatMeta().fp, { lore: loreFp });
     ctx().saveMetadataDebounced?.();
     if (!keepLive) setLive(null);
@@ -1673,25 +1707,22 @@ function chatEverAnalyzed() {
 // Если в чате уже был разбор — не спрашиваем никогда.
 let cardModeAsking = null;
 async function askCardMode() {
-    const key = rosterKey();
-    if (!key || !hasChat()) return true;
+    if (!hasChat()) return true;
     if (chatEverAnalyzed()) return true;
     // «Обычный бот / Мультибот» выбирается на первой странице дневника («Перед первым разбором») — отдельно не спрашиваем
-    const r = settings().rosters[key];
-    if (!r || !r.modeSet) {
-        const rs = settings().rosters;
-        rs[key] = Object.assign(emptyRoster(), rs[key] || {}, { modeSet: true });
-        saveSettings();
+    const r = rawRoster(true);
+    if (!r.modeSet) {
+        r.modeSet = true;
+        saveChatRoster(r);
     }
     chatMeta().modeAsked = true;
     return true;
     if (cardModeAsking) return cardModeAsking;
-    cardModeAsking = askCardModeNow(key).finally(() => { cardModeAsking = null; });
+    cardModeAsking = askCardModeNow().finally(() => { cardModeAsking = null; });
     return cardModeAsking;
 }
 
-async function askCardModeNow(key) {
-    const rs = settings().rosters;
+async function askCardModeNow() {
     const res = await iwDialog({
         title: 'Какая это карточка?',
         html: '<p class="iw-modal-text"><b>Обычный бот</b> — главный герой один: персонаж карточки. Остальные люди мира — НПС.</p><p class="iw-modal-text"><b>Мультибот</b> — в карточке несколько главных героев (экипаж, команда, семья). После разбора лорбука выберешь, кто из них главный, — и сможешь переносить героев из НПС в главные и обратно.</p>',
@@ -1701,20 +1732,18 @@ async function askCardModeNow(key) {
     chatMeta().modeAsked = true;
     ctx().saveMetadataDebounced?.();
     if (res !== 'single' && res !== 'multi') return false;
-    const r = rs[key] = Object.assign(emptyRoster(), rs[key] || {});
+    const r = rawRoster(true);
     r.modeSet = true;
     if (res === 'multi' && !r.multi) { r.multi = true; r.picked = false; if (!Array.isArray(r.pickedMain)) r.pickedMain = (r.main || []).slice(); }
     if (res === 'single') r.multi = false;
-    saveSettings();
+    saveChatRoster(r);
     renderAll();
     return true;
 }
 
 function onMultiAction(d) {
-    const key = rosterKey();
-    if (!key) return;
-    const rs = settings().rosters;
-    const r = rs[key] = Object.assign(emptyRoster(), rs[key] || {});
+    if (!hasChat()) return;
+    const r = rawRoster(true);
     const cur = () => (Array.isArray(r.pickedMain) ? r.pickedMain.slice() : mainNames());
     const has = (list, n) => list.some(x => namesMatch(x, n));
     if (d.iwMulti !== undefined) {
@@ -1746,7 +1775,7 @@ function onMultiAction(d) {
         notice(`${d.iwDemote} — теперь в НПС`);
     }
     historyCache.key = '';
-    saveSettings();
+    saveChatRoster(r);
     updateInjection();
     renderAll();
 }
@@ -1764,6 +1793,7 @@ function stopAnalysis(msg = '') {
     rosterBusy = false;
     dreamBusy = false;
     wishBusy = '';
+    noteBusy = '';
     shopBusy = false;
     busyKind = '';
     pending = null;
@@ -2258,7 +2288,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             }
         });
         liveStage('done');
-        if (chatId && c.getCurrentChatId && ctx().getCurrentChatId() !== chatId) return; // чат сменился
+        if (my !== runId || (chatId && c.getCurrentChatId && ctx().getCurrentChatId() !== chatId)) return; // чат сменился или разбор остановлен
         if (looksCut(raw)) {
             cutBoost = Math.min(TOKENS_MAX, cutBoost + 8000);
             console.warn('[Внутренний мир] ответ модели оборвался', String(raw || '').slice(-300));
@@ -2369,6 +2399,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         if (calP) {
             // ждём календарь, чтобы время встало вместе с записями
             await calP;
+            if (my !== runId || (chatId && ctx().getCurrentChatId && ctx().getCurrentChatId() !== chatId)) return;
             if (info.clockNow === '' && s.clock !== false) {
                 try {
                     pinAges(state, messageId);
@@ -2432,7 +2463,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         if (pending) {
             const p = pending;
             pending = null;
-            if (p.messageId !== messageId || p.sid !== startSid || p.manual) analyze(p.messageId, { manual: p.manual });
+            if ((!chatId || ctx().getCurrentChatId?.() === chatId) && (p.messageId !== messageId || p.sid !== startSid || p.manual)) analyze(p.messageId, { manual: p.manual });
         } else if (!calP && s.clock !== false && hasChat() && calendarNeedsModel()) {
             // первый разбор в чате — заодно узнаём календарь истории (один раз); календарь «по метке времени» — уточняем праздники
             markCalendarTried();
@@ -2751,7 +2782,7 @@ function loadFonts(theme) {
 // в том числе через имена из лорбука («Петя Зайцев» → «Пётр Зайцев.png»).
 function avatarFor(name) {
     const c = ctx();
-    const entry = rosterFind(settings().rosters[rosterKey()], name);
+    const entry = rosterFind(rawRoster(), name);
     const names = entry ? [name, entry.name, ...entry.aliases] : [name];
     if (entry && entry.name.includes(' ')) {
         const surname = entry.name.split(' ').slice(-1)[0];
@@ -2943,7 +2974,7 @@ function renderPanelNow() {
     const seenOnly = hs.seen.filter(e => !isIgnored(e.name))
         .filter(e => !npcKeys.some(k => namesMatch(k, e.name) || rosterFind(roster(), k) === e))
         .map(e => Object.assign({}, e, { checked: !hs.pending.includes(e) }));
-    el.innerHTML = renderPanel({ state, settings: s, theme: currentTheme, view, busy, busyKind, dreamBusy, shopBusy, status, avatarFor, mains, npcKeys, persona, roster: roster(), rosterBusy, seenOnly, settingsHtml: view === 'settings' ? settingsFormHtml('diary') : '', books: worldNames, picked: pickedBooks(), linked: linkedBooks, off: offBooks(), live, attrMode, attrOpen, attrMore, working: busy || rosterBusy || dreamBusy || shopBusy || !!wishBusy, wishBusy: wishBusy && wishBusy === viewKey() ? wishBusy : '', mobile: isPhone(), clock: safeClockView(), nextIn: nextAnalysisIn(), showcase: showcaseModel(), ignored: hasChat() ? ignoredNames() : [], giftTo, love: loveScoreInfo(), rumors: hasChat() && settings().rumors !== false ? (chatMeta().rumors || []) : null, memes: hasChat() && settings().memes !== false ? { list: chatMeta().memes || [], rerolling: [...memeRerolling], every: Math.max(1, Number(settings().memeEvery) || 6) } : null, nights: settings().dreams !== false, histOpen, carDir, spoilersOpen: hasChat() ? (chatMeta().spoilersOpen || {}) : {} });
+    el.innerHTML = renderPanel({ state, settings: s, theme: currentTheme, view, busy, busyKind, dreamBusy, shopBusy, status, avatarFor, mains, npcKeys, persona, roster: roster(), rosterBusy, seenOnly, settingsHtml: view === 'settings' ? settingsFormHtml('diary') : '', books: worldNames, picked: pickedBooks(), linked: linkedBooks, off: offBooks(), live, attrMode, attrOpen, attrMore, working: busy || rosterBusy || dreamBusy || shopBusy || !!wishBusy, wishBusy: wishBusy && wishBusy === viewKey() ? wishBusy : '', noteBusy, mobile: isPhone(), clock: safeClockView(), nextIn: nextAnalysisIn(), showcase: showcaseModel(), ignored: hasChat() ? ignoredNames() : [], giftTo, love: loveScoreInfo(), rumors: hasChat() && settings().rumors !== false ? (chatMeta().rumors || []) : null, memes: hasChat() && settings().memes !== false ? { list: chatMeta().memes || [], rerolling: [...memeRerolling], every: Math.max(1, Number(settings().memeEvery) || 6) } : null, nights: settings().dreams !== false, histOpen, carDir, spoilersOpen: hasChat() ? (chatMeta().spoilersOpen || {}) : {} });
     carDir = '';
     for (const n of el.querySelectorAll('.iw-vk-st')) {
         const i = keepStickers.findIndex(o => o.className === n.className);
@@ -3730,7 +3761,7 @@ async function confirmDelete(what, note = '') {
     return !!ok;
 }
 
-function iwDialog({ title = '', text = '', html = '', input = null, buttons = [{ text: 'Хорошо', value: true, kind: 'main' }, { text: 'Отмена', value: null }], onReady = null } = {}) {
+function iwDialog({ title = '', text = '', html = '', input = null, withExtra = false, buttons = [{ text: 'Хорошо', value: true, kind: 'main' }, { text: 'Отмена', value: null }], onReady = null } = {}) {
     return new Promise(resolve => {
         const root = ui();
         const wrap = document.createElement('div');
@@ -3759,7 +3790,7 @@ function iwDialog({ title = '', text = '', html = '', input = null, buttons = [{
             if (!b) return done(null);
             const extra = {};
             for (const x of wrap.querySelectorAll('[data-iw-dlg]')) extra[x.dataset.iwDlg] = x.value;
-            done(input ? (b.value === null || b.value === undefined ? null : { value: b.value, input: field ? field.value : '', extra }) : b.value);
+            done((input || withExtra) ? (b.value === null || b.value === undefined ? null : { value: b.value, input: field ? field.value : '', extra }) : b.value);
         };
         const onKey = ev => {
             if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); done(null); }
@@ -3800,7 +3831,7 @@ async function pickMainsDialog(r) {
     });
     r.pickedMain = res === 'ok' && sel.size ? names.filter(n => sel.has(n)) : pre;
     r.picked = true;
-    saveSettings();
+    saveChatRoster(r);
     notice(`Главные герои: ${r.pickedMain.join(', ')}. Остальные — в НПС.`);
 }
 
@@ -3829,222 +3860,6 @@ function writeSound() {
     if (settings().sound !== false) playSound('write', currentTheme);
 }
 
-// ВРЕМЕННО: проверка уведомлений и звуков из меню с колокольчиком в шапке. Потом убрать вместе с TEST_MENU в render.js.
-const TEST_SAMPLES = {
-    want_done: { text: 'напоить свидетельницу горячим чаем', points: 10 },
-    dream_step: { text: 'собрать старые записи', points: 25 },
-    dream_grow: { text: 'написать книгу — вместе с ней', why: 'она поверила в него' },
-    dream_change: { text: 'уехать к морю и начать заново', why: 'после того вечера всё изменилось' },
-    dream_done: { text: 'написать книгу', points: 100 },
-    fear_real: { text: 'снова потерять близких' },
-    fear_gone: { text: 'остаться одному' },
-    trait_new: { text: 'Покровительственный', why: 'опекает её с первой встречи' },
-    trait_up: { text: 'Заботливый', why: 'всё чаще думает о других' },
-    trait_down: { text: 'Недоверчивый', why: 'начал открываться' },
-    impression: { text: 'Напуганная, но стойкая', score: 1, why: 'не лезет в толпу' },
-    attitude: { from: 1, to: 2, text: 'стал теплее' },
-    reward: { text: 'Термос с горячим чаем' },
-};
-// Проверка витрины: тестовые достижения и памятные вещи (помечены test, стираются одной кнопкой)
-const TEST_ACH = [
-    { title: 'Чай, а не яд', desc: 'Выпить чай, который заварил вампир, и остаться в живых.', icon: 'cup', kind: 'funny', tier: 'bronze' },
-    { title: 'Мастер неловких пауз', desc: 'Молчать двадцать секунд после признания.', icon: 'shy', kind: 'funny', tier: 'bronze' },
-    { title: 'Не в этот раз, смерть', desc: 'Вытащить человека из горящего дома.', icon: 'shield', kind: 'feat', tier: 'gold' },
-    { title: 'Кто здесь?', desc: 'Услышать шаги на чердаке пустого дома.', icon: 'ghost', kind: 'dark', tier: 'silver' },
-    { title: 'Под дождём', desc: 'Первый поцелуй у старой часовни.', icon: 'lips', kind: 'romance', tier: 'silver' },
-    { title: 'Плед на двоих', desc: 'Укрыть уснувшего у камина.', icon: 'heart', kind: 'cute', tier: 'bronze' },
-    { title: 'Скелет в шкафу', desc: 'Узнать, что от тебя скрывали с первого дня.', icon: 'key', kind: 'secret', tier: 'silver' },
-];
-const TEST_KEEP = [
-    { title: 'Старый компас', icon: 'key', desc: 'Стрелка почему-то всегда указывает на дом.' },
-    { title: 'Засушенная роза', icon: 'flower', desc: 'Подарок в первую ночь.' },
-    { title: 'Письмо без подписи', icon: 'letter', desc: 'Почерк кажется знакомым.' },
-];
-let testAchIdx = 0;
-async function testShowcase(kind) {
-    if (!hasChat()) {
-        // без чата — только показать, как выглядит уведомление; на витрину ничего не пишем
-        if (kind === 'ach') {
-            const a = TEST_ACH[testAchIdx++ % TEST_ACH.length];
-            return showEvent({ type: 'achievement', who: 'Витрина', text: a.title, desc: `${a.desc} (проверка: открой чат, и тестовая ачивка встанет на витрину)`, icon: a.icon, tier: a.tier, kind: a.kind });
-        }
-        return showEvent({ type: 'reward', who: 'Витрина', text: 'Открой чат с персонажем — тогда тестовая вещь или очистка сработают в нём.' });
-    }
-    const meta = chatMeta();
-    if (kind === 'ach') {
-        const have = (meta.achList || []).map(x => x.title);
-        const pickA = TEST_ACH.find(a => !have.includes(a.title)) || TEST_ACH[Math.floor(Math.random() * TEST_ACH.length)];
-        const now = clockNow();
-        const { list, added } = addAchievement((meta.achList || []).filter(x => x.title !== pickA.title), Object.assign({}, pickA), { scene: now && now.cal && now.t ? fmtDate(now.cal, now.t) : '', persona: ctx().name1 || '' });
-        added.test = true;
-        meta.achList = list;
-        meta.achNew = [...(meta.achNew || []), added.id].slice(-30);
-        ctx().saveMetadataDebounced?.();
-        showEvent({ type: 'achievement', who: 'Витрина', text: added.title, desc: added.desc, icon: added.icon, tier: added.tier, kind: added.kind });
-        return renderAll();
-    }
-    if (kind === 'keep' || kind === 'clearcase') {
-        const st = currentState();
-        const { mains } = splitCast(st);
-        if (kind === 'keep') {
-            const key = mains[0] || st.order[0];
-            if (!key) return showEvent({ type: 'reward', who: 'Витрина', text: 'Сначала заполни дневник этого чата (кнопка «Чат»), потом положи вещь.' });
-            const ch = st.characters[key];
-            const owned = (ch.collection || []).map(x => x.title);
-            const item = TEST_KEEP.find(x => !owned.includes(x.title)) || TEST_KEEP[0];
-            ch.collection = (ch.collection || []).concat([Object.assign({ got: Date.now(), test: true }, item)]);
-            await saveEditedState(st);
-            showEvent({ type: 'reward', who: ch.name, text: `«${item.title}» — на витрине (тестовая вещь)` });
-            return renderAll();
-        }
-        meta.achList = (meta.achList || []).filter(x => !x.test);
-        meta.achNew = (meta.achNew || []).filter(id => meta.achList.some(x => x.id === id));
-        ctx().saveMetadataDebounced?.();
-        for (const k of st.order) if (st.characters[k] && st.characters[k].collection) st.characters[k].collection = st.characters[k].collection.filter(x => !x.test);
-        for (const k of st.order) if (st.characters[k] && st.characters[k].dreams) st.characters[k].dreams = st.characters[k].dreams.filter(x => !x.test);
-        meta.rumors = (meta.rumors || []).filter(x => !x.test);
-        await saveEditedState(st);
-        showEvent({ type: 'reward', who: 'Проверка', text: 'Тестовые достижения, вещи, сны и слухи стёрты' });
-        return renderAll();
-    }
-}
-
-// Проверка снов и слухов: тестовый сон боту и пара слухов (о боте и о твоём герое), стираются кнопкой «Стереть тестовые»
-const TEST_DREAMS = [
-    { thought: 'Надо было проводить её до самой двери.', text: 'Снилась мокрая набережная и чужой смех за спиной; он всё шёл на свет в окне и никак не мог дойти.', tone: 'тревожный' },
-    { form: 'fragments', thought: 'Завтра. Всё завтра.', text: 'Обрывки', lines: [{ text: 'Чёрный ворон на перилах моста' }, { text: 'Ключ, который не подходит ни к одной двери' }, { text: 'Её смех — где-то за стеной' }], tone: 'странный' },
-    { form: 'dialog', thought: 'Отец бы не одобрил.', text: 'Говорил во сне с отцом', lines: [{ who: 'Отец', text: 'Корона не для того, чтобы её любили.' }, { who: 'Он', text: 'А для чего тогда я?' }, { who: 'Отец', text: 'Спроси у неё.' }], tone: 'вещий' },
-    { form: 'memory', when: 'Как в детстве, зимой', thought: 'Тогда было проще.', text: 'Снился двор старого дома, санки и мамин голос из окна: «Домой, уже темно!»', tone: 'сладкий' },
-    { form: 'symbol', symbol: 'Разбитое зеркало', thought: 'Не к добру всё это.', text: 'В каждом осколке — другое его лицо, и ни одно не улыбается. Кажется, он боится, что так и не узнает, кто он без короны.', tone: 'кошмар' },
-];
-const TEST_MEMES = [
-    { format: 'nobody', lines: [{ who: 'Никто', text: '' }, { who: 'Абсолютно никто', text: '' }, { who: 'bot', text: 'в три часа ночи ищет копчёную селёдку с мёдом' }] },
-    { format: 'me', lines: [{ who: 'Я на совете', text: 'Император. Холодный. Неприступный.' }, { who: 'Тоже я в 3 ночи', text: 'ест варенье ложкой, потому что она сказала, что это вкусно' }] },
-    { format: 'when', top: 'Когда она говорит «всё нормально», а ты император и привык к донесениям', emoji: '🧐📜', img: 'a stern king squinting suspiciously at a cheerful woman, cartoon' },
-    { format: 'demotivator', title: 'Дипломатия', text: 'Когда переговоры зашли в тупик, но у тебя есть варенье', emoji: '🍯👑' },
-    { format: 'chat', lines: [{ who: 'persona', text: 'ты спишь?' }, { who: 'bot', text: 'Император не спит. Император бдит.' }, { who: 'persona', text: 'то есть не спишь' }, { who: 'bot', text: 'Иди сюда.' }] },
-    { format: 'brain', lines: [{ text: 'Подарить цветы' }, { text: 'Подарить драгоценности' }, { text: 'Подарить провинцию' }, { text: 'Отдать ей свой плащ и делать вид, что не мёрзнешь' }] },
-    { format: 'expect', lines: [{ text: 'Ожидание: грозный император' }, { text: 'Реальность: прячет её любимые ягоды в карман мундира' }], emoji: '👑🫐' },
-    { format: 'buttons', who: 'bot', lines: [{ text: 'Сохранить лицо' }, { text: 'Признаться, что скучал' }] },
-    { format: 'tweet', who: 'Дворцовый кот', source: '@palace_cat', text: 'император опять ходил по галерее до рассвета. я тоже ходил. мы оба делали вид, что просто так #вайб', likes: 1204, reposts: 88 },
-    {"format": "reaction", "top": "Моё лицо, когда она назвала меня «милым» при послах", "emoji": "😐👑"},
-    {"format": "nature", "text": "Перед нами взрослый самец императора. Он делает вид, что не ждёт её у окна, уже третий час.", "emoji": "🦁"},
-    {"format": "trailer", "text": "В мире, где все боятся императора… одна девушка не боится. И это его пугает.", "title": "Ледяной трон: Варенье", "emoji": "🎬"},
-    {"format": "quote", "text": "Волк не тот, кто воет. Волк тот, кто молча носит её плащ", "who": "bot", "emoji": "🐺"},
-    {"format": "before", "lines": [{"text": "Холодный правитель, никому не верит"}, {"text": "Спрашивает у неё, тепло ли ей, каждые пять минут"}]},
-    {"format": "started", "lines": [{"text": "Брак по договору ради мира"}, {"text": "Ревнует к собственному плащу"}]},
-    {"format": "see", "title": "Он глазами…", "lines": [{"who": "Совет", "text": "Тиран и стратег"}, {"who": "Слуги", "text": "Ходячая метель"}, {"who": "Она", "text": "Большой сонный кот"}, {"who": "На самом деле", "text": "Всё сразу и ещё немного варенья"}]},
-    {"format": "doctor", "lines": [{"who": "Лекарь", "text": "Вашему величеству нужен покой и никаких волнений"}, {"who": "bot", "text": "*идёт на бал смотреть, как она танцует с другим*"}]},
-    {"format": "mom", "lines": [{"who": "Я", "text": "Мам, можно свадьбу как в легендах?"}, {"who": "Мама", "text": "У нас есть свадьба дома"}, {"who": "Свадьба дома", "text": "подпись в договоре и два хмурых советника"}]},
-    {"format": "therapist", "lines": [{"who": "Психолог", "text": "Ревнивый император не существует, он не может тебе навредить"}, {"who": "Ревнивый император", "text": "*стоит за колонной уже сорок минут*"}]},
-    {"format": "interview", "lines": [{"who": "HR", "text": "Где вы видите себя через пять лет?"}, {"who": "bot", "text": "Рядом с ней. И на троне. Но в первую очередь рядом с ней."}]},
-    {"format": "translator", "title": "Переводчик с языка императора", "lines": [{"who": "Сказал", "text": "Возьмите плащ, во дворце сквозняки"}, {"who": "Имел в виду", "text": "Я всю ночь думал, не замёрзла ли ты"}]},
-    {"format": "twotypes", "title": "Есть два типа людей", "lines": [{"text": "Те, кто боится императора"}, {"text": "Те, кто ещё не видел его злым"}, {"text": "И та, которая кормит его ягодами"}]},
-    {"format": "groupchat", "title": "Слуги восточного крыла 🧹", "lines": [{"who": "Марта", "text": "он опять улыбнулся"}, {"who": "Грета", "text": "кто"}, {"who": "Марта", "text": "ИМПЕРАТОР"}, {"who": "Повар", "text": "всем по пирогу, это надо отметить"}]},
-    {"format": "search", "title": "История поиска императора", "lines": [{"text": "как понять, что девушка тебя не боится"}, {"text": "нормально ли думать о ком-то во время совета"}, {"text": "сколько ягод съедает человек в день"}, {"text": "как подарить провинцию незаметно"}]},
-    {"format": "autocomplete", "top": "почему император", "lines": [{"text": "почему император не спит"}, {"text": "почему император улыбается"}, {"text": "почему император носит с собой ягоды"}]},
-    {"format": "notifications", "lines": [{"who": "Совет", "text": "Срочно: вопрос о налогах"}, {"who": "Совет", "text": "Ваше величество??"}, {"who": "persona", "text": "иди спать 🌙"}]},
-    {"format": "top", "title": "Топ-4 причины, почему император опоздал на совет", "lines": [{"text": "Пробки в коридоре"}, {"text": "Сквозняк"}, {"text": "Государственные дела"}, {"text": "Она попросила рассказать сказку"}]},
-    {"format": "starter", "title": "Стартовый набор холодного императора", "lines": [{"who": "👑", "text": "Корона"}, {"who": "🧥", "text": "Плащ, который вечно на ком-то другом"}, {"who": "🫐", "text": "Ягоды в кармане"}, {"who": "😐", "text": "Лицо «мне всё равно»"}, {"who": "📜", "text": "Указ, который никто не читал"}, {"who": "🌙", "text": "Бессонница"}]},
-    {"format": "recipe", "title": "Рецепт: император в хорошем настроении", "lines": [{"who": "1 шт.", "text": "Её улыбка"}, {"who": "горсть", "text": "Ягоды"}, {"who": "0 шт.", "text": "Советников рядом"}], "bottom": "Подавать на балконе, не мешать."},
-    {"format": "redflags", "title": "Красные флаги императора", "lines": [{"text": "Знает, где ты была каждые 10 минут"}, {"text": "Называет это «безопасностью»"}, {"text": "Подарил тебе крепость"}]},
-    {"format": "greenflags", "title": "Зелёные флаги императора", "lines": [{"text": "Помнит, какие ягоды ты любишь"}, {"text": "Отдал плащ и сделал вид, что не мёрзнет"}, {"text": "Спрашивает, а не приказывает (иногда)"}]},
-    {"format": "rules", "title": "Правила дворца", "lines": [{"text": "Не бегать по коридорам"}, {"text": "Не трогать императорский плащ"}, {"text": "Не входить в покои без стука"}, {"text": "Ей можно всё"}]},
-    {"format": "checklist", "title": "План императора на день", "lines": [{"text": "Совет", "val": 1}, {"text": "Подписать указы", "val": 0}, {"text": "Случайно пройти мимо её комнаты", "val": 1}, {"text": "Случайно пройти ещё раз", "val": 1}]},
-    {"format": "signs", "title": "Ты точно император Велесгара, если…", "lines": [{"text": "Твой плащ живёт своей жизнью"}, {"text": "Слуги замирают при твоём появлении"}, {"text": "Кроме одной"}]},
-    {"format": "patch", "title": "Император 2.0 — список изменений", "lines": [{"who": "+", "text": "Улыбка (редкая, но есть)"}, {"who": "−", "text": "Желание казнить всех за ошибки"}, {"who": "фикс", "text": "Исправлена бессонница, если она рядом"}]},
-    {"format": "bingo", "title": "Бинго: ужин с императором", "lines": [{"text": "Молчит 10 минут", "val": 1}, {"text": "Смотрит на неё", "val": 1}, {"text": "Хмурится на посла", "val": 0}, {"text": "Отдаёт свой десерт", "val": 1}, {"text": "", "val": 1}, {"text": "Говорит «садись»", "val": 1}, {"text": "Ревнует к вилке", "val": 0}, {"text": "Улыбается", "val": 0}, {"text": "Уходит первым", "val": 0}]},
-    {"format": "receipt", "title": "Лавка у Южных ворот", "lines": [{"text": "Ягоды, корзина", "who": "3 сер."}, {"text": "Ленты шёлковые", "who": "12 сер."}, {"text": "Молчание продавца", "who": "50 зол."}], "bottom": "ИТОГО: 50 зол. 15 сер."},
-    {"format": "priceless", "lines": [{"text": "Новое платье", "who": "200 зол."}, {"text": "Бал на всю столицу", "who": "5000 зол."}], "bottom": "Лицо советников, когда он танцует с ней второй раз — бесценно"},
-    {"format": "tier", "title": "Тир-лист вещей во дворце", "lines": [{"who": "S", "text": "Её смех"}, {"who": "A", "text": "Ягоды"}, {"who": "B", "text": "Тёплый плащ"}, {"who": "F", "text": "Утренний совет"}]},
-    {"format": "align", "title": "Обитатели дворца", "lines": [{"text": "Император на совете"}, {"text": "Повар"}, {"text": "Она"}, {"text": "Первый советник"}, {"text": "Кот"}, {"text": "Служанка Марта"}, {"text": "Казначей"}, {"text": "Сквозняк"}, {"text": "Император, когда она танцует с другим"}]},
-    {"format": "iceberg", "title": "Айсберг императора", "lines": [{"text": "Он правит империей"}, {"text": "Он плохо спит"}, {"text": "Он хранит её ленту"}, {"text": "Он написал ей стихи"}, {"text": "Стихи были плохие"}]},
-    {"format": "stats", "title": "Император, ур. 34", "lines": [{"who": "Стратегия", "val": 10}, {"who": "Сдержанность", "val": 8}, {"who": "Скрывать чувства", "val": 2}, {"who": "Отказать ей", "val": 0}]},
-    {"format": "meter", "title": "Уровень ревности императора", "score": 87, "bottom": "Она просто поздоровалась с послом", "emoji": "🔥"},
-    {"format": "loading", "title": "Загрузка терпения…", "score": 4, "text": "Посол говорит уже час"},
-    {"format": "poll", "title": "Он сегодня улыбнулся?", "lines": [{"text": "Да, я видела!", "val": 23}, {"text": "Тебе показалось", "val": 77}]},
-    {"format": "error", "title": "Император.exe", "text": "Не удалось сохранить холодное выражение лица: она рядом", "lines": [{"text": "Повторить"}, {"text": "Сдаться"}]},
-    {"format": "achievement", "title": "Без титулов", "text": "Назвать её просто по имени при всём дворе", "emoji": "🏆"},
-    {"format": "quest", "title": "Добыть зимние ягоды", "text": "Она сказала, что скучает по ним. Ни слова больше.", "lines": [{"text": "+100 к её улыбке"}]},
-    {"format": "notice", "title": "ОБЪЯВЛЕНИЕ", "text": "Уважаемые придворные! Кто брал плащ его величества — верните. Он мёрзнет, но делает вид, что нет.", "bottom": "Вернуть плащ"},
-    {"format": "sign", "title": "Осторожно: злой император", "text": "Добреет от ягод", "emoji": "⚠️"},
-    {"format": "horoscope", "who": "Император ♑", "text": "Сегодня звёзды советуют не притворяться, что вам всё равно. Не поможет.", "emoji": "♑"},
-    {"format": "news", "source": "Столичный вестник", "title": "СРОЧНО: император замечен улыбающимся", "text": "Свидетели в шоке, лекари разводят руками"},
-    {"format": "review", "title": "Бал во дворце", "who": "Первый советник", "score": 2, "text": "Император танцевал дважды с одной дамой. Протокол нарушен. Музыка хорошая."},
-    {"format": "status", "who": "bot", "text": "Корона тяжела. Но плащ ещё тяжелее, когда его некому отдать"},
-    {"format": "card", "title": "Император", "lines": [{"who": "Должность", "text": "Император"}, {"who": "Хобби", "text": "Ходить по галерее до рассвета"}, {"who": "Слабость", "text": "Она"}, {"who": "Сила", "text": "Делать вид, что слабости нет"}]},
-    {"format": "dictionary", "title": "Императорить", "who": "гл.", "text": "Делать вид, что тебе всё равно, при этом всё помнить и всё замечать.", "bottom": "Он опять императорит у окна."},
-    {"format": "formula", "lines": [{"text": "Холодный император"}, {"text": "Её плащ"}], "bottom": "Тёплый император"},
-];
-let testMemeIdx = 0;
-async function testMeme() {
-    if (!hasChat()) return notice('Открой чат с персонажем — тогда тестовый мем запишется в его дневник.');
-    const st = currentState();
-    const { mains, personaKey } = splitCast(st);
-    const bot = mains[0] && st.characters[mains[0]];
-    const pname = (personaKey && st.characters[personaKey] && st.characters[personaKey].name) || ctx().name1 || 'Я';
-    const bname = (bot && bot.name.split(' ')[0]) || ctx().name2 || 'Он';
-    const fix = v => (v === 'bot' ? bname : (v === 'persona' ? pname.split(' ')[0] : v));
-    const m0 = JSON.parse(JSON.stringify(TEST_MEMES[testMemeIdx++ % TEST_MEMES.length]));
-    for (const l of m0.lines || []) l.who = fix(l.who);
-    if (m0.who) m0.who = fix(m0.who);
-    const m = Object.assign(cleanMeme(m0) || m0, { at: Date.now(), test: true, mes: (ctx().chat || []).length - 1 });
-    const meta = chatMeta();
-    meta.memes = [...(meta.memes || []), m].slice(-20);
-    ctx().saveMetadataDebounced?.();
-    notice(`Тестовый мем «${MEME_FORMAT_NAMES[m.format] || m.format}» добавлен в блок «Мемы».`);
-    return renderAll();
-}
-const TEST_RUMORS = [
-    { form: 'dialog', who: 'соседки на лавочке', about: 'bot', text: 'ночует у неё в машине', truth: 'half', lines: [{ who: 'Тамара Петровна', text: 'Опять этот в чёрном под её окнами стоял. До трёх ночи!' }, { who: 'Нина', text: 'Да ладно, может, охраняет.' }, { who: 'Тамара Петровна', text: 'Охраняет он… Знаем мы таких охранников.' }] },
-    { form: 'post', who: 'Подслушано в районе', source: '@podslushano_rayon', via: 'Telegram', about: 'persona', text: 'Девушка из третьего подъезда опять гадала кому-то на картах у ларька 🔮 Говорят, сбывается всё. Кто знает, как к ней записаться? #подслушано', truth: 'false', likes: 214, reposts: 37 },
-    { form: 'news', who: 'утренняя газета', source: 'Вечерний вестник', title: 'Таинственная пара замечена на рассвете', about: 'persona', text: 'Наш корреспондент видел, как молодая особа покидала автомобиль у набережной в пятом часу утра. Кто её спутник — пока загадка.', truth: 'true' },
-    { form: 'herald', who: 'глашатай на площади', source: 'Глашатай', about: 'город', text: 'Слушайте, слушайте! Указом совета ворота закрываются с заходом солнца, а всякий, кто будет замечен на улицах после, — будет допрошен!', truth: 'true' },
-    { form: 'note', who: 'кто-то неизвестный', source: 'на двери подъезда', about: 'bot', text: 'ТОТ, КТО ЕЗДИТ НА ЧЁРНОЙ МАШИНЕ, — ВЕРНИ ДОЛГ. МЫ ЗНАЕМ, ГДЕ ТЫ СПИШЬ.', truth: 'half' },
-];
-let testDreamIdx = 0;
-async function testNightRumor(kind) {
-    if (!hasChat()) return showEvent({ type: kind === 'night' ? 'night' : 'rumor', who: 'Проверка', text: 'Открой чат с персонажем — тогда тестовый сон или слух запишутся в его дневник.' });
-    const st = currentState();
-    const { mains, personaKey } = splitCast(st);
-    const botKey = mains[0];
-    if (!botKey) return showEvent({ type: 'night', who: 'Проверка', text: 'Сначала заполни дневник этого чата (кнопка «Чат»).' });
-    const bot = st.characters[botKey];
-    const now = clockNow();
-    const date = now && now.cal && now.t ? fmtDate(now.cal, now.t) : '';
-    if (kind === 'night') {
-        const d = TEST_DREAMS[testDreamIdx++ % TEST_DREAMS.length];
-        bot.dreams = [...(bot.dreams || []), Object.assign({ date, at: Date.now(), test: true }, d)].slice(-8);
-        await saveEditedState(st);
-        showEvent({ type: 'night', who: bot.name, text: d.text, icon: 'moon' });
-        return renderAll();
-    }
-    const meta = chatMeta();
-    const pname = (personaKey && st.characters[personaKey] && st.characters[personaKey].name) || ctx().name1 || '';
-    const have = (meta.rumors || []).map(r => r.text);
-    const r0 = TEST_RUMORS.find(r => !have.includes(r.text)) || TEST_RUMORS[0];
-    const r = Object.assign({}, r0, { about: r0.about === 'город' ? '' : (r0.about === 'bot' ? bot.name : pname), date, at: Date.now(), test: true }, r0.about === 'город' ? { town: true } : {});
-    meta.rumors = [...(meta.rumors || []).filter(x => x.text !== r.text), r].slice(-12);
-    ctx().saveMetadataDebounced?.();
-    showEvent({ type: 'rumor', who: r.who || r.source, text: r.text, icon: 'chat', rumor: r, force: true });
-    return renderAll();
-}
-
-function testNotice(kind) {
-    const who = (currentState().order || []).map(k => currentState().characters[k] && currentState().characters[k].name).find(Boolean) || ctx().name2 || 'Персонаж';
-    if (kind === 'ach' || kind === 'keep' || kind === 'clearcase') return testShowcase(kind);
-    if (kind === 'night' || kind === 'rumor') return testNightRumor(kind);
-    if (kind === 'meme') return testMeme();
-    if (kind === 'write') return writeSound();
-    if (kind === 'error') return showError({ kind: 'test', title: 'Модель не ответила', text: 'Это проверочная ошибка: так выглядит листок, если разбор не удался.' }, { manual: true, what: 'Проверка' });
-    if (kind === 'all') {
-        const kinds = Object.keys(TEST_SAMPLES);
-        kinds.forEach((k, i) => showEvent(Object.assign({ type: k, who, force: true }, TEST_SAMPLES[k]), i * 2600));
-        return;
-    }
-    showEvent(Object.assign({ type: kind, who, force: true }, TEST_SAMPLES[kind] || {}));
-}
-
 async function onPanelClick(e) {
     // всплывающие меню (кошелёк, звук, лорбуки) закрываются, если нажать мимо них
     for (const d of panelEl().querySelectorAll('details.iw-wallet[open], details.iw-vol[open], details.iw-books[open], details.iw-clock[open], details.iw-pick[open]')) {
@@ -4070,8 +3885,8 @@ async function onPanelClick(e) {
     if (clockSum) clockOpen = !clockSum.parentElement.open;
     const calSum = e.target.closest('.iw-clock-cal > summary');
     if (calSum) clockCalOpen = !calSum.parentElement.open;
-    // день рождения на карточке и стикер «Спойлер» — своя кнопка внутри карточки, карточку при этом не открываем
-    const bornTag = e.target.closest('[data-iw-born], [data-iw-npcx], [data-iw-cheat], [data-iw-peel], [data-iw-repeel]');
+    // день рождения, тип личности, темперамент и стикер «Спойлер» — своя кнопка внутри карточки, карточку при этом не открываем
+    const bornTag = e.target.closest('[data-iw-born], [data-iw-ptype], [data-iw-temper], [data-iw-npcx], [data-iw-cheat], [data-iw-peel], [data-iw-repeel]');
     const t = bornTag && bornTag.tagName !== 'BUTTON' ? bornTag : e.target.closest('button');
     if (bornTag) { e.preventDefault(); e.stopPropagation(); }
     if (!t) return;
@@ -4111,13 +3926,6 @@ async function onPanelClick(e) {
     }
     if (t.dataset.iwAction) return onSettingsAction(t.dataset.iwAction, t);
     if (t.dataset.iwLang) return setLanguage(t.dataset.iwLang);
-    if (t.classList.contains('iw-spoilers')) {
-        s.spoilers = !s.spoilers;
-        saveSettings();
-        syncSettingsForm();
-        notice(s.spoilers ? 'Спойлеры скрыты стикерами — отдирай те, что интересны' : 'Система спойлеров выключена — всё показано открыто');
-        return renderAll();
-    }
     if (t.classList.contains('iw-anim')) {
         s.animations = s.animations === false;
         saveSettings();
@@ -4155,7 +3963,6 @@ async function onPanelClick(e) {
         }
         return renderAll();
     }
-    if (t.dataset.iwTest) return testNotice(t.dataset.iwTest);
     if (t.dataset.iwOrderReset !== undefined) {
         settings().blockOrder = null;
         saveSettings();
@@ -4380,6 +4187,92 @@ async function onPanelClick(e) {
         e.preventDefault();
         return onClockAction(t.dataset.iwClock);
     }
+    if (t.dataset.iwPtype || t.dataset.iwTemper) {
+        const isPtype = !!t.dataset.iwPtype;
+        const kind = isPtype ? 'ptype' : 'temper';
+        const key = isPtype ? t.dataset.iwPtype : t.dataset.iwTemper;
+        const state = currentState();
+        const ch = state.characters[key];
+        if (!ch) return;
+        const g = genderOf(ch.g, ch.name, ch.who);
+        const byG = (pair, gg) => (Array.isArray(pair) ? pair[gg === 'f' ? 1 : 0] : pair || '');
+        const capW = w => (w ? w.charAt(0).toUpperCase() + w.slice(1) : '');
+        const autoObj = ch[`${kind}Auto`];
+        const autoVal = autoObj && autoObj.value ? autoObj.value : (!ch[`${kind}Manual`] && ch[kind] ? ch[kind] : '');
+        const curVal = ch[kind] || '';
+        const autoLabel = autoObj && autoObj.value
+            ? `— авто (вернуть: ${isPtype ? autoObj.value : capW(TEMPERS[autoObj.value] || autoObj.value)}) —`
+            : (!ch[`${kind}Manual`] && curVal
+                ? `— авто (сейчас: ${isPtype ? curVal : capW(TEMPERS[curVal] || curVal)}) —`
+                : '— авто (определит после разбора) —');
+        let selHtml = '';
+        if (isPtype) {
+            const groups = ['analyst', 'diplomat', 'sentinel', 'explorer'];
+            const bare = curVal && curVal.length === 4 && PTYPES[curVal] ? `<option value="${esc(curVal)}" selected>${esc(curVal)} · ${esc(PTYPES[curVal])}</option>` : '';
+            const grpOpts = groups.map(gr => {
+                const codes = Object.keys(PTYPES).filter(cd => ptypeGroup(cd) === gr);
+                return `<optgroup label="${esc(PTYPE_GROUPS[gr])}">${codes.map(cd =>
+                    `<option value="${cd}-A"${curVal === `${cd}-A` ? ' selected' : ''}>${cd}-A · ${esc(PTYPES[cd])} (${byG(PTYPE_TAIL.A, g)[0]})</option>`
+                    + `<option value="${cd}-T"${curVal === `${cd}-T` ? ' selected' : ''}>${cd}-T · ${esc(PTYPES[cd])} (${byG(PTYPE_TAIL.T, g)[0]})</option>`
+                ).join('')}</optgroup>`;
+            }).join('');
+            selHtml = `<label class="iw-modal-field"><span class="iw-muted">Тип личности (16 типов)</span><select class="iw-modal-input iw-modal-select" data-iw-dlg="ptype"><option value=""${!curVal ? ' selected' : ''}>${esc(autoLabel)}</option>${bare}${grpOpts}</select></label><p class="iw-modal-preview iw-muted" data-iw-preview></p>`;
+        } else {
+            const tmOpts = Object.entries(TEMPERS).map(([k, v]) => `<option value="${k}"${curVal === k ? ' selected' : ''}>${esc(capW(v))}</option>`).join('');
+            selHtml = `<label class="iw-modal-field"><span class="iw-muted">Темперамент</span><select class="iw-modal-input iw-modal-select" data-iw-dlg="temper"><option value=""${!curVal ? ' selected' : ''}>${esc(autoLabel)}</option>${tmOpts}</select></label><p class="iw-modal-preview iw-muted" data-iw-preview></p>`;
+        }
+        const previewFor = v => {
+            if (!v) {
+                if (autoVal) {
+                    const avName = isPtype ? `${autoVal}${PTYPES[autoVal.slice(0, 4)] ? ' · ' + PTYPES[autoVal.slice(0, 4)] : ''}` : capW(TEMPERS[autoVal] || autoVal);
+                    return `Авто: сразу вернётся прежнее значение (${avName}) вместе с личной заметкой.`;
+                }
+                if (!ch[`${kind}Manual`] && curVal) {
+                    const curName = isPtype ? `${curVal}${PTYPES[curVal.slice(0, 4)] ? ' · ' + PTYPES[curVal.slice(0, 4)] : ''}` : capW(TEMPERS[curVal] || curVal);
+                    return `Авто: сейчас выбрано (${curName}), при следующем разборе дневник сможет его уточнить.`;
+                }
+                return 'Авто: сейчас пусто, дневник определит значение сам после следующего разбора или ответа.';
+            }
+            if (isPtype) {
+                const cd = v.slice(0, 4);
+                const tl = v.length > 5 ? v.slice(5) : '';
+                const baseTxt = byG(PTYPE_TEXT[cd], g);
+                const tlPair = tl && PTYPE_TAIL[tl] ? byG(PTYPE_TAIL[tl], g) : null;
+                return `${baseTxt}${tlPair ? ` ${capW(tlPair[0])}: ${tlPair[1]}.` : ''}`;
+            }
+            return byG(TEMPER_TEXT[v], g);
+        };
+        const got = await iwDialog({
+            title: `${isPtype ? 'Тип личности' : 'Темперамент'}: ${ch.name}`,
+            text: `Выбери ${isPtype ? 'тип личности' : 'темперамент'} из списка — описание подстроится под персонажа, а модель больше не будет его менять.`,
+            html: selHtml,
+            withExtra: true,
+            buttons: [{ text: 'Сохранить', value: 'ok', kind: 'main' }, { text: 'Отмена', value: null }],
+            onReady: wrap => {
+                const sel = wrap.querySelector(`[data-iw-dlg="${kind}"]`);
+                const prevEl = wrap.querySelector('[data-iw-preview]');
+                if (!sel || !prevEl) return;
+                const syncPrev = () => { prevEl.textContent = previewFor(sel.value); };
+                syncPrev();
+                sel.addEventListener('change', syncPrev);
+                setTimeout(() => sel.focus(), 35);
+            },
+        });
+        if (!got || got.value !== 'ok') return;
+        const chosen = (got.extra && got.extra[kind]) || '';
+        if (!ch[`${kind}Manual`] && (!chosen || chosen === curVal)) return;
+        const res = applyPersonaChoice(ch, kind, chosen);
+        if (!res.changed) return;
+        if (!res.needNote && noteBusy === `${kind}:${key}`) {
+            noteSeq++;
+            noteBusy = '';
+        }
+        await saveEditedState(state);
+        rememberTypes(state);
+        renderAll();
+        if (res.needNote) refreshPersonaNote(key, kind, res.value);
+        return;
+    }
     if (t.dataset.iwBorn) {
         const key = t.dataset.iwBorn;
         const state = currentState();
@@ -4511,8 +4404,7 @@ async function onPanelClick(e) {
         const ch = state.characters[key];
         if (!ch) {
             // Неразобранный НПС из ростера (карточки/лорбука)
-            const rKey = rosterKey();
-            const rObj = rKey && settings().rosters[rKey];
+            const rObj = rawRoster();
             const entry = rObj && (rObj.npc || []).find(e => sameName(e.name, key));
             const name = (entry && entry.name) || key;
             if (!entry) return;
@@ -4526,7 +4418,7 @@ async function onPanelClick(e) {
             if (res === 1) meta.ignored = [...ignoredNames().filter(n => !sameName(n, name)), name];
             if (res === 2 && rObj && Array.isArray(rObj.npc)) {
                 rObj.npc = rObj.npc.filter(e => !sameName(e.name, name));
-                saveSettings();
+                saveChatRoster(rObj);
             }
             historyCache.key = '';
             meta.fp = {};
@@ -4686,6 +4578,7 @@ async function onDreamAction(action) {
     if (action === 'regen' && !dreamBusy) {
         if (ch.dream && ch.dream.pinned) return;
         const my = runId;
+        const dreamChatId = ctx().getCurrentChatId?.();
         dreamBusy = key; // крутится только кнопка этого персонажа
         renderAll();
         try {
@@ -4712,6 +4605,7 @@ async function onDreamAction(action) {
             }
             const { system, user } = buildDreamPrompt(info, ch, settings().language);
             const raw = await callModel(system, user, withBudget('dream'));
+            if (my !== runId || (dreamChatId && ctx().getCurrentChatId?.() !== dreamChatId)) return;
             const dream = parseDream(raw);
             const st = currentState();
             const c2 = st.characters[key];
@@ -4765,6 +4659,7 @@ async function chooseNewDream(key) {
     const ch = state.characters[key];
     if (!ch || !ch.dream) return;
     const my = runId;
+    const dreamChatId = ctx().getCurrentChatId?.();
     dreamBusy = key;
     renderAll();
     try {
@@ -4772,6 +4667,7 @@ async function chooseNewDream(key) {
         info.choices = 4;
         const { system, user } = buildDreamPrompt(info, ch, settings().language);
         const raw = await callModel(system, user, withBudget('dream'));
+        if (my !== runId || (dreamChatId && ctx().getCurrentChatId?.() !== dreamChatId)) return;
         const opts = parseDreamOptions(raw);
         const st = currentState();
         const c2 = st.characters[key];
@@ -4842,6 +4738,39 @@ async function fillAttractionGaps() {
     } catch (err) {
         console.warn('[Внутренний мир] что привлекает', err);
     } finally { attrFilling = false; }
+}
+
+// После выбора MBTI или темперамента вручную: короткий фоновый запрос, чтобы подогнать личную заметку под персонажа.
+async function refreshPersonaNote(key, kind, chosenVal) {
+    if (!hasChat() || busy || rosterBusy) return;
+    const my = runId;
+    const myNote = ++noteSeq;
+    const noteChatId = ctx().getCurrentChatId?.();
+    const s = settings();
+    const st0 = currentState();
+    const ch0 = st0.characters[key];
+    if (!ch0 || !ch0[`${kind}Manual`] || ch0[kind] !== chosenVal) return;
+    noteBusy = `${kind}:${key}`;
+    renderAll();
+    try {
+        const c0 = ctx();
+        const info = analysisInfo(6);
+        info.persona = cleanMessageText((c0.powerUserSettings && c0.powerUserSettings.persona_description) || '', 2000);
+        const { system, user } = buildPersonaNotePrompt(ch0, kind, info, s.language);
+        const raw = await callModel(system, user, withBudget('wishes'));
+        if (my !== runId || myNote !== noteSeq || (noteChatId && ctx().getCurrentChatId?.() !== noteChatId)) return;
+        const note = parsePersonaNote(raw);
+        if (!note) return;
+        const st = currentState();
+        const ch = st.characters[key];
+        if (!ch || !ch[`${kind}Manual`] || ch[kind] !== chosenVal) return;
+        ch[`${kind}Note`] = note;
+        await saveEditedState(st);
+    } catch (err) {
+        console.warn('[Внутренний мир] заметка к типу личности', err);
+    } finally {
+        if (my === runId && myNote === noteSeq) { noteBusy = ''; renderAll(); }
+    }
 }
 
 // Желания и страхи заново — как кнопка у мечты. Закреплённые желания остаются.
@@ -5503,7 +5432,7 @@ function toggleOffBook(key) {
 }
 
 function studiedBooks() {
-    const r = settings().rosters[rosterKey()];
+    const r = rawRoster();
     return (r && r.books) || [];
 }
 
@@ -5804,6 +5733,21 @@ function registerCommands() {
 }
 
 async function onChatChanged() {
+    runId++;
+    if (abortCtl) abortCtl.abort();
+    abortCtl = null;
+    pending = null;
+    busy = false;
+    rosterBusy = false;
+    dreamBusy = false;
+    shopBusy = false;
+    wishBusy = '';
+    noteBusy = '';
+    busyKind = '';
+    clockBusy = false;
+    attrFilling = false;
+    setLive(null);
+    historyCache.key = '';
     view = '';
     status = '';
     clockMonth = null;
