@@ -9,7 +9,7 @@ import {
     plural,
     purseOf, claimWant,
     cancelReward,
-    loveToAttitude, loveFor, npcWeight, isShortRecord, cleanWeather, cleanNightDream, cleanNightDreams, cleanRumor, bornFromText,
+    loveToAttitude, loveFor, npcWeight, isShortRecord, cleanWeather, cleanNightDream, cleanNightDreams, cleanRumor, bornFromText, ageFromText,
     eventTitle, signed, WEIGHT_NAMES, moodFaces, settleMood, CHEM_NOW_NAMES, relStatus, seedRel, genderOf, gw,
     orientFromText, textAbout,
     achGate, memePublicGate, pickMemeAngle, pickMemeTone, pickMemeHook, cleanArt, buildArtPrompt, ACH_RATE_NAMES, buildWishesPrompt, parseWishes, buildAttractionPrompt, parseAttraction,
@@ -29,8 +29,8 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.6';
-const UPDATED = '30.11.2026'; // дата последнего обновления — видна внизу дневника и настроек
+const VERSION = '1.0.7';
+const UPDATED = '01.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
 
@@ -1518,14 +1518,20 @@ function fillBornFromCards(state) {
     try {
         const c = ctx();
         const fix = (ch, text) => {
-            if (!ch || ch.bornManual || (ch.born && ch.born.d && ch.born.y)) return;
-            const b = bornFromText(text);
-            if (!b) return;
-            if (ch.born && ch.born.d && !b.d) return;
-            ch.born = b.y || !(ch.born && ch.born.y) ? b : { ...b, y: ch.born.y };
-            delete ch.bornChecked;
+            if (!ch) return;
+            if (!ch.bornManual && !(ch.born && ch.born.d && ch.born.y)) {
+                const b = bornFromText(text);
+                if (b && !(ch.born && ch.born.d && !b.d)) {
+                    ch.born = b.y || !(ch.born && ch.born.y) ? b : { ...b, y: ch.born.y };
+                    delete ch.bornChecked;
+                }
+            }
+            if (!ch.bornManual && !ch.born && !ch.ageAt && !ch.ageSaid) {
+                const age = ageFromText(text);
+                if (age) ch.ageSaid = age;
+            }
         };
-        const botKey = Object.keys(state.characters || {}).find(k => !state.characters[k].persona && sameName(k, c.name2));
+        const botKey = Object.keys(state.characters || {}).find(k => !state.characters[k].persona && (sameName(k, c.name2) || namesMatch(k, c.name2)));
         if (botKey) fix(state.characters[botKey], cardDescription(c));
         const pk = personaKeyOf(state); // только текущая персона: описание новой не должно лечь на прежнего героя
         if (pk) fix(state.characters[pk], (c.powerUserSettings && c.powerUserSettings.persona_description) || '');
@@ -2149,8 +2155,9 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         let npcRoom = Math.max(0, npcCap() - splitCast(base).npcKeys.length - (catchUp ? catchUp.length : 0));
         const byWeight = list => [...list].sort((a, b) => rosterWeight(b) - rosterWeight(a));
         // в обычном разборе чата: знакомые персоны (её бывший, подруга, родня) — всегда, знакомые бота — если их упоминали в чате
+        // при включённых спойлерах и для погибших НПС из лорбука бота — тоже только после реального упоминания в чате
         const plainChat = kind === 'chat' && !(catchUp && catchUp.length);
-        const seenInChat = plainChat ? new Set(historySeen().seen.map(e => e.name)) : null;
+        const seenInChat = new Set(historySeen().seen.map(e => e.name));
         const acqEntries = [];
         if (s.showNpc !== false && !(selectiveLore && !loreScope.hasBooks)) {
             info.acquainted = [];
@@ -2159,7 +2166,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
                 if (!e.rel && !e.relUser) continue;
                 if (onlyPersonaNow && !e.relUser) continue;
                 if (onlyBotNow && !e.rel) continue;
-                if (plainChat && !e.relUser && !seenInChat.has(e.name)) continue;
+                if ((plainChat || s.spoilers || e.dead) && !e.relUser && !seenInChat.has(e.name)) continue;
                 if (isIgnored(e.name)) continue;
                 if (base.order.some(k => rosterFind(ros, k) === e || namesMatch(k, e.name))) continue;
                 const al = e.aliases || [], tr = e.traits || [];
@@ -2779,6 +2786,11 @@ function panelEl() {
         if (toasts) ui().insertBefore(el, toasts);
         else ui().appendChild(el);
         el.addEventListener('click', onPanelClick);
+        el.addEventListener('keydown', e => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            const sp = e.target.closest && e.target.closest('[data-iw-peel], [data-iw-repeel]');
+            if (sp && sp.tagName !== 'BUTTON') { e.preventDefault(); sp.click(); }
+        });
         el.addEventListener('pointerdown', onBlockDragStart);
         el.addEventListener('change', onPanelChange);
         el.addEventListener('input', onPanelInput);
@@ -2905,8 +2917,8 @@ function renderPanelNow() {
         return;
     }
     const state = (live && live.preview) || liveState();
-    // ориентация из карточки видна сразу, даже до следующего разбора (запишется при нём)
-    if (!(live && live.preview)) { fillOrientFromCards(state); fixZodiacs(state); }
+    // дата рождения, возраст и ориентация из карточки видны сразу, даже до следующего разбора (запишутся при нём)
+    if (!(live && live.preview)) { fillBornFromCards(state); pinAges(state, lastBotMessageId()); fillOrientFromCards(state); fixZodiacs(state); }
     const { mains, npcKeys, personaKey } = splitCast(state);
     const showNpc = s.showNpc !== false;
     const personaOn = s.persona !== false && hasChat();
@@ -2931,7 +2943,7 @@ function renderPanelNow() {
     const seenOnly = hs.seen.filter(e => !isIgnored(e.name))
         .filter(e => !npcKeys.some(k => namesMatch(k, e.name) || rosterFind(roster(), k) === e))
         .map(e => Object.assign({}, e, { checked: !hs.pending.includes(e) }));
-    el.innerHTML = renderPanel({ state, settings: s, theme: currentTheme, view, busy, busyKind, dreamBusy, shopBusy, status, avatarFor, mains, npcKeys, persona, roster: roster(), rosterBusy, seenOnly, settingsHtml: view === 'settings' ? settingsFormHtml('diary') : '', books: worldNames, picked: pickedBooks(), linked: linkedBooks, off: offBooks(), live, attrMode, attrOpen, attrMore, working: busy || rosterBusy || dreamBusy || shopBusy || !!wishBusy, wishBusy: wishBusy && wishBusy === viewKey() ? wishBusy : '', mobile: isPhone(), clock: safeClockView(), nextIn: nextAnalysisIn(), showcase: showcaseModel(), ignored: hasChat() ? ignoredNames() : [], giftTo, love: loveScoreInfo(), rumors: hasChat() && settings().rumors !== false ? (chatMeta().rumors || []) : null, memes: hasChat() && settings().memes !== false ? { list: chatMeta().memes || [], rerolling: [...memeRerolling], every: Math.max(1, Number(settings().memeEvery) || 6) } : null, nights: settings().dreams !== false, histOpen, carDir });
+    el.innerHTML = renderPanel({ state, settings: s, theme: currentTheme, view, busy, busyKind, dreamBusy, shopBusy, status, avatarFor, mains, npcKeys, persona, roster: roster(), rosterBusy, seenOnly, settingsHtml: view === 'settings' ? settingsFormHtml('diary') : '', books: worldNames, picked: pickedBooks(), linked: linkedBooks, off: offBooks(), live, attrMode, attrOpen, attrMore, working: busy || rosterBusy || dreamBusy || shopBusy || !!wishBusy, wishBusy: wishBusy && wishBusy === viewKey() ? wishBusy : '', mobile: isPhone(), clock: safeClockView(), nextIn: nextAnalysisIn(), showcase: showcaseModel(), ignored: hasChat() ? ignoredNames() : [], giftTo, love: loveScoreInfo(), rumors: hasChat() && settings().rumors !== false ? (chatMeta().rumors || []) : null, memes: hasChat() && settings().memes !== false ? { list: chatMeta().memes || [], rerolling: [...memeRerolling], every: Math.max(1, Number(settings().memeEvery) || 6) } : null, nights: settings().dreams !== false, histOpen, carDir, spoilersOpen: hasChat() ? (chatMeta().spoilersOpen || {}) : {} });
     carDir = '';
     for (const n of el.querySelectorAll('.iw-vk-st')) {
         const i = keepStickers.findIndex(o => o.className === n.className);
@@ -3390,6 +3402,7 @@ function infobarModelFor(id) {
         } catch (e) { console.warn('[Внутренний мир] инфоблок: часы', e); }
     }
     const cast = [];
+    const spoilersOpen = hasChat() ? (chatMeta().spoilersOpen || {}) : {};
     try {
         const st = peekState(id + 1);
         const { mains, personaKey } = splitCast(st);
@@ -3410,6 +3423,7 @@ function infobarModelFor(id) {
             const attCap = persona && bot ? `К ${gw(genderOf(bot.g, bot.name, bot.who), 'нему', 'ней', 'нему')}` : '';
             const chem = !persona && now !== null && CHEM_NOW_NAMES[now] ? CHEM_NOW_NAMES[now] : '';
             const night = (c.dreams || [])[(c.dreams || []).length - 1];
+            const dreamHidden = s.spoilers && !persona && !spoilersOpen[`dream:${String(k).trim().toLowerCase()}`];
             cast.push({
                 key: k, name: c.name, mood: c.mood || '', face, face2, persona,
                 feels: byWeight.slice(0, 3).map(m => ({ e: m.emotion, w: m.weight, why: m.why || '' })),
@@ -3418,7 +3432,7 @@ function infobarModelFor(id) {
                 wants, fears,
                 attitude, attCap, chem, chemTone: now > 0 ? 'pos' : (now < 0 ? 'neg' : 'mid'),
                 night: night && night.text ? { text: night.text, date: night.date || '' } : null,
-                dream: c.dream && c.dream.title ? c.dream.title : '',
+                dream: c.dream && c.dream.title ? (dreamHidden ? 'Спойлер — открой в дневнике' : c.dream.title) : '',
                 traits: (c.traits || []).filter(t => t && t.name && t.kind !== 'gone').slice(0, 4).map(t => t.name),
                 life: c.life ? lifeTextIb(c.life) : '',
             });
@@ -3548,11 +3562,12 @@ function renderInfobar() {
     const lastBot = lastBotMessageId();
     // общая часть подписи: если у сообщения не поменялись ни записи дневника до него, ни часы, ни настройки —
     // его инфоблок не пересчитываем (на длинном чате это сотни лишних проходов при каждой подгрузке)
-    const ibSet = Object.keys(s).filter(k => /^ib|^clock$|^infobar|^animations$|^weather$|^dreams$|^rumors$|^memes$/.test(k)).map(k => `${k}=${s[k]}`).join(',');
+    const ibSet = Object.keys(s).filter(k => /^ib|^clock$|^infobar|^animations$|^weather$|^dreams$|^rumors$|^memes$|^spoilers$/.test(k)).map(k => `${k}=${s[k]}`).join(',');
     const modSig = JSON.stringify(s.modules || {});
-    const common = `${currentTheme}|${currentDark ? 1 : 0}|${ibSet}|${modSig}|${mainNames().join(',')}|${ctx().name1 || ''}`;
-    const cal = calendarOf();
     const meta = chatMeta();
+    const spSig = s.spoilers ? JSON.stringify(meta.spoilersOpen || {}) : '';
+    const common = `${currentTheme}|${currentDark ? 1 : 0}|${ibSet}|${modSig}|${spSig}|${mainNames().join(',')}|${ctx().name1 || ''}`;
+    const cal = calendarOf();
     for (const el of chatEl.querySelectorAll('.mes[mesid]')) {
         const id = Number(el.getAttribute('mesid'));
         const mes = chat[id];
@@ -4055,12 +4070,40 @@ async function onPanelClick(e) {
     if (clockSum) clockOpen = !clockSum.parentElement.open;
     const calSum = e.target.closest('.iw-clock-cal > summary');
     if (calSum) clockCalOpen = !calSum.parentElement.open;
-    // день рождения на карточке — своя кнопка внутри карточки, карточку при этом не открываем
-    const bornTag = e.target.closest('[data-iw-born], [data-iw-npcx], [data-iw-cheat]');
+    // день рождения на карточке и стикер «Спойлер» — своя кнопка внутри карточки, карточку при этом не открываем
+    const bornTag = e.target.closest('[data-iw-born], [data-iw-npcx], [data-iw-cheat], [data-iw-peel], [data-iw-repeel]');
     const t = bornTag && bornTag.tagName !== 'BUTTON' ? bornTag : e.target.closest('button');
     if (bornTag) { e.preventDefault(); e.stopPropagation(); }
     if (!t) return;
     const s = settings();
+    if (t.dataset.iwPeel) {
+        const id = t.dataset.iwPeel;
+        const meta = chatMeta();
+        meta.spoilersOpen = Object.assign({}, meta.spoilersOpen, { [id]: true });
+        ctx().saveMetadataDebounced?.();
+        const box = t.closest('.iw-spoiler');
+        if (box && s.animations !== false) {
+            box.classList.add('iw-peeling');
+            setTimeout(() => { renderPanelNow(); renderInfobar(); }, 260);
+            return;
+        }
+        renderPanelNow();
+        renderInfobar();
+        return;
+    }
+    if (t.dataset.iwRepeel) {
+        const id = t.dataset.iwRepeel;
+        const meta = chatMeta();
+        if (meta.spoilersOpen) {
+            const next = Object.assign({}, meta.spoilersOpen);
+            delete next[id];
+            meta.spoilersOpen = next;
+            ctx().saveMetadataDebounced?.();
+        }
+        renderPanelNow();
+        renderInfobar();
+        return;
+    }
     if (t.classList.contains('iw-close')) return closePanel();
     if (t.classList.contains('iw-gear')) {
         view = view === 'settings' ? lastView || '' : (lastView = view, 'settings');
@@ -4068,6 +4111,13 @@ async function onPanelClick(e) {
     }
     if (t.dataset.iwAction) return onSettingsAction(t.dataset.iwAction, t);
     if (t.dataset.iwLang) return setLanguage(t.dataset.iwLang);
+    if (t.classList.contains('iw-spoilers')) {
+        s.spoilers = !s.spoilers;
+        saveSettings();
+        syncSettingsForm();
+        notice(s.spoilers ? 'Спойлеры скрыты стикерами — отдирай те, что интересны' : 'Система спойлеров выключена — всё показано открыто');
+        return renderAll();
+    }
     if (t.classList.contains('iw-anim')) {
         s.animations = s.animations === false;
         saveSettings();
@@ -5504,7 +5554,7 @@ function syncSettingsForm() {
 }
 
 // Быстрые настройки на пустом дневнике: запас на ответ, сколько читать, какая модель.
-const QUICK_KEYS = { budgetMode: ['auto', 'fixed'], budgetCap: null, responseLength: null, contextMessages: null, catchUpMessages: null, npcLimit: null, source: ['main', 'custom'], thinking: ['low', 'medium', 'chat'], infobar: ['on', 'off'], infobarWhere: ['all', 'last'] };
+const QUICK_KEYS = { budgetMode: ['auto', 'fixed'], budgetCap: null, responseLength: null, contextMessages: null, catchUpMessages: null, npcLimit: null, source: ['main', 'custom'], thinking: ['low', 'medium', 'chat'], infobar: ['on', 'off'], infobarWhere: ['all', 'last'], spoilers: ['on', 'off'] };
 function onQuickSetting(spec) {
     const i = spec.indexOf(':');
     const key = spec.slice(0, i);
@@ -5514,14 +5564,14 @@ function onQuickSetting(spec) {
     if (allowed && !allowed.includes(raw)) return;
     let value = allowed ? raw : Number(raw);
     if (!allowed && !(value > 0)) return;
-    if (key === 'infobar') value = raw === 'on';
+    if (key === 'infobar' || key === 'spoilers') value = raw === 'on';
     const s = settings();
     s[key] = value;
     saveSettings();
     syncSettingsForm();
     if (key === 'source' && value === 'custom') return openSettingsAt('connect');
     renderPanelNow();
-    if (key === 'infobar' || key === 'infobarWhere') renderInfobar();
+    if (key === 'infobar' || key === 'infobarWhere' || key === 'spoilers') renderInfobar();
 }
 
 function openSettingsAt(section) {

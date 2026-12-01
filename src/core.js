@@ -98,6 +98,7 @@ export const DEFAULT_SETTINGS = {
     inject: true,
     injectDepth: 4,
     toasts: true,
+    spoilers: false,         // скрывать потенциально спойлерные места стикером «Спойлер» (отдирается кликом)
     fab: true,
     fabPos: null,
     moodMode: 'auto',        // auto — длительность решает модель в рамках; manual — как задано ниже
@@ -829,6 +830,22 @@ export function bornFromText(text) {
     }
     if (withDay) return yearOnly ? { ...withDay, y: yearOnly.y } : withDay;
     return yearOnly;
+}
+
+// Возраст прямо из текста карточки или персоны («Age: 21», «Возраст: 34», «21 years old», «21 год») — если модель его пропустила.
+export function ageFromText(text) {
+    const t = String(text || '');
+    const explicit = [
+        /(?:^|[\n;|,(\[])\s*(?:\*{1,2}|_{1,2})?(?:age|возраст)(?:\*{1,2}|_{1,2})?\s*[:=—–-]\s*(?:about\s+|approx\.?\s+|около\s+|~)?(\d{1,3})(?=$|[\s.,;!?)}\]])/i,
+        /(?:^|[\s.,(\["«])(?:age|возраст)\s+(?:is\s+)?(\d{1,3})(?=$|[\s.,;!?)}\]])/i,
+    ];
+    for (const re of explicit) {
+        const m = t.match(re);
+        if (m) { const a = parseInt(m[1], 10); if (a > 0 && a < 1000) return a; }
+    }
+    const m2 = t.match(/(?:^|[\s.,(\["«])(\d{1,3})\s*(?:years?\s+old|y\.?\s*o\.?|лет|года|год)(?=$|[\s.,;!?)}\]])/i);
+    if (m2) { const a = parseInt(m2[1], 10); if (a > 0 && a < 1000) return a; }
+    return null;
 }
 
 export function bornText(b, cal = null) {

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, samePerson, namesMatch, parseRoster, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, samePerson, namesMatch, parseRoster, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
-import { memeBody } from '../src/render.js';
+import { memeBody, renderPanel, renderCharacter, renderNpcList } from '../src/render.js';
 
 let n = 0;
 function test(name, fn) {
@@ -348,6 +348,85 @@ test('settings-ui & core: тумблеры влияния слухов и сно
     applySettingChange(s, { dataset: { iwSet: 'dreamInject' }, type: 'checkbox', checked: true });
     assert.equal(s.rumorInject, true);
     assert.equal(s.dreamInject, true);
+});
+
+test('ageFromText: подтягивает возраст из английских и русских карточек (Age: 21 и др.)', () => {
+    assert.equal(ageFromText('Name: Wyatt\nSex: Male\nHeight: 193 cm\nAge: 21\nSkin: Fair'), 21);
+    assert.equal(ageFromText('Возраст: 34 года'), 34);
+    assert.equal(ageFromText('Ему 27 лет, работает в отделе.'), 27);
+    assert.equal(ageFromText('He is 19 years old.'), 19);
+    assert.equal(ageFromText('Нет возраста'), null);
+});
+
+test('spoilers: настройки, первый экран, стикеры на спойлерных блоках и отдирание', () => {
+    assert.equal(DEFAULT_SETTINGS.spoilers, false);
+    const mainSec = settingsSchema(DEFAULT_SETTINGS).find(sec => sec.id === 'main');
+    assert.ok(mainSec && mainSec.fields.some(f => f.key === 'spoilers'), 'Нет тумблера spoilers в настройках');
+
+    const sOn = mergeSettings({ spoilers: true });
+    const sOff = mergeSettings({ spoilers: false });
+
+    // Пустой чат до первого разбора
+    const waitHtml = renderPanel({ state: emptyState(), settings: sOn, theme: 'diary', view: 'main:Виктор', mains: ['Виктор'], npcKeys: [], roster: null });
+    assert.ok(waitHtml.includes('iw-quick-spoilers') && waitHtml.includes('iw-spoilers on'));
+
+    const bot = {
+        name: 'Виктор',
+        g: 'm',
+        mood: 'спокоен',
+        dream: { title: 'Скрытая тайна прошлого', steps: [{ text: 'Шаг 1', done: false }] },
+        fears: [{ text: 'Потерять её', strength: 2, status: 'active' }],
+        traits: [{ name: 'Скрытный', kind: 'base', about: 'Черта' }],
+        ptype: 'INTJ',
+        ptypeNote: 'На самом деле работает на два фронта',
+        life: { marry: 'yes', kids: 'love', own: 'want', why: 'Секрет семьи из лорбука' },
+    };
+    const mods = Object.assign({}, DEFAULT_SETTINGS.modules, { life: true, dream: true, fears: true, traits: true, ptype: true });
+
+    // При выключенных спойлерах ни одного стикера нет
+    const offHtml = renderCharacter(bot, mods, 'diary', { key: 'Виктор', spoilers: false });
+    assert.ok(!offHtml.includes('iw-spoiler-sticker'));
+
+    // При включённых спойлерах закрыты life.why, dream и ptypeNote, но НЕ страхи и черты
+    const onHtml = renderCharacter(bot, mods, 'diary', { key: 'Виктор', spoilers: true });
+    assert.ok(onHtml.includes('data-iw-peel="life_why:виктор"'));
+    assert.ok(onHtml.includes('data-iw-peel="dream:виктор"'));
+    assert.ok(onHtml.includes('data-iw-peel="ptype_note:виктор"'));
+    assert.ok(onHtml.includes('Потерять её') && !onHtml.includes('data-iw-peel="fears:'));
+    assert.ok(onHtml.includes('Скрытный') && !onHtml.includes('data-iw-peel="traits:'));
+
+    // На вкладке персоны игрока стикеры не лепятся
+    const pcHtml = renderCharacter(bot, mods, 'diary', { key: 'Ева', persona: true, spoilers: true });
+    assert.ok(!pcHtml.includes('iw-spoiler-sticker'));
+
+    // При spoilersOpen стикер отдирается и появляется кнопка повторного закрытия
+    const peeledHtml = renderCharacter(bot, mods, 'diary', { key: 'Виктор', spoilers: true, spoilersOpen: { 'life_why:виктор': true } });
+    assert.ok(!peeledHtml.includes('data-iw-peel="life_why:виктор"'));
+    assert.ok(peeledHtml.includes('data-iw-repeel="life_why:виктор"'));
+    assert.ok(peeledHtml.includes('data-iw-peel="dream:виктор"'));
+
+    // Список НПС: компактные стикеры, скрытие статуса «нет в живых», фильтрация неупомянутых knownBefore бота
+    const katya = { name: 'Катя', g: 'f', dead: true, who: 'Погибшая студентка', met: true };
+    const slava = { name: 'Слава', g: 'm', mood: 'спокоен', who: 'Эмо-поэт', met: true };
+    const npcState = { order: ['Катя', 'Слава'], characters: { 'Катя': katya, 'Слава': slava } };
+    const rosterMock = {
+        multi: false,
+        npc: [
+            { name: 'Катя', g: 'f', dead: true, who: 'Погибшая студентка' },
+            { name: 'Слава', g: 'm', who: 'Эмо-поэт' },
+            { name: 'СкрытыйБрат', g: 'm', rel: 'брат', who: 'Тайный брат из лорбука' },
+        ],
+        find: k => rosterMock.npc.find(x => x.name === k) || null,
+    };
+    const npcOn = renderNpcList({ state: npcState, npcKeys: ['Катя', 'Слава'], roster: rosterMock, spoilers: true });
+    assert.ok(npcOn.includes('data-iw-peel="npc_who:катя"'));
+    assert.ok(npcOn.includes('data-iw-peel="npc_who:слава"'));
+    assert.ok(!npcOn.includes('нет в живых'), 'При закрытом стикере у НПС статус «нет в живых» должен быть скрыт');
+    assert.ok(!npcOn.includes('СкрытыйБрат'), 'Неупомянутый НПС из лорбука бота не должен вылезать при spoilers=true');
+
+    const npcKatyaOpen = renderNpcList({ state: npcState, npcKeys: ['Катя', 'Слава'], roster: rosterMock, spoilers: true, spoilersOpen: { 'npc_who:катя': true } });
+    assert.ok(!npcKatyaOpen.includes('data-iw-peel="npc_who:катя"'));
+    assert.ok(npcKatyaOpen.includes('нет в живых'), 'После отдирания стикера статус «нет в живых» показывается');
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

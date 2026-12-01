@@ -35,6 +35,21 @@ function delBtn(kind, i) {
     return `<button type="button" class="iw-del" data-iw-del="${kind}:${i}" title="Убрать из дневника" aria-label="Убрать из дневника">${icon('x')}</button>`;
 }
 
+// Система спойлеров: стикер «Спойлер» поверх потенциально спойлерных мест; пользователь сам отдирает его кликом.
+let SPOILERS = { on: false, open: {} };
+const spoilerId = (kind, key) => `${kind}:${String(key || '').trim().toLowerCase()}`;
+const isSpoilerHidden = id => !!(SPOILERS.on && !(SPOILERS.open && SPOILERS.open[id]));
+function spoilerWrap(id, innerHtml, { compact = false, inline = false, cls = '' } = {}) {
+    if (!SPOILERS.on) return innerHtml;
+    const tag = inline || compact ? 'span' : 'div';
+    const btnTag = compact ? 'span' : 'button';
+    const btnAttrs = compact ? 'role="button" tabindex="0"' : 'type="button"';
+    if (SPOILERS.open && SPOILERS.open[id]) {
+        return `<${tag} class="iw-spoiler iw-spoiler-open${compact ? ' iw-spoiler-compact' : ''}${cls ? ' ' + cls : ''}">${innerHtml}<${btnTag} ${btnAttrs} class="iw-spoiler-repeel" data-iw-repeel="${esc(id)}" title="Снова закрыть стикером «Спойлер»" aria-label="Снова закрыть спойлер">${icon('eye_off')}</${btnTag}></${tag}>`;
+    }
+    return `<${tag} class="iw-spoiler iw-spoiler-closed${compact ? ' iw-spoiler-compact' : ''}${cls ? ' ' + cls : ''}" data-iw-spoiler="${esc(id)}"><${tag} class="iw-spoiler-blur" aria-hidden="true">${innerHtml}</${tag}><${btnTag} ${btnAttrs} class="iw-spoiler-sticker" data-iw-peel="${esc(id)}" title="Нажми, чтобы отодрать стикер «Спойлер»">${icon('eye_off')}<b class="iw-spoiler-title">Спойлер</b>${compact ? '' : '<small class="iw-spoiler-hint">отодрать</small>'}</${btnTag}></${tag}>`;
+}
+
 // Имя не рвётся посреди слова: чем длиннее самое длинное слово, тем мельче шрифт.
 // Короткое имя для превью: «Виктор Громов» → «Виктор Г.», «Анна Сергеевна Белова» → «Анна Б.».
 // Обращения («Мастер Кубин», «леди Ровена») и одно слово не трогаем; полное имя — в досье и подсказке.
@@ -156,6 +171,7 @@ export function renderHeader(settings, theme, busy, inSettings = false, wallet =
         ${TEST_PICK}
       </div>
     </details>
+    <button type="button" class="iw-tool iw-spoilers${settings.spoilers ? ' on' : ''}" title="${settings.spoilers ? 'Спойлеры скрыты стикерами: нажми, чтобы выключить' : 'Включить систему спойлеров: скрывать спойлерные места стикерами'}" aria-label="Спойлеры" aria-pressed="${!!settings.spoilers}">${icon(settings.spoilers ? 'eye_off' : 'eye')}</button>
     <button type="button" class="iw-tool iw-anim${settings.animations === false ? ' off' : ''}" title="${settings.animations === false ? 'Анимации выключены: нажми, чтобы включить' : 'Выключить анимации'}" aria-label="Анимации" aria-pressed="${settings.animations !== false}">${icon(settings.animations === false ? 'sparkle_off' : 'sparkle')}</button>
     <button type="button" class="iw-tool iw-gear${inSettings ? ' on' : ''}" title="${inSettings ? 'Вернуться к дневнику' : 'Настройки'}" aria-label="Настройки" aria-pressed="${inSettings}">${icon('gear')}</button>
     <button type="button" class="iw-tool iw-close" title="Закрыть" aria-label="Закрыть">${icon('x')}</button>
@@ -879,7 +895,7 @@ export function shortPoints(n) {
 
 // Брак и дети (как в модах «Симс»): устойчивые взгляды. Модель заполняет один раз и меняет только по событию;
 // игрок может поправить сам — тогда взгляды закреплены и модель их не трогает.
-function renderLife(c, L = {}) {
+function renderLife(c, L = {}, opts = {}) {
     const life = Object.assign({}, c.life || {});
     if (life.own === 'has') life.own = ''; // старый пункт «уже есть» убран
     const sel = (f, opts, cap) => {
@@ -894,6 +910,8 @@ function renderLife(c, L = {}) {
     const log = (c.lifeLog || []).slice().reverse();
     const pinned = !!c.lifeSet;
     const pin = `<button type="button" class="iw-life-pin${pinned ? ' on' : ''}" data-iw-life-pin="1" aria-pressed="${pinned}" title="${pinned ? 'Весь блок закреплён: модель не меняет ни один пункт. Нажми, чтобы открепить' : 'Закрепить весь блок: модель не будет менять ни один пункт. Отдельный пункт закрепляется сам, когда меняешь его руками'}" aria-label="${pinned ? 'Открепить' : 'Закрепить'}">${icon('pin')}</button>`;
+    const whyId = spoilerId('life_why', opts.key || c.name);
+    const whyHtml = life.why ? spoilerWrap(whyId, `<div class="iw-life-why"${isSpoilerHidden(whyId) ? '' : ` title="${esc(life.why)}"`}>${ce(life.why)}</div>`, { cls: 'iw-sp-life' }) : '';
     return `
     <section class="iw-block iw-b-life">
       ${blockHead('life', esc(L.life || 'Брак и дети'), pin)}
@@ -906,7 +924,7 @@ function renderLife(c, L = {}) {
         ${ownOff ? '' : sel('when', LIFE_FIELDS.when.opts, 'Когда')}
         ${ownOff ? '' : sel('count', counts, 'Сколько')}
       </div>
-      ${life.why ? `<div class="iw-life-why" title="${esc(life.why)}">${ce(life.why)}</div>` : ''}
+      ${whyHtml}
       ${log.length ? `<details class="iw-more"><summary>Как менялись · ${log.length}</summary><ul class="iw-life-log">${log.map(e => `<li><b>${esc(e.from || 'не ясно')} → ${esc(e.to)}</b>${e.why ? ` — ${ce(e.why)}` : ''}</li>`).join('')}</ul></details>` : ''}
     </section>`;
 }
@@ -1222,13 +1240,15 @@ function renderDream(c, L, opts = {}) {
     const steps = dedupeSteps(c.dream.steps); // старые дневники могли записать один этап дважды
     const done = steps.filter(s => s.done).length;
     const fulfilled = steps.length > 0 && done === steps.length;
-    return `
-    <section class="iw-block iw-b-dream${c.dream.pinned ? ' pinned' : ''}${fulfilled ? ' iw-dream-fulfilled' : ''}">
-      ${blockHead('dream', esc(L.dream), `<span class="iw-count">${done} из ${steps.length}</span>${dreamTools(c, opts.dreamBusy === true || (!!opts.dreamBusy && opts.dreamBusy === opts.key))}`)}
+    const dreamInner = `
       <div class="iw-dream-title">${simsIco('d', c.dream.title + ' ' + (c.dream.plus || ''), 'iw-si-dream')}${REL_THEME === 'sims' ? '<span class="iw-dream-tt">' : ''}${esc(c.dream.title)}${c.dream.plus ? `${/^[…,;:—–-]/.test(c.dream.plus.trim()) ? ' ' : ', '}<span class="iw-dream-plus">${esc(c.dream.plus.trim())}</span>` : ''}${REL_THEME === 'sims' ? '</span>' : ''}</div>
       ${fulfilled ? `<div class="iw-dream-stamp">${icon('check')}<span>Исполнена</span></div>` : ''}
       <ol class="iw-steps">${steps.map(s => `<li class="iw-step${s.done ? ' done' : ''}"><span class="iw-star">${s.done ? '★' : '☆'}</span><span>${ce(s.text)}</span></li>`).join('')}</ol>
-      ${steps.length && done === steps.length ? dreamDoneBox(c, opts) : ''}
+      ${steps.length && done === steps.length ? dreamDoneBox(c, opts) : ''}`;
+    return `
+    <section class="iw-block iw-b-dream${c.dream.pinned ? ' pinned' : ''}${fulfilled ? ' iw-dream-fulfilled' : ''}">
+      ${blockHead('dream', esc(L.dream), `<span class="iw-count">${done} из ${steps.length}</span>${dreamTools(c, opts.dreamBusy === true || (!!opts.dreamBusy && opts.dreamBusy === opts.key))}`)}
+      ${spoilerWrap(spoilerId('dream', opts.key || c.name), dreamInner, { cls: 'iw-sp-dream' })}
     </section>`;
 }
 
@@ -1308,7 +1328,7 @@ function renderPersona(c, L, opts = {}) {
             <span class="iw-persona-name">${esc(name)}<small>${esc(PTYPE_GROUPS[grp] || '')}</small></span>
           </div>
           <p class="iw-persona-general">${esc(byGender(PTYPE_TEXT[code], g))}${tailPair ? ` ${esc(tailPair[0].charAt(0).toUpperCase() + tailPair[0].slice(1))}: ${esc(tailPair[1])}.` : ''}</p>
-          ${c.ptypeNote ? `<p class="iw-persona-own">${ce(c.ptypeNote)}</p>` : ''}
+          ${c.ptypeNote ? spoilerWrap(spoilerId('ptype_note', opts.key || c.name), `<p class="iw-persona-own">${ce(c.ptypeNote)}</p>`, { cls: 'iw-sp-note' }) : ''}
         </div>`);
     }
     if (TEMPERS[c.temper]) {
@@ -1319,7 +1339,7 @@ function renderPersona(c, L, opts = {}) {
             <span class="iw-persona-name">${esc(cap1(TEMPERS[c.temper]))}<small>Темперамент</small></span>
           </div>
           <p class="iw-persona-general">${esc(byGender(TEMPER_TEXT[c.temper], g))}</p>
-          ${c.temperNote ? `<p class="iw-persona-own">${ce(c.temperNote)}</p>` : ''}
+          ${c.temperNote ? spoilerWrap(spoilerId('temper_note', opts.key || c.name), `<p class="iw-persona-own">${ce(c.temperNote)}</p>`, { cls: 'iw-sp-note' }) : ''}
         </div>`);
     }
     const z = ZODIAC[c.zodiac];
@@ -1671,52 +1691,65 @@ function vkStatus(c) {
 
 export function renderCharacter(c, modules, theme, opts = {}) {
     REL_THEME = theme;
-    const L = themeLabels(theme, genderOf(c.g, c.name, c.who), bimboNicks(c.name, !!opts.first));
-    if (opts.persona) {
-        const pg = genderOf(c.g, c.name, c.who);
-        L.attitude = `Как ${gw(pg, 'он', 'она', 'твой герой')} относится к ${gw(opts.botG, 'нему', 'ней', 'персонажу')}`;
+    const prevSpoilers = SPOILERS;
+    SPOILERS = opts.spoilers !== undefined
+        ? { on: !!opts.spoilers && !opts.persona, open: opts.spoilersOpen || {} }
+        : (opts.persona ? { on: false, open: {} } : SPOILERS);
+    try {
+        const L = themeLabels(theme, genderOf(c.g, c.name, c.who), bimboNicks(c.name, !!opts.first));
+        if (opts.persona) {
+            const pg = genderOf(c.g, c.name, c.who);
+            L.attitude = `Как ${gw(pg, 'он', 'она', 'твой герой')} относится к ${gw(opts.botG, 'нему', 'ней', 'персонажу')}`;
+        }
+        FOLD = { collapsed: opts.collapsed || {}, drag: true };
+        const blocks = [];
+        if (modules.mood) blocks.push(renderMood(c, L, opts));
+        if (modules.impression) blocks.push(renderAttitude(c, L, { attrBlock: !!modules.attraction, persona: !!opts.persona, relOf: opts.relOf }));
+        if (modules.wants) blocks.push(renderWants(c, L));
+        if (modules.fears) blocks.push(renderFears(c, L));
+        if (modules.dream) blocks.push(renderDream(c, L, opts));
+        if (modules.traits) blocks.push(renderTraits(c, L));
+        if (modules.ptype !== false) blocks.push(renderPersona(c, L, opts));
+        if (modules.attraction) blocks.push(renderAttraction(c, L, opts));
+        if (modules.life !== false && !opts.persona && !opts.npc) blocks.push(renderLife(c, L, opts));
+        if (modules.chronicle) blocks.push(renderChronicle(c, L));
+        if (opts.nights && !opts.npc) blocks.push(renderNights(c, !!opts.persona, L));
+        if (Array.isArray(opts.rumors) && !opts.npc) blocks.push(renderRumors(opts.rumors, c.name, !!opts.persona, L));
+        if (opts.memes && !opts.npc) blocks.push(renderMemes(opts.memes, L));
+        // порядок блоков: свой (перетащила игрок) или обычный; хроника — в самом низу
+        const order = orderOfBlocks(opts.blockOrder);
+        const kindOf = h => (String(h || '').match(/class="iw-block iw-b-([a-z]+)/) || [])[1] || '';
+        blocks.sort((a, b) => order.indexOf(kindOf(a)) - order.indexOf(kindOf(b)));
+        const collapsed = FOLD.collapsed;
+        FOLD = { collapsed: {} };
+        return `${opts.key ? buffNotes(c, opts.key) : ''}<div class="iw-grid">${layoutBlocks(blocks, collapsed)}</div>`;
+    } finally {
+        SPOILERS = prevSpoilers;
     }
-    FOLD = { collapsed: opts.collapsed || {}, drag: true };
-    const blocks = [];
-    if (modules.mood) blocks.push(renderMood(c, L, opts));
-    if (modules.impression) blocks.push(renderAttitude(c, L, { attrBlock: !!modules.attraction, persona: !!opts.persona, relOf: opts.relOf }));
-    if (modules.wants) blocks.push(renderWants(c, L));
-    if (modules.fears) blocks.push(renderFears(c, L));
-    if (modules.dream) blocks.push(renderDream(c, L, opts));
-    if (modules.traits) blocks.push(renderTraits(c, L));
-    if (modules.ptype !== false) blocks.push(renderPersona(c, L, opts));
-    if (modules.attraction) blocks.push(renderAttraction(c, L, opts));
-    if (modules.life !== false && !opts.persona && !opts.npc) blocks.push(renderLife(c, L));
-    if (modules.chronicle) blocks.push(renderChronicle(c, L));
-    if (opts.nights && !opts.npc) blocks.push(renderNights(c, !!opts.persona, L));
-    if (Array.isArray(opts.rumors) && !opts.npc) blocks.push(renderRumors(opts.rumors, c.name, !!opts.persona, L));
-    if (opts.memes && !opts.npc) blocks.push(renderMemes(opts.memes, L));
-    // порядок блоков: свой (перетащила игрок) или обычный; хроника — в самом низу
-    const order = orderOfBlocks(opts.blockOrder);
-    const kindOf = h => (String(h || '').match(/class="iw-block iw-b-([a-z]+)/) || [])[1] || '';
-    blocks.sort((a, b) => order.indexOf(kindOf(a)) - order.indexOf(kindOf(b)));
-    const collapsed = FOLD.collapsed;
-    FOLD = { collapsed: {} };
-    return `${opts.key ? buffNotes(c, opts.key) : ''}<div class="iw-grid">${layoutBlocks(blocks, collapsed)}</div>`;
 }
 
 // Список НПС: встреченные — карточками, ещё не появлявшиеся — знаками вопроса.
 // Плитка НПС: имя, настроение маркером, ниже приклеенный листочек «кто это»; всё на одних уровнях
-function npcTile({ tag = 'button', cls = '', attrs = '', title = '', x = '', face = '', name = '', mood = '', moodMark = false, who = '', born = '', action = '' }) {
+function npcTile({ tag = 'button', cls = '', attrs = '', title = '', x = '', face = '', name = '', mood = '', moodMark = false, who = '', whoHtml = '', hideWhoTitle = false, born = '', action = '' }) {
     const fullWho = String(who || '').replace(/\s+/g, ' ').trim();
+    const noteTitle = hideWhoTitle ? 'Спойлер — нажми на стикер, чтобы отодрать' : fullWho;
+    const noteBody = whoHtml || (fullWho ? ce(fullWho) : '&nbsp;');
     return `
       <${tag}${tag === 'button' ? ' type="button"' : ''} class="iw-npc ${cls}" ${attrs} title="${esc(title)}">
         ${x}<span class="iw-npc-face-wrap">${face}</span>
         <span class="iw-npc-body">
           <span class="iw-npc-top"><span class="iw-npc-name" title="${esc(name)}">${esc(name)}</span>${born || ''}</span>
           <span class="iw-npc-mood${moodMark ? ' iw-npc-mark' : ''}">${mood ? (moodMark ? ce(mood) : `<span class="iw-hl iw-hl-main">${ce(mood)}</span>`) : '&nbsp;'}</span>
-          <span class="iw-npc-note${fullWho ? '' : ' empty'}" title="${esc(fullWho)}">${fullWho ? ce(fullWho) : '&nbsp;'}</span>
+          <span class="iw-npc-note${fullWho ? '' : ' empty'}" title="${esc(noteTitle)}">${noteBody}</span>
           ${action}
         </span>
       </${tag}>`;
 }
 
-export function renderNpcList({ state, npcKeys, roster, rosterBusy, avatarFor, seenOnly = [], personaName = '', personaG = 'n', clock = null, ignored = [] }) {
+export function renderNpcList({ state, npcKeys, roster, rosterBusy, avatarFor, seenOnly = [], personaName = '', personaG = 'n', clock = null, ignored = [], spoilers, spoilersOpen }) {
+    const prevSpoilers = SPOILERS;
+    if (spoilers !== undefined) SPOILERS = { on: !!spoilers, open: spoilersOpen || {} };
+    try {
     const used = new Set();
     const cards = [];
     const heardCards = [];
@@ -1730,25 +1763,30 @@ export function renderNpcList({ state, npcKeys, roster, rosterBusy, avatarFor, s
         if (entry) used.add(entry.name);
         const who = (entry && entry.who) || c.who || '';
         const dead = isDead(c, entry);
-        const deadMark = dead ? '<span class="iw-dead-mark" aria-hidden="true"></span>' : '';
         if (isHearsay(c)) {
+            const deadMark = dead ? '<span class="iw-dead-mark" aria-hidden="true"></span>' : '';
             const g = genderOf(c.g && c.g !== 'n' ? c.g : (entry && entry.g), c.name, c.who || '');
-            const who = c.who || ''; // только то, что знает персона, а не лорбук
+            const whoH = c.who || ''; // только то, что знает персона, а не лорбук
             heardCards.push(npcTile({
                 cls: `met iw-npc-heard${dead ? ' iw-dead' : ''}`, attrs: `data-iw-view="npc:${esc(key)}"`,
                 title: dead ? `${c.name}: нет в живых` : `${personaName || 'Твой герой'} знает ${gw(g, 'его', 'её', 'его')} только понаслышке`,
                 x: `${deadMark}<span class="iw-npc-x" data-iw-npcx="${esc(key)}" role="button" tabindex="0" title="Убрать из НПС" aria-label="Убрать ${esc(c.name)} из НПС">${icon('x')}</span>`,
-                face: npcBadge(badgeInfo(c, entry)), name: c.name, mood: dead ? 'нет в живых' : 'понаслышке', moodMark: true, who,
+                face: npcBadge(badgeInfo(c, entry)), name: c.name, mood: dead ? 'нет в живых' : 'понаслышке', moodMark: true, who: whoH,
             }));
             continue;
         }
+        const sid = spoilerId('npc_who', c.name);
+        const hidden = isSpoilerHidden(sid);
+        const hideDead = dead && hidden;
+        const deadMark = dead && !hideDead ? '<span class="iw-dead-mark" aria-hidden="true"></span>' : '';
+        const whoHtml = who && SPOILERS.on ? spoilerWrap(sid, ce(who), { compact: true, inline: true }) : '';
         cards.push(npcTile({
-            cls: `met${dead ? ' iw-dead' : ''}`, attrs: `data-iw-view="npc:${esc(key)}"`,
-            title: dead ? `${c.name}: нет в живых` : `Открыть: ${c.name}`,
+            cls: `met${dead && !hideDead ? ' iw-dead' : ''}`, attrs: `data-iw-view="npc:${esc(key)}"`,
+            title: hideDead ? `Открыть: ${c.name}` : (dead ? `${c.name}: нет в живых` : `Открыть: ${c.name}`),
             x: `${deadMark}<span class="iw-npc-x" data-iw-npcx="${esc(key)}" role="button" tabindex="0" title="Убрать из НПС" aria-label="Убрать ${esc(c.name)} из НПС">${icon('x')}</span>`,
-            face: `${npcBadge(badgeInfo(c, entry))}${dead ? '' : faceBadge(c, true)}`, name: c.name,
-            mood: dead ? 'нет в живых' : (c.mood || ''), moodMark: dead, who,
-            born: !dead && (c.born || c.ageAt || c.ageSaid) ? tabBorn(c, clock, key) : '',
+            face: `${npcBadge(badgeInfo(c, entry))}${dead && !hideDead ? '' : faceBadge(c, true)}`, name: c.name,
+            mood: hideDead ? 'статус скрыт' : (dead ? 'нет в живых' : (c.mood || '')), moodMark: dead, who, whoHtml, hideWhoTitle: hidden,
+            born: (!dead || hideDead) && (c.born || c.ageAt || c.ageSaid) ? tabBorn(c, clock, key) : '',
         }));
     }
     for (const e of seenOnly) {
@@ -1758,26 +1796,32 @@ export function renderNpcList({ state, npcKeys, roster, rosterBusy, avatarFor, s
             ? gw(g, 'О нём говорили, но лично он в сцене не появлялся.', 'О ней говорили, но лично она в сцене не появлялась.', 'Об этом персонаже говорили, но лично в сцене его не было.')
             : gw(g, 'Упоминался', 'Упоминалась', 'Был упомянут') + ' в этом чате, дневник его ещё не разбирал.')
             + ' Кнопка «разобрать» заведёт карточку: характер, желания, страхи, мечта. Отношение к тебе появится после встречи в сцене.';
+        const sid = spoilerId('npc_who', e.name);
+        const hidden = isSpoilerHidden(sid);
+        const whoHtml = e.who && SPOILERS.on ? spoilerWrap(sid, ce(e.who), { compact: true, inline: true }) : '';
         cards.push(npcTile({
             tag: 'div', cls: `seen${e.checked ? ' checked' : ''}`, title: tip,
             x: `<span class="iw-npc-x" data-iw-npcx="${esc(e.name)}" role="button" tabindex="0" title="Убрать из НПС" aria-label="Убрать ${esc(e.name)} из НПС">${icon('x')}</span>`,
             face: npcBadge(badgeInfo(e, e)), name: e.name,
-            mood: e.checked ? gw(g, 'не появлялся в сцене', 'не появлялась в сцене', 'не появлялся в сцене') : 'Ещё не разобран', moodMark: true, who: e.who,
+            mood: e.checked ? gw(g, 'не появлялся в сцене', 'не появлялась в сцене', 'не появлялся в сцене') : 'Ещё не разобран', moodMark: true, who: e.who, whoHtml, hideWhoTitle: hidden,
             action: `<button type="button" class="iw-npc-study" data-iw-npc-study="${esc(e.name)}" title="Завести карточку: характер, желания, страхи, мечта">${icon('rotate')}<span>разобрать</span></button>`,
         }));
     }
     const ign = new Set(ignored.map(n => String(n).toLowerCase()));
     const unknown = ((roster && roster.npc) || []).filter(e => !used.has(e.name) && !npcKeys.some(k => roster.find(k) === e) && !ign.has(String(e.name).toLowerCase()));
-    // знакомые по карточке и лорбуку (родня, бывшие, друзья) — открыты сразу, их можно разобрать по кнопке
+    // знакомые по карточке и лорбуку (родня, бывшие, друзья): при включённых спойлерах — только связи персоны игрока, а не неупомянутые НПС бота
     const CLOSE_TIE = /сестр|брат|мать|мама|матер|отец|отч|пап|сын|доч|жена|муж|супруг|бывш|племян|дяд|тёт|тет|бабуш|дедуш|внук|внуч|кузен|кузин|друг|подруг|невест|жених|любим|родн|семь/i;
-    const knownBefore = unknown.filter(e => e.relUser || (e.rel && CLOSE_TIE.test(`${e.rel} ${e.who || ''}`)));
+    const knownBefore = unknown.filter(e => e.relUser || (!SPOILERS.on && e.rel && CLOSE_TIE.test(`${e.rel} ${e.who || ''}`)));
     for (const e of knownBefore) {
         const g = genderOf(e.g, e.name, e.who);
         const tie = e.relUser ? `тебе — ${e.relUser}` : `знакомы с героем: ${e.rel}`;
+        const sid = spoilerId('npc_who', e.name);
+        const hidden = isSpoilerHidden(sid);
+        const whoHtml = e.who && SPOILERS.on ? spoilerWrap(sid, ce(e.who), { compact: true, inline: true }) : '';
         cards.push(npcTile({
             tag: 'div', cls: 'seen known', title: `${e.name}: ${tie}. В сцене ${gw(g, 'ещё не появлялся', 'ещё не появлялась', 'ещё не появлялся')}.`,
             x: `<span class="iw-npc-x" data-iw-npcx="${esc(e.name)}" role="button" tabindex="0" title="Убрать из НПС" aria-label="Убрать ${esc(e.name)} из НПС">${icon('x')}</span>`,
-            face: npcBadge(badgeInfo(e, e)), name: e.name, mood: gw(g, 'ещё не появлялся', 'ещё не появлялась', 'ещё не появлялся'), moodMark: true, who: e.who,
+            face: npcBadge(badgeInfo(e, e)), name: e.name, mood: gw(g, 'ещё не появлялся', 'ещё не появлялась', 'ещё не появлялся'), moodMark: true, who: e.who, whoHtml, hideWhoTitle: hidden,
             action: `<button type="button" class="iw-npc-study" data-iw-npc-study="${esc(e.name)}" title="Завести карточку заранее: характер, желания, страхи, мечта">${icon('rotate')}<span>разобрать</span></button>`,
         }));
     }
@@ -1800,6 +1844,9 @@ export function renderNpcList({ state, npcKeys, roster, rosterBusy, avatarFor, s
   ${unknown.length ? `<div class="iw-group">${groupHead(`Ещё не встречались · ${unknown.length}`, 'появятся, когда придут в сцену')}<div class="iw-npc-unknowns">${unknownTiles}</div></div>` : ''}
   ${ignored.length ? `<div class="iw-group iw-group-ignored">${groupHead(`Забыты навсегда · ${ignored.length}`, 'дневник их не ведёт; стрелочка — вернуть')}<div class="iw-forget-ignored">${ignored.map(n => `<button type="button" class="iw-btn iw-forget-chip iw-unignore" data-iw-unignore="${esc(n)}" title="Вернуть: дневник снова будет замечать ${esc(n)}">${esc(n)} ${icon('undo')}</button>`).join('')}</div></div>` : ''}
 </div>`;
+    } finally {
+        SPOILERS = prevSpoilers;
+    }
 }
 
 // Подпись внизу дневника: версия, дата обновления и автор со ссылкой на телеграм-канал.
@@ -1964,7 +2011,10 @@ export function renderClock(clock) {
 </details>`;
 }
 
-export function renderPanel({ state, settings, theme, view, busy, busyKind = '', dreamBusy = false, shopBusy = false, status, avatarFor, mains, npcKeys, persona = null, roster, rosterBusy, seenOnly = [], noChat = false, settingsHtml = '', books = [], picked = [], linked = [], working = false, off = [], live = null, attrMode = 'likes', attrOpen = false, attrMore = {}, mobile = false, clock = null, nextIn = 0, showcase = null, ignored = [], giftTo = 'owner', love = null, rumors = null, memes = null, nights = true, wishBusy = '', histOpen = {}, carDir = '' }) {
+export function renderPanel({ state, settings, theme, view, busy, busyKind = '', dreamBusy = false, shopBusy = false, status, avatarFor, mains, npcKeys, persona = null, roster, rosterBusy, seenOnly = [], noChat = false, settingsHtml = '', books = [], picked = [], linked = [], working = false, off = [], live = null, attrMode = 'likes', attrOpen = false, attrMore = {}, mobile = false, clock = null, nextIn = 0, showcase = null, ignored = [], giftTo = 'owner', love = null, rumors = null, memes = null, nights = true, wishBusy = '', histOpen = {}, carDir = '', spoilersOpen = {} }) {
+    const prevSpoilers = SPOILERS;
+    SPOILERS = { on: !!(settings && settings.spoilers), open: spoilersOpen || {} };
+    try {
     REL_THEME = theme;
     HIST_OPEN = histOpen || {};
     CAL_NOW = clock && clock.cal ? clock.cal : null;
@@ -2032,23 +2082,29 @@ export function renderPanel({ state, settings, theme, view, busy, busyKind = '',
         const heard = c.heard || [];
         const dead = isDead(c, entry);
         const hearsay = isHearsay(c);
-        const why = dead
-            ? `${esc(c.name)} нет в живых, поэтому настроения, желаний и отношения здесь нет — только память о ${gw(g, 'нём', 'ней', 'нём')}.`
-            : `${esc(pName)} с ${gw(g, 'ним', 'ней', 'ним')} лично не ${gw(pg, 'встречался', 'встречалась', 'встречался')}, поэтому отношения к тебе здесь нет. Когда они познакомятся в сцене, дневник заведёт полную запись — или заведи её сейчас: характер, желания, страхи, мечта.`;
+        const npcSid = spoilerId('npc_who', c.name);
+        const hideDead = dead && !hearsay && isSpoilerHidden(npcSid);
+        const why = hideDead
+            ? `Подробности скрыты стикером «Спойлер» — отдерни его выше, если хочешь узнать.`
+            : (dead
+                ? `${esc(c.name)} нет в живых, поэтому настроения, желаний и отношения здесь нет — только память о ${gw(g, 'нём', 'ней', 'нём')}.`
+                : `${esc(pName)} с ${gw(g, 'ним', 'ней', 'ним')} лично не ${gw(pg, 'встречался', 'встречалась', 'встречался')}, поэтому отношения к тебе здесь нет. Когда они познакомятся в сцене, дневник заведёт полную запись — или заведи её сейчас: характер, желания, страхи, мечта.`);
+        const whoisInner = `
+      <div class="iw-whois-text">${who ? ce(who) : `<span class="iw-muted">${hearsay ? `${esc(pName)} знает только имя` : 'Пока неизвестно'}</span>`}</div>
+      ${!hearsay && entry && entry.rel && mainName ? `<div class="iw-whois-traits"><span class="iw-muted">Связь:</span> ${esc(entry.rel)} · ${esc(mainName)}</div>` : ''}`;
         body = `${roster && roster.multi && !c.dead ? `<div class="iw-multi-bar iw-multi-npc">${icon('users')}<span>Персонаж мультибота · сейчас в НПС</span><button type="button" class="iw-mini-btn iw-btn" data-iw-promote="${esc(key)}" title="Сделать ${esc(c.name)} главным героем: встанет в карусель наверху, с полным дневником">${icon('star')}<span>сделать главным</span></button></div>` : ''}
 <button type="button" class="iw-back iw-back-npc" data-iw-view="npc">${icon('back')}<span>все НПС</span></button>
-<section class="iw-dossier iw-dossier-tight iw-dossier-heard${dead ? ' iw-dead' : ''}">
+<section class="iw-dossier iw-dossier-tight iw-dossier-heard${dead && !hideDead ? ' iw-dead' : ''}">
   <span class="iw-tape" aria-hidden="true"></span>
-  ${dead ? '<span class="iw-dead-mark iw-dead-mark-lg" aria-hidden="true"></span>' : ''}
+  ${dead && !hideDead ? '<span class="iw-dead-mark iw-dead-mark-lg" aria-hidden="true"></span>' : ''}
   <div class="iw-dossier-face">${npcBadge(badgeInfo(c, entry), 'iw-badge-lg')}</div>
   <div class="iw-dossier-main">
     <div class="iw-npc-title${nameFit(c.name)}">${esc(c.name)}</div>
     ${aliases.length ? `<div class="iw-npc-aka">Ещё зовут: ${esc(aliases.join(', '))}</div>` : ''}
-    <div class="iw-dossier-meta">${dead ? `<span class="iw-heard-chip iw-dead-chip">${icon('feather')}<span>нет в живых</span></span>` : ''}${hearsay ? `<span class="iw-heard-chip" title="${esc(pName)} и ${esc(c.name)} лично не встречались: ${esc(pName)} знает о ${gw(g, 'нём', 'ней', 'нём')} только по рассказам">${icon('feather')}<span>лично не знакомы — ${esc(pName)} знает понаслышке</span></span>` : ''}</div>
+    <div class="iw-dossier-meta">${dead && !hideDead ? `<span class="iw-heard-chip iw-dead-chip">${icon('feather')}<span>нет в живых</span></span>` : ''}${hearsay ? `<span class="iw-heard-chip" title="${esc(pName)} и ${esc(c.name)} лично не встречались: ${esc(pName)} знает о ${gw(g, 'нём', 'ней', 'нём')} только по рассказам">${icon('feather')}<span>лично не знакомы — ${esc(pName)} знает понаслышке</span></span>` : ''}</div>
     <div class="iw-whois">
       <span class="iw-whois-tag">${esc(LL.whois)}</span>
-      <div class="iw-whois-text">${who ? ce(who) : `<span class="iw-muted">${hearsay ? `${esc(pName)} знает только имя` : 'Пока неизвестно'}</span>`}</div>
-      ${!hearsay && entry && entry.rel && mainName ? `<div class="iw-whois-traits"><span class="iw-muted">Связь:</span> ${esc(entry.rel)} · ${esc(mainName)}</div>` : ''}
+      ${!hearsay && who ? spoilerWrap(npcSid, whoisInner, { cls: 'iw-sp-whois' }) : whoisInner}
     </div>
   </div>
 </section>
@@ -2058,7 +2114,7 @@ export function renderPanel({ state, settings, theme, view, busy, busyKind = '',
   <p class="iw-muted iw-heard-note">${why}</p>
   <div class="iw-heard-acts">
     ${hearsay ? `<button type="button" class="iw-btn iw-mini-btn" data-iw-npc-study="${esc(c.name)}" title="Дневник прочитает карточку, лорбук и чат и заполнит полную запись: характер, желания, страхи, мечта. Отношение к тебе появится после встречи">${icon('feather')}<span>Заполнить ${gw(g, 'его', 'её', 'его')} дневник</span></button><button type="button" class="iw-btn iw-mini-btn" data-iw-met="${esc(key)}:1" title="${esc(pName)} и ${esc(c.name)} уже встречались — дневник станет обычным, с отношением к тебе">${icon('tick')}<span>Они знакомы лично</span></button>` : ''}
-    ${dead ? `<button type="button" class="iw-btn iw-mini-btn" data-iw-dead="${esc(key)}:0">${icon('back')}<span>${gw(g, 'Он жив', 'Она жива', 'Жив')}</span></button>` : ''}
+    ${dead && !hideDead ? `<button type="button" class="iw-btn iw-mini-btn" data-iw-dead="${esc(key)}:0">${icon('back')}<span>${gw(g, 'Он жив', 'Она жива', 'Жив')}</span></button>` : ''}
   </div>
 </section></div>`;
     } else if (view.startsWith('npc:') && showNpc && state.characters[view.slice(4)]) {
@@ -2070,6 +2126,9 @@ export function renderPanel({ state, settings, theme, view, busy, busyKind = '',
         const who = (entry && entry.who) || c.who || '';
         const loreTraits = (entry && entry.traits) || [];
         const aliases = shownAliases(entry);
+        const whoisInner = `
+      <div class="iw-whois-text">${who ? ce(who) : '<span class="iw-muted">Пока неизвестно</span>'}</div>
+      ${loreTraits.length ? `<div class="iw-whois-traits"><span class="iw-muted">${esc(LL.whoisTraits)}:</span> ${esc(loreTraits.join(', '))}</div>` : ''}`;
         body = `
 <button type="button" class="iw-back iw-back-npc" data-iw-view="npc">${icon('back')}<span>все НПС</span></button>
 ${roster && roster.multi && !c.dead ? `<div class="iw-multi-bar iw-multi-npc">${icon('users')}<span>Персонаж мультибота · сейчас в НПС</span><button type="button" class="iw-mini-btn iw-btn" data-iw-promote="${esc(key)}" title="Сделать ${esc(c.name)} главным героем: встанет в карусель наверху, с полным дневником">${icon('star')}<span>сделать главным</span></button></div>` : ''}
@@ -2082,8 +2141,7 @@ ${roster && roster.multi && !c.dead ? `<div class="iw-multi-bar iw-multi-npc">${
     <div class="iw-dossier-meta">${c.mood ? `<span class="iw-dossier-mood">${esc(LL.moodLead)} <span class="iw-hl iw-hl-main">${esc(c.mood)}</span></span>` : ''}${tabBorn(c, clock, key)}</div>
     <div class="iw-whois">
       <span class="iw-whois-tag">${esc(LL.whois)}</span>
-      <div class="iw-whois-text">${who ? ce(who) : '<span class="iw-muted">Пока неизвестно</span>'}</div>
-      ${loreTraits.length ? `<div class="iw-whois-traits"><span class="iw-muted">${esc(LL.whoisTraits)}:</span> ${esc(loreTraits.join(', '))}</div>` : ''}
+      ${who || loreTraits.length ? spoilerWrap(spoilerId('npc_who', c.name), whoisInner, { cls: 'iw-sp-whois' }) : whoisInner}
     </div>
     <div class="iw-dossier-acts"><button type="button" class="iw-heard-toggle" data-iw-dead="${esc(key)}:1" title="Отметить, что ${esc(c.name)} нет в живых: карточка станет серой, настроение и желания уберутся">нет в живых?</button>${persona ? `<button type="button" class="iw-heard-toggle" data-iw-met="${esc(key)}:0" title="Если ${esc(persona.name)} и ${esc(c.name)} лично не встречались — дневник оставит только то, что о ${esc(c.name)} слышно">не знакомы лично?</button>` : ''}</div>
   </div>
@@ -2139,6 +2197,9 @@ ${renderCharacter(c, settings.modules, theme, Object.assign({ key, npc: true }, 
   <div class="iw-body${live && !live.hidden ? ' iw-live-on' : ''}">${live && !live.hidden ? renderLive(live, theme, L) : ''}${live && live.hidden ? livePeek(live) : ''}${topStatus}${renderClock(clock)}${body}</div>
   ${footHtml()}
 </div>`;
+    } finally {
+        SPOILERS = prevSpoilers;
+    }
 }
 
 // Свёрнутый листок: маленький ярлычок, по нажатию листок возвращается.
@@ -2455,6 +2516,14 @@ function renderWaiting(name, s, theme, roster) {
         <div class="iw-quick-title">Какая это карточка</div>
         <div class="iw-qrow"><button type="button" class="iw-qopt${roster && roster.multi ? '' : ' on'}" data-iw-multi="0" aria-pressed="${!(roster && roster.multi)}">Обычный бот</button><button type="button" class="iw-qopt${roster && roster.multi ? ' on' : ''}" data-iw-multi="1" aria-pressed="${!!(roster && roster.multi)}">Мультибот</button></div>
         <div class="iw-quick-hint"><span>${roster && roster.multi ? 'Мультибот: в карточке несколько главных героев (команда, экипаж, семья). После «Лорбука» выберешь, кто из них главный, а кто НПС, — и сможешь переносить их туда и обратно.' : 'Обычный бот: главный — персонаж карточки, остальные люди мира — НПС. Если в карточке целая команда героев, выбери «Мультибот».'}</span></div>
+      </div>
+    </div>
+    <div class="iw-quick-step iw-quick-spoilers">
+      <span class="iw-quick-num">${icon(s.spoilers ? 'eye_off' : 'eye')}</span>
+      <div class="iw-quick-body">
+        <div class="iw-quick-title">Скрывать спойлеры стикерами</div>
+        <div class="iw-qrow">${quickOpt('spoilers', 'on', 'скрывать спойлеры', !!s.spoilers)}${quickOpt('spoilers', 'off', 'показывать всё', !s.spoilers)}</div>
+        <div class="iw-quick-hint"><span>${s.spoilers ? 'Спойлерные места из карточки и лорбука (приписка в «Брак и дети», мечта жизни, заметки типа личности и описания НПС) будут закрыты стикером «Спойлер» — отдираешь сам, если интересно. Неупомянутые НПС не вылезают заранее. Позже меняется в шапке дневника или в настройках.' : 'Все сведения из карточки и лорбука показываются сразу. Если не хочешь случайно словить спойлер по персонажу или НПС — включи стикеры. Позже меняется в шапке дневника или в настройках.'}</span></div>
       </div>
     </div>
     <div class="iw-quick-step">
