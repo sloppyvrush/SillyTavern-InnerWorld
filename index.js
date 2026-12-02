@@ -30,7 +30,7 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.10';
+const VERSION = '1.0.11';
 const UPDATED = '02.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
@@ -2997,6 +2997,8 @@ function panelEl() {
             if (d && d.matches && d.matches('details[data-iw-hist]')) histOpen[d.dataset.iwHist] = d.open;
             if (d && d.matches && d.matches('details[data-iw-tile]')) { if (d.open) caseSel = d.dataset.iwTile; else if (caseSel === d.dataset.iwTile) caseSel = ''; }
             if (d && d.matches && d.matches('details[data-iw-case]')) { const s = settings(); s.caseFold = Object.assign({}, s.caseFold || {}, { [d.dataset.iwCase]: d.open }); saveSettings(); }
+            fitOpenPopup(d);
+            requestAnimationFrame(() => fitOpenPopup(d));
             masonrySoon();
         }, true);
         window.addEventListener('resize', masonrySoon);
@@ -3908,7 +3910,36 @@ function fitPanel() {
     const dx = Math.round(el.getBoundingClientRect().left);
     if (Math.abs(dx) > 1) el.style.left = (-dx) + 'px';
 }
-window.addEventListener('resize', () => fitPanel());
+
+// Выпадающие окна в шапке и часах (валюта, звук, лорбуки, месяц/часы/минуты) никогда не уезжают за края экрана или книги.
+function fitOpenPopup(d) {
+    if (!d || !d.matches || !d.matches('details.iw-wallet, details.iw-vol, details.iw-books, details.iw-pick')) return;
+    const menu = d.querySelector(':scope > .iw-wallet-info, :scope > .iw-wallet-list, :scope > .iw-vol-menu, :scope > .iw-books-menu, :scope > .iw-pick-list');
+    if (!menu) return;
+    menu.style.transform = '';
+    menu.style.maxWidth = '';
+    if (!d.open) return;
+    const vw = Math.min(window.innerWidth || 9999, document.documentElement.clientWidth || 9999);
+    const book = panelEl()?.querySelector('.iw-book');
+    const br = book ? book.getBoundingClientRect() : { left: 0, right: vw };
+    const minL = Math.max(8, br.left + 6);
+    const maxR = Math.min(vw - 8, br.right - 6);
+    const maxW = Math.max(160, Math.floor(maxR - minL));
+    if (menu.getBoundingClientRect().width > maxW) menu.style.maxWidth = maxW + 'px';
+    const r = menu.getBoundingClientRect();
+    let dx = 0;
+    if (r.right > maxR) dx -= (r.right - maxR);
+    if (r.left + dx < minL) dx += (minL - (r.left + dx));
+    if (Math.abs(dx) > 0.5) menu.style.transform = `translateX(${Math.round(dx)}px)`;
+}
+
+window.addEventListener('resize', () => {
+    fitPanel();
+    const el = panelEl();
+    if (el && !el.hidden) {
+        for (const d of el.querySelectorAll('details[open]')) fitOpenPopup(d);
+    }
+});
 
 
 function closePanel() {
@@ -3933,8 +3964,7 @@ function iwDialog({ title = '', text = '', html = '', input = null, withExtra = 
         wrap.className = `iw-modal ${themeCls()}${settings().animations === false ? ' iw-noanim' : ''}`;
         wrap.innerHTML = `
 <div class="iw-modal-back"></div>
-<div class="iw-modal-paper"><div class="iw-modal-card iw-block" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-  <span class="iw-tape" aria-hidden="true"></span>
+<div class="iw-modal-paper"><span class="iw-tape" aria-hidden="true"></span><div class="iw-modal-card iw-block" role="dialog" aria-modal="true" aria-label="${esc(title)}">
   ${title ? `<div class="iw-modal-title iw-label">${esc(title)}</div>` : ''}
   ${text ? `<p class="iw-modal-text">${esc(text)}</p>` : ''}${html}
   ${input ? `<label class="iw-modal-field${input.inline ? ' iw-modal-field-inline' : ''}"><span class="iw-muted">${esc(input.label || '')}</span><input type="text" class="iw-modal-input" value="${esc(input.value || '')}" placeholder="${esc(input.placeholder || '')}" autocomplete="off"></label>` : ''}
@@ -3943,6 +3973,18 @@ function iwDialog({ title = '', text = '', html = '', input = null, withExtra = 
         const panelOpen = isOpen();
         raiseLayer(true);
         root.appendChild(wrap);
+        // если на <html>/<body> в мобильной теме стоит transform — fixed считается не от экрана: выравниваем по реальному viewport
+        const rWrap = wrap.getBoundingClientRect();
+        const vw = Math.round(Math.min(window.innerWidth || 9999, document.documentElement.clientWidth || 9999));
+        const vh = Math.round(window.innerHeight || document.documentElement.clientHeight || 0);
+        if (vh && (rWrap.height < vh - 8 || Math.abs(rWrap.top) > 1 || Math.abs(rWrap.left) > 1)) {
+            wrap.style.width = vw + 'px';
+            wrap.style.height = vh + 'px';
+            wrap.style.maxHeight = vh + 'px';
+            const r2 = wrap.getBoundingClientRect();
+            if (Math.abs(r2.left) > 1) wrap.style.left = (-Math.round(r2.left)) + 'px';
+            if (Math.abs(r2.top) > 1) wrap.style.top = (-Math.round(r2.top)) + 'px';
+        }
         const field = wrap.querySelector('input.iw-modal-input');
         const done = v => {
             document.removeEventListener('keydown', onKey, true);
