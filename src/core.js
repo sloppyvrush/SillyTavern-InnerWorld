@@ -1434,7 +1434,7 @@ export function nameSkeleton(word) {
     w = w.replace(/^(?:y|j)([aeou])/g, '$1')
         .replace(/^w(?=[yi])/g, 'u')
         .replace(/([aeou])w/g, '$1u')
-        .replace(/ph/g, 'f').replace(/[cq]/g, 'k').replace(/w/g, 'v').replace(/x/g, 'ks').replace(/[yj]/g, 'i').replace(/kh/g, 'h');
+        .replace(/ph/g, 'f').replace(/c(?=[eiy])/g, 's').replace(/[cq]/g, 'k').replace(/w/g, 'v').replace(/x/g, 'ks').replace(/[yj]/g, 'i').replace(/kh/g, 'h');
     w = w.replace(/(.)\1+/g, '$1');
     return w[0] + w.slice(1).replace(/[aeiou]/g, '');
 }
@@ -3257,8 +3257,39 @@ export function rosterMentioned(entry, text) {
     return rosterNames(entry).some(n => mentioned(n, text));
 }
 
+const CARD_TAG_WORDS = new Set([
+    'alt', 'au', 'pov', 'first', 'meet', 'bf', 'gf', 'husband', 'wife', 'bot', 'rp', 'rpg',
+    'scenario', 'vault', 'sfw', 'nsfw', 'intro', 'part', 'ver',
+    'альт', 'муж', 'жена', 'парень', 'девушка', 'встреча', 'знакомство', 'сценарий', 'часть',
+]);
+const CARD_STOP_FIRST = new Set([
+    'your', 'the', 'his', 'her', 'our', 'first', 'meet', 'alt', 'husband', 'wife', 'boss',
+    'king', 'queen', 'lord', 'lady', 'boy', 'girl', 'man', 'woman', 'guy',
+    'mother', 'father', 'brother', 'sister', 'mom', 'dad', 'friend',
+    'мать', 'отец', 'мама', 'папа', 'брат', 'сестра', 'муж', 'жена', 'босс',
+    'король', 'парень', 'девушка', 'друг', 'подруга',
+]);
+
+// Совпадает ли имя персонажа (charName) с заголовком карточки с тегом/подзаголовком (cardName),
+// например «Andrew Jones» ↔ «Andrew  first meet» или «Your Amnesic Husband  Percival» ↔ «Percival Sinclair».
+export function cardMatchesChar(charName, cardName) {
+    if (!charName || !cardName) return false;
+    if (namesMatch(charName, cardName) || namesLookAlike(charName, cardName)) return true;
+    const wp = normText(charName).split(' ').filter(w => w.length >= 3);
+    const wc = normText(cardName).split(' ').filter(w => w.length >= 3);
+    if (!wp.length || !wc.length) return false;
+    const isTaggedCard = wc.length >= 3
+        || /\s{2,}|[|/\\:()\[\]—–•·★☆♥♡~]| - /.test(String(cardName))
+        || wc.some(w => CARD_TAG_WORDS.has(w));
+    if (!isTaggedCard) return false;
+    const first = wp[0];
+    if (CARD_STOP_FIRST.has(first)) return false;
+    const skFirst = nameSkeleton(first);
+    return wc.some(w => (mentioned(first, w) && mentioned(w, first)) || (skFirst.length >= 2 && skFirst === nameSkeleton(w)));
+}
+
 export function isMain(name, mainNames) {
-    return (mainNames || []).some(m => namesMatch(m, name) || namesLookAlike(m, name));
+    return (mainNames || []).some(m => namesMatch(m, name) || namesLookAlike(m, name) || cardMatchesChar(name, m));
 }
 
 export function buildRosterPrompt(sources, userName, lang = 'русском', { multi = false, botName = '', onlyPersona = false } = {}) {
@@ -3657,7 +3688,10 @@ export function mergeRoster(old, fresh, { multi = false } = {}) {
     const out = { main: [...((old && old.main) || [])], npc: ((old && old.npc) || []).map(e => Object.assign({}, e)) };
     if (!multi && out.main.length > 1) out.main = out.main.slice(0, 1);
     for (const m of fresh.main || []) {
-        if (!multi && out.main.length >= 1) break;
+        if (!multi && out.main.length === 1) {
+            if (cardMatchesChar(m, out.main[0]) && !cardMatchesChar(out.main[0], m)) out.main[0] = m;
+            break;
+        }
         if (!out.main.some(x => sameName(x, m))) out.main.push(m);
     }
     for (const e of fresh.npc || []) {
@@ -3671,7 +3705,7 @@ export function mergeRoster(old, fresh, { multi = false } = {}) {
             if (e.relUser) prev.relUser = e.relUser;
             if (e.dead) prev.dead = true;
             if (e.role) prev.role = e.role;
-        } else if (!out.main.some(m => namesMatch(m, e.name))) {
+        } else if (!out.main.some(m => isMain(e.name, [m]))) {
             out.npc.push(Object.assign({}, e));
         }
     }

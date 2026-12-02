@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, parseRoster, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
 import { memeBody, renderPanel, renderCharacter, renderNpcList } from '../src/render.js';
@@ -501,6 +501,36 @@ test('MBTI и темперамент: кнопки-перья, умное Авт
     assert.ok(pNote.user.includes('Смелая студентка-художница'));
     assert.equal(parsePersonaNote('{"note": "Загорается новой идеей раньше, чем успевает всё взвесить."}'), 'Загорается новой идеей раньше, чем успевает всё взвесить.');
     assert.equal(parsePersonaNote('```json\n{"note": "Короткая заметка."}\n```'), 'Короткая заметка.');
+});
+
+// 14. Карточки с тегами/подзаголовками в названии не уводят главного героя в НПС
+test('cardMatchesChar & isMain: карточки с тегами («Andrew  first meet» и др.) и защита от ложных склеек', () => {
+    assert.equal(cardMatchesChar('Andrew Jones', 'Andrew  first meet'), true);
+    assert.equal(isMain('Andrew Jones', ['Andrew  first meet']), true);
+    assert.equal(cardMatchesChar('Claude Bass', 'Andrew  first meet'), false);
+    assert.equal(cardMatchesChar('Emily Jones', 'Andrew  first meet'), false);
+
+    assert.equal(cardMatchesChar('Ajax Darkh', 'Ajax ALT  clingy bf'), true);
+    assert.equal(cardMatchesChar('Аякс Дарх', 'Ajax ALT  clingy bf'), true);
+    assert.equal(cardMatchesChar('David', 'Ajax ALT  clingy bf'), false);
+
+    assert.equal(cardMatchesChar('Percival Sinclair', 'Your Amnesic Husband  Percival'), true);
+    assert.equal(cardMatchesChar('Персиваль Синклер', 'Your Amnesic Husband  Percival'), true);
+    assert.equal(cardMatchesChar('Elena Sinclair', 'Your Amnesic Husband  Percival'), false);
+    assert.equal(cardMatchesChar('Mother', 'Your Amnesic Husband  Percival'), false);
+
+    assert.equal(cardMatchesChar('River Smith', 'RIVER  THE VAULT'), true);
+
+    // Обычные двусловные имена без тегов и родственники НЕ склеиваются
+    assert.equal(isMain('Ирина Соколова', ['Иван Соколов']), false);
+    assert.equal(isMain('Иван Петров', ['Иван Соколов']), false);
+    assert.equal(isMain('Дэниэл Хоук', ['Ирина Хоук']), false);
+
+    // mergeRoster в !multi режиме заменяет теговое название карточки реальным именем героя и не пускает второго main
+    const updated = mergeRoster({ main: ['Andrew  first meet'], npc: [] }, { main: ['Andrew Jones', 'Claude Bass'], npc: [{ name: 'Andrew Jones' }, { name: 'Claude' }] }, { multi: false });
+    assert.deepEqual(updated.main, ['Andrew Jones']);
+    assert.ok(!updated.npc.some(e => e.name === 'Andrew Jones'), 'Главный герой не должен дублироваться в НПС');
+    assert.ok(updated.npc.some(e => e.name === 'Claude'));
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

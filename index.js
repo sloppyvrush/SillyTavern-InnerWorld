@@ -2,7 +2,7 @@
 import {
     MODULES, MODEL_MODULES, MODULE_NAMES, normText, mergeSettings, emptyState, parseAnalysis, applyAnalysis, sameName, samePerson, swapPersona, decayState,
     buildSystemPrompt, buildUserPrompt, buildInjection, buildAttrInjection, cleanMessageText, mentioned,
-    emptyRoster, parseRoster, rosterFind, rosterMentioned, rosterNames, isMain, namesMatch, namesLookAlike, buildRosterPrompt, loreText,
+    emptyRoster, parseRoster, rosterFind, rosterMentioned, rosterNames, isMain, cardMatchesChar, namesMatch, namesLookAlike, buildRosterPrompt, loreText,
     prepText, mentionedIn, catchUpTokens, CATCHUP_MSG_CHARS, CATCHUP_EXCERPTS, verifyAliases,
     mergeRoster, buildDreamPrompt, parseDream, parseDreamOptions, buildRewardsPrompt, parseRewards, buyReward, carryOwnEdits, restoreTrait, responseBudget, classifyError, looksCut, includeBodyWithThinking,
     extractJson, nameScript, parseBorn, zodiacOf, bornText, ZODIAC, ZODIAC_MID, zodiacOn, zodiacMidOn,
@@ -30,8 +30,8 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.8';
-const UPDATED = '01.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
+const VERSION = '1.0.9';
+const UPDATED = '02.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
 
@@ -227,20 +227,22 @@ function mainNames() {
             if (ch) names.push(ch.name.trim(), String(ch.avatar).replace(/\.[^.]+$/, ''));
         }
     } else {
-        // обычный бот (НЕ мультибот): главный герой строго один — персонаж карточки.
-        // Чужие имена из лорбука персоны или лишние записи из r.main сюда не попадают.
+        // обычный бот (НЕ мультибот): главный герой строго один — персонаж карточки
+        // или единственный главный из r.main (если название карточки с тегом/подзаголовком вроде «Andrew  first meet»).
         const narrator = r.at && !(r.main || []).length;
         const ch = c.characters[c.characterId];
         const chName = ch ? String(ch.name || '').trim() : '';
         const chAv = ch ? String(ch.avatar || '').replace(/\.[^.]+$/, '') : '';
+        const validMains = (r.main || []).filter(m => m && !sameName(m, c.name1));
         if (!narrator && ch) {
+            const rosterMain = validMains.find(m => (chName && cardMatchesChar(m, chName)) || (chAv && cardMatchesChar(m, chAv)))
+                || validMains[0]
+                || '';
+            if (rosterMain) names.push(rosterMain);
             if (chName) names.push(chName);
             if (chAv) names.push(chAv);
-            const matched = (r.main || []).find(m => m && ((chName && (namesMatch(m, chName) || namesLookAlike(m, chName))) || (chAv && (namesMatch(m, chAv) || namesLookAlike(m, chAv)))));
-            if (matched) names.push(matched);
-            else if (!chName && r.main && r.main[0]) names.push(r.main[0]);
-        } else if (r.main && r.main[0]) {
-            names.push(r.main[0]);
+        } else if (validMains[0]) {
+            names.push(validMains[0]);
         }
     }
     const out = [];
@@ -281,7 +283,10 @@ function splitCast(state) {
     if (!r.multi && !c.groupId && mainsInState.length > 1) {
         const ch = c.characters && c.characters[c.characterId];
         const chName = ch ? String(ch.name || '').trim() : '';
-        const best = (chName && mainsInState.find(k => namesMatch(k, chName) || namesLookAlike(k, chName))) || mainsInState[0];
+        const rMain = (r.main || [])[0] || '';
+        const best = (rMain && mainsInState.find(k => namesMatch(k, rMain) || namesLookAlike(k, rMain)))
+            || (chName && mainsInState.find(k => cardMatchesChar(k, chName)))
+            || mainsInState[0];
         mainsInState = [best];
     }
     // пустая вкладка нужна, только если главного в дневнике ещё нет совсем (одна на персонажа карточки)
@@ -493,7 +498,7 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false } = {}) {
                     const chName = (ch0 ? String(ch0.name || '').trim() : '') || String(c.name2 || '').trim();
                     fresh.main = !(old && old.at) && chName ? [chName] : [];
                 } else if ((fresh.main || []).length > 1) {
-                    const keep = fresh.main.find(m => c.name2 && (namesMatch(m, c.name2) || namesLookAlike(m, c.name2))) || fresh.main[0];
+                    const keep = fresh.main.find(m => c.name2 && cardMatchesChar(m, c.name2)) || fresh.main[0];
                     for (const extraMain of fresh.main) {
                         if (extraMain !== keep && !namesMatch(extraMain, keep) && !fresh.npc.some(n => namesMatch(n.name, extraMain))) {
                             fresh.npc.push({ name: extraMain, aliases: [], g: 'n', who: '', traits: [], rel: '', relUser: '', dead: false, role: 'minor' });
@@ -2075,7 +2080,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             }
         }
         const ros = roster();
-        const mn = mainNames();
+        let mn = mainNames();
         const selectiveLore = kind === 'lore' && !!loreScope;
         const includeCard = loreScope ? loreScope.hasCard : !(kind !== 'chat' && offBooks().includes('__card'));
         const includePersona = loreScope ? loreScope.hasPersona : !(kind !== 'chat' && offBooks().includes('__persona'));
@@ -2304,7 +2309,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
                 f.name = pkBase || c.name1;
                 continue;
             }
-            const entry = ros.find(f.name);
+            const entry = isMain(f.name, mn) ? null : ros.find(f.name);
             if (entry) f.name = entry.name;
             const known = base.order.find(k => k !== pkBase && namesMatch(k, f.name));
             if (known) {
@@ -2346,9 +2351,34 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         } else if (onlyBotNow) {
             fresh = fresh.filter(x => !samePerson(x.name, c.name1));
         }
+        // Запасной подбор главного для обычного бота с абстрактным названием карточки (без имени героя в заголовке и до разбора лора)
+        if (!ros.multi && !c.groupId && !onlyPersonaNow && !(ros.at && !(ros.main || []).length)) {
+            const hasMainInFresh = fresh.some(x => !(c.name1 && samePerson(x.name, c.name1)) && isMain(x.name, mn));
+            const hasMainInBase = base.order.some(k => k !== pkBase && isMain(k, mn));
+            if (!hasMainInFresh) {
+                const nonPc = fresh.filter(x => !(c.name1 && samePerson(x.name, c.name1)));
+                let pickedMain = null;
+                if (s.showNpc === false || s.track === 'bot') {
+                    pickedMain = nonPc.find(x => !x.role && x.met !== false) || nonPc[0] || null;
+                } else if (!hasMainInBase) {
+                    const cands = nonPc.filter(x => !x.role && x.met !== false && !ros.find(x.name));
+                    if (cands.length === 1) pickedMain = cands[0];
+                }
+                if (pickedMain && pickedMain.name) {
+                    if (!mn.some(m => namesMatch(m, pickedMain.name))) mn = [pickedMain.name, ...mn];
+                    const rCur = rawRoster(true);
+                    const chObj = c.characters && c.characters[c.characterId];
+                    const chTitle = (chObj ? String(chObj.name || '').trim() : '') || String(c.name2 || '').trim();
+                    if (!rCur.main || !rCur.main.length || (rCur.main.length === 1 && chTitle && sameName(rCur.main[0], chTitle))) {
+                        rCur.main = [pickedMain.name];
+                        saveChatRoster(rCur);
+                    }
+                }
+            }
+        }
         if (s.showNpc === false) fresh = fresh.filter(x => isMain(x.name, mn) || (trackPersonaNow && samePerson(x.name, c.name1)));
         if (ignoredNames().length) fresh = fresh.filter(x => isMain(x.name, mn) || samePerson(x.name, c.name1) || !isIgnored(x.name));
-        if (s.track === 'bot') fresh = fresh.filter(x => sameName(x.name, c.name2));
+        if (s.track === 'bot') fresh = fresh.filter(x => isMain(x.name, mn));
         if (s.track === 'list') {
             const allowed = info.trackNames;
             fresh = fresh.filter(x => allowed.some(n => sameName(n, x.name)));
