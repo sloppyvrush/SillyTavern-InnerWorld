@@ -25470,11 +25470,11 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     overflow: visible;
 }
 
-/* Полоса часов: стрелка справа по вертикальному центру (не падает вниз пустой строкой), элементы выровнены по оси */
+/* Полоса часов: стрелка справа по вертикальному центру (не падает вниз пустой строкой), текст и иконки выровнены по единой базовой линии */
 .iw-panel .iw-clock-bar {
     position: relative;
     padding-right: 34px;
-    align-items: center;
+    align-items: baseline;
 }
 
 .iw-panel .iw-clock-bar > .iw-clock-chev {
@@ -25489,27 +25489,41 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     transform: translateY(-50%) rotate(180deg);
 }
 
-.iw-panel .iw-clock-bar > :is(.iw-clock-ico, .iw-clock-time, .iw-clock-part, .iw-clock-date, .iw-clock-wx) {
-    display: inline-flex;
-    align-items: center;
-    line-height: 1.15;
+.iw-panel .iw-clock-bar > :is(.iw-clock-time, .iw-clock-part, .iw-clock-date) {
+    display: inline-block;
+    line-height: 1.2;
 }
 
-.iw-panel .iw-clock-bar :is(.iw-clock-ico, .iw-clock-wx, .iw-clock-chev) svg {
-    display: block;
-}
-
-.iw-panel .iw-clock-tag {
+.iw-panel .iw-clock-bar > .iw-clock-ico {
     display: inline-flex;
     align-items: center;
+    line-height: 1;
+    transform: translateY(0.14em);
+}
+
+.iw-panel .iw-clock-bar > .iw-clock-wx {
+    display: inline-flex;
+    align-items: baseline;
+    line-height: 1.2;
+}
+
+.iw-panel .iw-clock-bar > .iw-clock-wx > .iw-ico {
+    transform: translateY(0.14em);
+}
+
+.iw-panel .iw-clock-bar > .iw-clock-tag {
+    display: inline-flex;
+    align-items: baseline;
     line-height: 1.2;
     max-width: 100%;
 }
 
-.iw-panel:is(.iw-theme-diary, .iw-theme-dark) .iw-clock-bar > .iw-clock-time {
-    line-height: 1;
-    padding-top: 1px;
-    transform: translateY(-1px);
+.iw-panel .iw-clock-bar > .iw-clock-tag > :is(.iw-ico, .iw-smile) {
+    transform: translateY(0.13em);
+}
+
+.iw-panel .iw-clock-bar :is(.iw-clock-ico, .iw-clock-wx, .iw-clock-tag, .iw-clock-chev) svg {
+    display: block;
 }
 
 @media (max-width: 760px) {
