@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
-import { memeBody, renderPanel, renderCharacter, renderNpcList } from '../src/render.js';
+import { memeBody, renderPanel, renderCharacter, renderNpcList, renderClock, renderInfobarHtml } from '../src/render.js';
+import { normCalendar, fmtDate, fmtTime } from '../src/clock.js';
 
 let n = 0;
 function test(name, fn) {
@@ -531,6 +532,323 @@ test('cardMatchesChar & isMain: карточки с тегами («Andrew  firs
     assert.deepEqual(updated.main, ['Andrew Jones']);
     assert.ok(!updated.npc.some(e => e.name === 'Andrew Jones'), 'Главный герой не должен дублироваться в НПС');
     assert.ok(updated.npc.some(e => e.name === 'Claude'));
+});
+
+// 15. Комплексная матрица: 48 пар EN<->RU, защита односкриптовых созвучий, дедуп гг/НПС/мультибот/персона
+test('полная защита границ главный <-> НПС (EN/RU, созвучия, дедупликация, мультибот, персона)', () => {
+    // Все 48 распространённых EN <-> RU пар имён должны совпадать в namesMatch и isMain
+    const enRuPairs = [
+        ['Эндрю', 'Andrew'], ['Энтони', 'Anthony'], ['Эшли', 'Ashley'], ['Эмбер', 'Amber'], ['Элис', 'Alice'], ['Алиса', 'Alice'],
+        ['Джон', 'John'], ['Джейк', 'Jake'], ['Джек', 'Jack'], ['Джеймс', 'James'], ['Джексон', 'Jackson'], ['Джейсон', 'Jason'],
+        ['Джулиан', 'Julian'], ['Джессика', 'Jessica'], ['Джошуа', 'Joshua'], ['Джереми', 'Jeremy'], ['Джозеф', 'Joseph'],
+        ['Генри', 'Henry'], ['Гарри', 'Harry'], ['Гектор', 'Hector'],
+        ['Томас', 'Thomas'], ['Теодор', 'Theodore'], ['Мэттью', 'Matthew'],
+        ['Чарльз', 'Charles'], ['Чарли', 'Charlie'], ['Чейз', 'Chase'], ['Кристофер', 'Christopher'],
+        ['Уильям', 'William'], ['Уайатт', 'Wyatt'], ['Винсент', 'Vincent'], ['Люциан', 'Lucian'],
+        ['Кайл', 'Kyle'], ['Кейт', 'Kate'], ['Клэр', 'Claire'], ['Клод', 'Claude'], ['Зак', 'Zach'],
+        ['Саймон', 'Simon'], ['Сайлас', 'Silas'], ['Сэм', 'Sam'], ['Аякс', 'Ajax'], ['Персиваль', 'Percival'],
+        ['Хоук', 'Hawk'], ['Ясень', 'Yasen'], ['Дамиан', 'Damian'], ['Кассиан', 'Cassian'], ['Ривер', 'River'], ['Дэниэл', 'Daniel'], ['Ева', 'Eva'],
+    ];
+    for (const [ru, en] of enRuPairs) {
+        assert.equal(namesMatch(ru, en), true, `namesMatch(${ru}, ${en}) должен совпадать`);
+        assert.equal(isMain(ru, [en]), true, `isMain(${ru}, [${en}]) должен совпадать`);
+    }
+    assert.equal(isMain('Эндрю Джонс', ['Andrew  first meet']), true);
+    assert.equal(isMain('Джон Смит', ['John  roommate']), true);
+    assert.equal(isMain('Генри Уолш', ['Henry  college']), true);
+    assert.equal(cardMatchesChar('Andrew Jones', '🥀 Andrew | first meet'), true);
+
+    // Ноль ложных срабатываний на односкриптовых созвучиях, родственниках и межъязыковых разных именах
+    for (const [a, b] of [
+        ['Tim', 'Tom'], ['Кейт', 'Катя'], ['Лена', 'Лина'], ['Бен', 'Бонни'], ['Даня', 'Диана'],
+        ['Ирина Соколова', 'Иван Соколов'], ['Emily Jones', 'Andrew  first meet'], ['Эмили Джонс', 'Andrew  first meet'],
+        ['Виктор Петров', 'Виктор Громов'], ['Mother', 'Your Amnesic Husband  Percival'], ['Мама', 'Your Amnesic Husband  Percival'],
+        ['Марина', 'Mark'], ['Генри', 'Harry'], ['Эндрю', 'Emily'], ['Джейк', 'John'], ['Аякс', 'Alex'],
+    ]) {
+        assert.equal(isMain(a, [b]), false, `НПС «${a}» НЕ должен попадать в главные «${b}»`);
+    }
+
+    // applyAnalysis не плодит дубль главного героя при смене написания («Andrew  first meet» -> «Andrew Jones» -> «Эндрю Джонс»),
+    // не вешает на главного met/dead, и держит Клода с Эмили в НПС
+    const mods = Object.assign({}, DEFAULT_SETTINGS.modules);
+    const mains = ['Andrew Jones', 'Andrew  first meet'];
+    let st = applyAnalysis(emptyState(), [
+        { name: 'Andrew  first meet', g: 'm', mood: 'напряжён', met: false, dead: true },
+        { name: 'Юкико', g: 'f', mood: 'спокойна', met: false, dead: true },
+        { name: 'Claude Bass', g: 'm', mood: 'весел', who: 'друг Эндрю', met: true },
+    ], mods, { userName: 'Юкико', persona: true, mains }).state;
+    st = applyAnalysis(st, [
+        { name: 'Andrew Jones', g: 'm', mood: 'смягчился' },
+        { name: 'Emily Jones', g: 'f', mood: 'спокойна', who: 'сестра Эндрю', met: false },
+    ], mods, { userName: 'Юкико', persona: true, mains }).state;
+    st = applyAnalysis(st, [
+        { name: 'Эндрю Джонс', g: 'm', mood: 'доволен' },
+    ], mods, { userName: 'Юкико', persona: true, mains }).state;
+    const nonPcMains = st.order.filter(k => k !== 'Юкико' && isMain(k, mains));
+    assert.equal(nonPcMains.length, 1, 'Главный герой должен объединиться в одну карточку без дублей');
+    assert.equal(st.characters[nonPcMains[0]].met, undefined);
+    assert.equal(st.characters[nonPcMains[0]].dead, undefined);
+    assert.equal(st.characters['Юкико'].persona, true);
+    assert.equal(st.characters['Юкико'].met, undefined);
+    assert.equal(st.characters['Юкико'].dead, undefined);
+    assert.ok(st.order.includes('Claude Bass') && !isMain('Claude Bass', mains));
+    assert.ok(st.order.includes('Emily Jones') && !isMain('Emily Jones', mains));
+
+    // Мультибот: два главных героя (включая созвучных Том/Тим) не склеиваются, НПС не лезут в главные
+    const multiMains = ['Том Райдер', 'Тим Коул', 'Лукаш', 'Макс'];
+    const stMulti = applyAnalysis(emptyState(), [
+        { name: 'Том Райдер', g: 'm', mood: 'сосредоточен' },
+        { name: 'Тим Коул', g: 'm', mood: 'взволнован' },
+        { name: 'Борис', g: 'm', mood: 'угрюм', who: 'охранник' },
+        { name: 'Клер', g: 'f', mood: 'бодра', who: 'бармен' },
+    ], mods, { userName: 'Юкико', persona: true, mains: multiMains }).state;
+    assert.ok(stMulti.order.includes('Том Райдер') && stMulti.order.includes('Тим Коул'));
+    assert.equal(isMain('Борис', multiMains), false);
+    assert.equal(isMain('Клер', multiMains), false);
+    assert.equal(applyAnalysis(stMulti, [{ name: 'Юкико', g: 'f', mood: 'удивлена' }], mods, { userName: 'Юкико', persona: true, mains: multiMains }).state.characters['Юкико'].persona, true);
+
+    // Главный герой мультибота не должен отбрасываться лимитом maxChars, даже если до него уже разобраны НПС
+    const stCapped = applyAnalysis(emptyState(), [
+        { name: 'Борис', g: 'm', mood: 'угрюм', who: 'охранник' },
+        { name: 'Клер', g: 'f', mood: 'бодра', who: 'бармен' },
+        { name: 'Том Райдер', g: 'm', mood: 'сосредоточен' },
+        { name: 'Тим Коул', g: 'm', mood: 'взволнован' },
+    ], mods, { userName: 'Юкико', persona: true, maxChars: 2, mains: ['Том Райдер', 'Тим Коул'] }).state;
+    assert.ok(stCapped.order.includes('Том Райдер') && stCapped.order.includes('Тим Коул'), 'Главные герои мультибота не должны резаться по maxChars');
+
+    // buildSystemPrompt для мультибота явно перечисляет всех главных героев как обязательных (но не склеивает теги одиночной карточки)
+    const multiPrompt = buildSystemPrompt(DEFAULT_SETTINGS, { userName: 'Юкико', botName: 'Squad', mainNames: ['Том Райдер', 'Тим Коул'] });
+    assert.ok(multiPrompt.includes('Том Райдер, Тим Коул') && multiPrompt.includes('обязательно верни КАЖДОГО'));
+    const singleTagPrompt = buildSystemPrompt(DEFAULT_SETTINGS, { userName: 'Юкико', botName: 'Andrew  first meet', mainNames: ['Andrew Jones', 'Andrew  first meet'] });
+    assert.ok(!singleTagPrompt.includes('обязательно верни КАЖДОГО'));
+});
+
+// 16. Переключатель режима «в мультибот / в обычный» под наклейкой НПС
+test('переключатель режима карточки (в мультибот / в обычный) под стикером НПС', () => {
+    const sPts = mergeSettings({ points: true, showNpc: true });
+
+    // На пустом экране приветствия (до первого разбора) кнопка под НПС не дублируется — переключатель уже есть на стартовой
+    const waitHtml = renderPanel({ state: emptyState(), settings: sPts, theme: 'diary', view: 'main:Виктор', mains: ['Виктор'], npcKeys: [], roster: null });
+    assert.ok(!waitHtml.includes('data-iw-multi-toggle'));
+    assert.ok(waitHtml.includes('data-iw-multi="1"'));
+
+    // На заполненной обычной карточке кнопка «в мультибота» стоит НАД НПС, а «вернуть блоки» — ПОД НПС
+    const stMain = { order: ['Виктор', 'Слава'], characters: { 'Виктор': { name: 'Виктор', g: 'm', mood: 'спокоен' }, 'Слава': { name: 'Слава', g: 'm', mood: 'мрачен', who: 'поэт', met: true } } };
+    const singleHtml = renderPanel({ state: stMain, settings: Object.assign({}, sPts, { blockOrder: ['traits', 'mood'] }), theme: 'diary', view: 'main:Виктор', mains: ['Виктор'], npcKeys: ['Слава'], roster: { multi: false, at: 1, main: ['Виктор'], npc: [] } });
+    assert.ok(singleHtml.includes('class="iw-npc-col"') && singleHtml.includes('data-iw-multi-toggle="1"') && singleHtml.includes('в мультибота'));
+    const multiPos = singleHtml.indexOf('data-iw-multi-toggle="1"');
+    const npcPos = singleHtml.indexOf('class="iw-npc-sticker');
+    const resetPos = singleHtml.indexOf('data-iw-order-reset');
+    assert.ok(multiPos > 0 && npcPos > multiPos && resetPos > npcPos, 'Порядок в .iw-npc-col: сначала переключатель мультибота, затем НПС, затем «вернуть блоки»');
+
+    // На карточке-рассказчике без главных героев кнопка над НПС НЕ висит, а на месте главного героя слева — скетчевый стикер с кнопкой «Выбрать героя»
+    const stNarr = { order: ['Кай', 'Лира'], characters: { 'Кай': { name: 'Кай', g: 'm', mood: 'язвителен', who: 'алхимик', met: true }, 'Лира': { name: 'Лира', g: 'f', mood: 'приветлива', who: 'травница', met: true } }, purse: 145 };
+    const narrHtml = renderPanel({ state: stNarr, settings: sPts, theme: 'diary', view: 'npc', mains: [], npcKeys: ['Кай', 'Лира'], roster: { multi: false, at: 1, main: [], npc: [] } });
+    assert.ok(!narrHtml.includes('data-iw-multi-toggle="1"'), 'Без главных героев кнопка над НПС скрыта');
+    assert.ok(narrHtml.includes('class="iw-nomain-sticker"') && narrHtml.includes('data-iw-pick-main="1"') && narrHtml.includes('Нет главного героя') && narrHtml.includes('Выбрать героя') && narrHtml.includes('iw-nomain-arrow'));
+    assert.ok(!narrHtml.includes('data-iw-view="shop:Кай"'));
+
+    // В режиме мультибота кнопка НАД НПС активна и предлагает вернуться «в обычную»
+    const multiHtml = renderPanel({ state: stMain, settings: sPts, theme: 'diary', view: 'main:Виктор', mains: ['Виктор'], npcKeys: ['Слава'], roster: { multi: true, picked: true, at: 1, main: ['Виктор'], pickedMain: ['Виктор'], npc: [] } });
+    assert.ok(multiHtml.includes('class="iw-multi-switch on" data-iw-multi-toggle="1"') && multiHtml.includes('в обычную'));
+
+    // В pickMainsDialog больше нет кнопки «Как предложила модель»
+    const idxSrc = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+    assert.ok(!idxSrc.includes('Как предложила модель'), 'Кнопку «Как предложила модель» убрали — пользователь выбирает главных сам');
+
+    // В групповых чатах переключателя нет
+    const groupHtml = renderPanel({ state: stMain, settings: sPts, theme: 'diary', view: 'main:Виктор', mains: ['Виктор'], npcKeys: ['Слава'], roster: { multi: false }, isGroup: true });
+    assert.ok(!groupHtml.includes('data-iw-multi-toggle'));
+
+    // При выключенных НПС (showNpc: false) переключатель всё равно остаётся в .iw-npc-col
+    const noNpcHtml = renderPanel({ state: stMain, settings: mergeSettings({ showNpc: false }), theme: 'diary', view: 'main:Виктор', mains: ['Виктор'], npcKeys: ['Слава'], roster: { multi: false } });
+    assert.ok(noNpcHtml.includes('data-iw-multi-toggle="1"'));
+});
+
+// 17. Очки отношений при свайпе, защита от резкого роста и скрытие «день 1» без даты
+test('анти-инфляция rel, изоляция свайпов и скрытие «день 1»', () => {
+    // bare changed: true без причины не увеличивает шаг; положительный сдвиг даже с причиной ограничен <= 12; предательство по-прежнему роняет сильно
+    const rNoWhy = mergeRel({ friend: 10, romance: 5 }, { friend: 90, romance: 90, changed: true });
+    assert.ok(rNoWhy.rel.friend - 10 <= 8 && rNoWhy.rel.romance - 5 <= 8, 'changed без why не даёт большого скачка');
+    const rBigPos = mergeRel({ friend: 10, romance: 10 }, { friend: 90, romance: 90, changed: true, why: 'поцелуй' });
+    assert.ok(rBigPos.rel.friend - 10 <= 12 && rBigPos.rel.romance - 10 <= 12, 'положительный сдвиг за раз ограничен <= 12');
+    const rBetray = mergeRel({ friend: 70, romance: 60 }, { friend: 10, romance: 0, changed: true, why: 'предательство' });
+    assert.ok(rBetray.rel.friend <= 50 && rBetray.rel.romance <= 40, 'предательство роняет шкалы заметно');
+
+    // Инструкция модели просит оценивать только самое последнее сообщение
+    const sys = buildSystemPrompt(DEFAULT_SETTINGS, { userName: 'Люба', botName: 'Валера', mainNames: ['Валера'] });
+    assert.ok(sys.includes('ТОЛЬКО самое последнее сообщение'));
+
+    // 5 последовательных свайпов одного и того же сообщения читают базу строго от прошлого сообщения и не накапливают rel
+    const prevState = applyAnalysis(emptyState(), [{ name: 'Валера', g: 'm', mood: 'спокоен', rel: { friend: 15, romance: 10 } }], DEFAULT_SETTINGS.modules, { userName: 'Люба', mains: ['Валера'] }).state;
+    let swipeState = null;
+    for (let sid = 0; sid < 5; sid++) {
+        swipeState = applyAnalysis(prevState, [{ name: 'Валера', g: 'm', mood: 'теплеет', rel: { friend: 80, romance: 80 } }], DEFAULT_SETTINGS.modules, { userName: 'Люба', mains: ['Валера'], mesId: 62 }).state;
+    }
+    assert.ok(swipeState.characters['Валера'].rel.romance <= 18, `Романтика за 5 свайпов не должна скапливаться (получили ${swipeState.characters['Валера'].rel.romance})`);
+
+    // Проверка изоляции свайпов в index.js: неразмеченный клон swipe_info[1] не совпадает со свайпом 1, renderPanelNow не ссылается на несуществующий c.groupId
+    const indexSrc = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+    assert.ok(indexSrc.includes('(fromSwipe.sid ?? 0) === sid'), 'recordOf/clockRecOf не должны принимать чужую запись без sid за текущий свайп');
+    assert.ok(!indexSrc.includes('isGroup: !!c.groupId'), 'В renderPanelNow не должно быть обращения к необъявленной переменной c');
+    assert.ok(indexSrc.includes('isGroup: !!ctx().groupId'));
+
+    // Карточка без даты (type === 'days'): дата в часах и инфоблоке пустая, «день 1» не показывается, а реальные даты сохраняются
+    const daysCal = normCalendar({ type: 'days' });
+    const tDays = { d: 1, h: 12, mi: 0 };
+    assert.equal(fmtDate(daysCal, tDays), 'день 1'); // внутреннее форматирование не ломаем
+    const clkDaysHtml = renderClock({ cal: daysCal, t: tDays, draft: tDays, time: fmtTime(tDays), part: 'день', date: '', draftDate: '' });
+    assert.ok(clkDaysHtml.includes('12:00') && clkDaysHtml.includes('день') && !clkDaysHtml.includes('день 1') && !clkDaysHtml.includes('iw-clock-date'));
+    const ibDaysHtml = renderInfobarHtml({ clock: { t: tDays, time: '12:00', part: 'день', date: '', wx: null, today: [] }, cast: [], show: { time: true, date: true, clockOn: true } }, 'diary');
+    assert.ok(ibDaysHtml.includes('12:00') && !ibDaysHtml.includes('день 1') && !ibDaysHtml.includes('iw-ib-date'));
+
+    const realCal = normCalendar({ type: 'greg' });
+    const tReal = { y: 1996, m: 10, d: 8, h: 14, mi: 30 };
+    const clkRealHtml = renderClock({ cal: realCal, t: tReal, draft: tReal, time: '14:30', part: 'день', date: fmtDate(realCal, tReal), draftDate: fmtDate(realCal, tReal) });
+    assert.ok(clkRealHtml.includes('14:30') && clkRealHtml.includes('вторник, 8 октября 1996'));
+});
+
+// 18. Переключение Обычная <-> Мультибот: повышение НПС «понаслышке», сохранность данных, защита аватара и отмена
+test('мультибот <-> обычная: повышение met:false, отсутствие путаницы и защита аватара', () => {
+    const mods = DEFAULT_SETTINGS.modules;
+    // Стартовая одиночная карточка: Эндрю — главный, Клод — НПС понаслышке (met: false), Эмили — обычный НПС
+    let st = applyAnalysis(emptyState(), parseAnalysis(JSON.stringify({ characters: [
+        { name: 'Andrew Jones', g: 'm', mood: 'сдержан', wants: [{ text: 'дождаться дождя' }], traits: [{ name: 'наблюдательный', kind: 'base', why: 'работает со снимками' }], want_marry: 'maybe', kids_attitude: 'neutral', want_kids: 'later', kids_when: 'later', kids_count: 1, family_why: 'пока занят карьерой', rel: { friend: 20, romance: 10 }, impression: { label: 'интригующая', why: 'задержалась у окна', score: 1 } },
+        { name: 'Claude Bass', g: 'm', who: 'коллега по студии', met: false, heard: ['строгий куратор'] },
+        { name: 'Emily Jones', g: 'f', mood: 'осторожна', who: 'младшая сестра', wants: [{ text: 'защитить брата' }], traits: [{ name: 'прямолинейная', kind: 'base', why: 'привыкла говорить прямо' }], rel: { friend: 35, romance: 0 }, impression: { label: 'свой человек', why: 'поддержала', score: 2 } },
+    ] })), mods, { userName: 'Ева', mains: ['Andrew Jones'] }).state;
+    assert.equal(st.characters['Claude Bass'].met, false);
+
+    // 1) Переключили в мультибота и выбрали ONLY НПС (Claude + Emily) главными, а Andrew ушёл в НПС:
+    // Claude (даже будучи раньше met: false) раскрывается полностью, получает mood/wants/life и не затирает данные Andrew или Emily
+    const npcOnlyMains = ['Claude Bass', 'Emily Jones'];
+    const promptPromoted = buildUserPrompt({ botName: 'Andrew  first meet', userName: 'Ева', mainNames: npcOnlyMains, messages: ['#1: Клод вошёл в зал'] }, st, mods);
+    assert.ok(/Emily Jones:[^\n]*want_marry/.test(promptPromoted) && promptPromoted.includes('"no_family":true'), 'Повышенный в главные НПС должен добирать блоки главного героя (Брак и дети)');
+
+    st = applyAnalysis(st, parseAnalysis(JSON.stringify({ characters: [
+        { name: 'Claude Bass', g: 'm', mood: 'любопытен', who: 'коллега по студии', wants: [{ text: 'увидеть новые снимки' }], traits: [{ name: 'въедливый', kind: 'base', why: 'редактор со стажем' }], want_marry: 'no', kids_attitude: 'dislike', want_kids: 'no', family_why: 'ценит свободу', rel: { friend: 12, romance: 0 }, impression: { label: 'внимательная', why: 'сразу заметил', score: 1 } },
+        { name: 'Emily Jones', g: 'f', mood: 'собрана', want_marry: 'yes', kids_attitude: 'love', want_kids: 'want', kids_when: 'later', kids_count: 2, family_why: 'любит семью' },
+    ] })), mods, { userName: 'Ева', mains: npcOnlyMains }).state;
+
+    assert.equal(st.characters['Claude Bass'].met, undefined, 'Повышенный met:false НПС должен перестать быть короткой карточкой понаслышке');
+    assert.equal(st.characters['Claude Bass'].mood, 'любопытен');
+    assert.equal(st.characters['Claude Bass'].life.marry, 'no');
+    assert.equal(st.characters['Emily Jones'].wants[0].text, 'защитить брата');
+    assert.equal(st.characters['Emily Jones'].life.marry, 'yes');
+    // Andrew в роли НПС сохраняет все свои накопленные данные без смешивания
+    assert.equal(st.characters['Andrew Jones'].mood, 'сдержан');
+    assert.equal(st.characters['Andrew Jones'].life.marry, 'maybe');
+    assert.equal(st.characters['Andrew Jones'].rel.friend, 20);
+
+    // 2) Возврат в обычную карточку: данные всех персонажей остаются на своих местах без потерь
+    st = applyAnalysis(st, [
+        { name: 'Andrew Jones', g: 'm', mood: 'внимателен' },
+    ], mods, { userName: 'Ева', mains: ['Andrew Jones'] }).state;
+    assert.equal(st.characters['Andrew Jones'].traits[0].name, 'наблюдательный');
+    assert.equal(st.characters['Andrew Jones'].life.marry, 'maybe');
+    assert.equal(st.characters['Claude Bass'].life.marry, 'no');
+
+    // 3) Защита от утечки аватара карточки на единственного главного из НПС и отката при Отмене
+    const idxSrc = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+    assert.ok(idxSrc.includes('mainNames().length === 1 && matchesCard'), 'Общая аватарка карточки не должна ставиться чужому НПС, выбранному единственным главным');
+    assert.ok(idxSrc.includes('async function upgradePromotedMains'), 'Повышенные из НПС карточки должны сразу снимать флаг met:false');
+    assert.ok(idxSrc.includes('prevPickedMain') && idxSrc.includes('if (!ok) {'), 'Отмена выбора главных при включении мультибота должна откатывать r.multi');
+    assert.ok(idxSrc.includes('Превратить в мультибота') && idxSrc.includes('Вернуть в обычную'));
+    assert.ok(!idxSrc.includes('Выбрать главных заново') && !idxSrc.includes('Включить и выбрать главных'));
+});
+
+// 19. Бережный доразбор при смене режима (fillOnly / fillGaps): существующие поля не перетираются, пустые дописываются
+test('fillOnly / fillGaps: сохранение накопленных данных и дозаполнение только недостающих блоков', () => {
+    const mods = DEFAULT_SETTINGS.modules;
+    const base = applyAnalysis(emptyState(), parseAnalysis(JSON.stringify({ characters: [
+        { name: 'Andrew Jones', g: 'm', mood: 'сдержан', wants: [{ text: 'дождаться дождя' }], traits: [{ name: 'наблюдательный', kind: 'base', why: 'студия' }], want_marry: 'maybe', kids_attitude: 'neutral', want_kids: 'later', rel: { friend: 20, romance: 10 }, impression: { label: 'интригующая', why: 'у окна', score: 1 } },
+        { name: 'Claude Bass', g: 'm', who: 'коллега по студии', met: false, heard: ['строгий куратор'] },
+        {
+            name: 'Emily Jones', g: 'f', mood: 'осторожна', who: 'младшая сестра',
+            moodlets: [{ emotion: 'настороженность', feel: 'держит дистанцию', why: 'новая гостья', weight: 'medium', tone: 'mid', face: 'suspicious', turns: 4 }],
+            wants: [{ text: 'защитить брата', status: 'active' }],
+            fears: [{ text: 'потерять брата', level: 'пугает', strength: 2, status: 'active' }],
+            dream: { title: 'Открыть свою мастерскую', steps: [{ text: 'Собрать эскизы', done: false }] },
+            traits: [{ name: 'прямолинейная', kind: 'base', about: 'привыкла говорить прямо' }],
+            ptype: 'ISTJ-A', ptype_note: 'держит слово', temper: 'phlegmatic', temper_note: 'спокойна',
+            turn_ons: ['честность'], turn_offs: ['ложь'],
+            rel: { friend: 35, romance: 0 },
+            impression: { label: 'свой человек', why: 'поддержала', now: 'доверяет', score: 2, now_score: 2 },
+        },
+    ] })), mods, { userName: 'Ева', mains: ['Andrew Jones'] }).state;
+
+    // 1) Выбираем Emily Jones (у которой нет только life), Claude Bass (met:false) и нового Том Райдер главными при fillOnly: true
+    // Модель пытается переписать уже имеющиеся mood, wants, traits, rel, impression.now у Emily — fillOnly должен всё сохранить!
+    const next = applyAnalysis(base, parseAnalysis(JSON.stringify({ characters: [
+        {
+            name: 'Emily Jones', g: 'f', mood: 'в ярости',
+            moodlets: [{ emotion: 'злость', feel: 'кипит', why: 'попытка перезаписи', weight: 'deep', tone: 'bad', face: 'angry', turns: 5 }],
+            wants: [{ text: 'уехать навсегда', status: 'active' }],
+            traits: [{ name: 'жестокая', kind: 'new', why: 'сломалась' }],
+            rel: { friend: -40, romance: 50, changed: true, why: 'перезапись' },
+            impression: { label: 'враг', why: 'плохо', now: 'ненавидит', score: -3, now_score: -3 },
+            want_marry: 'yes', kids_attitude: 'love', want_kids: 'want', kids_when: 'later', kids_count: 2, family_why: 'любит семью',
+        },
+        {
+            name: 'Claude Bass', g: 'm', mood: 'сосредоточен', who: 'совсем другой человек',
+            wants: [{ text: 'довести выставку', status: 'active' }],
+            fears: [{ text: 'провалить показ', level: 'тревожит', strength: 1, status: 'active' }],
+            dream: { title: 'Лучшая галерея года', steps: [{ text: 'Выбрать кадры', done: false }] },
+            traits: [{ name: 'въедливый', kind: 'base', about: 'редактор со стажем' }],
+            ptype: 'INTJ-A', ptype_note: 'стратег', temper: 'choleric', temper_note: 'требовательный',
+            want_marry: 'no', kids_attitude: 'dislike', want_kids: 'no', family_why: 'ценит свободу',
+        },
+        {
+            name: 'Том Райдер', g: 'm', mood: 'бодр', who: 'капитан команды',
+            wants: [{ text: 'проверить маршрут', status: 'active' }],
+            fears: [{ text: 'подвести отряд', level: 'пугает', strength: 2, status: 'active' }],
+            dream: { title: 'Вернуть всех домой', steps: [{ text: 'Пройти перевал', done: false }] },
+            traits: [{ name: 'решительный', kind: 'base', about: 'отвечает за людей' }],
+            ptype: 'ESTJ-A', ptype_note: 'лидер', temper: 'choleric', temper_note: 'действует сразу',
+            turn_ons: ['надёжность'], turn_offs: ['трусость'],
+            want_marry: 'maybe', kids_attitude: 'neutral', want_kids: 'later', kids_when: 'later', kids_count: 1, family_why: 'сначала долг',
+            unmet: true,
+        },
+    ] })), mods, { userName: 'Ева', mains: ['Emily Jones', 'Claude Bass', 'Том Райдер'], fillOnly: true }).state;
+
+    // Emily: всё прежнее сохранено, а пустое life дописано
+    assert.equal(next.characters['Emily Jones'].mood, base.characters['Emily Jones'].mood);
+    assert.equal(next.characters['Emily Jones'].moodlets.length, base.characters['Emily Jones'].moodlets.length);
+    assert.equal(next.characters['Emily Jones'].wants.length, 1);
+    assert.equal(next.characters['Emily Jones'].wants[0].text, 'защитить брата');
+    assert.equal(next.characters['Emily Jones'].traits.length, 1);
+    assert.equal(next.characters['Emily Jones'].traits[0].name, 'прямолинейная');
+    assert.equal(next.characters['Emily Jones'].rel.friend, 35);
+    assert.equal(next.characters['Emily Jones'].impression.now, 'доверяет');
+    assert.equal(next.characters['Emily Jones'].life.marry, 'yes');
+    assert.equal(next.characters['Emily Jones'].life.why, 'любит семью');
+
+    // Claude (был met:false): сохранил прежний who, но получил недостающие блоки ГГ
+    assert.equal(next.characters['Claude Bass'].met, undefined);
+    assert.equal(next.characters['Claude Bass'].who, 'коллега по студии');
+    assert.equal(next.characters['Claude Bass'].mood, 'сосредоточен');
+    assert.equal(next.characters['Claude Bass'].life.marry, 'no');
+
+    // Новый ГГ Том Райдер создан полностью
+    assert.equal(next.characters['Том Райдер'].mood, 'бодр');
+    assert.equal(next.characters['Том Райдер'].life.marry, 'maybe');
+    assert.equal(next.characters['Том Райдер'].unmet, true);
+
+    // Andrew остался нетронутым
+    assert.equal(next.characters['Andrew Jones'].mood, 'сдержан');
+    assert.equal(next.characters['Andrew Jones'].rel.friend, 20);
+
+    // Промпты при fillGaps: содержат инструкцию дозаполнения, [Новые главные герои] и не просят achievement
+    const pCtx = {
+        botName: 'Andrew  first meet', userName: 'Ева', mainNames: ['Emily Jones', 'Том Райдер'],
+        messages: ['#1 Andrew: Привет'], trackPersona: false, fromLore: true, kind: 'lore',
+        fillGaps: true, fillMains: ['Том Райдер'],
+    };
+    const sys = buildSystemPrompt(DEFAULT_SETTINGS, pCtx);
+    const usr = buildUserPrompt(pCtx, base, mods, ['Emily Jones']);
+    assert.ok(sys.includes('дозаполнение дневника') && !sys.includes('achievement — достижение'));
+    assert.ok(usr.includes('[Новые главные герои') && usr.includes('Том Райдер'));
+    assert.ok(usr.includes('[Нужно дописать в этом ответе') && usr.includes('Emily Jones: want_marry'));
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

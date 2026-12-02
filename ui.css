@@ -16851,38 +16851,147 @@ ol {
 .iw-grid > .iw-block.iw-drop-side.iw-drop-before { box-shadow: inset 4px 0 0 var(--iw-scribble, var(--iw-ink)) !important; }
 .iw-grid > .iw-block.iw-drop-side.iw-drop-after { box-shadow: inset -4px 0 0 var(--iw-scribble, var(--iw-ink)) !important; }
 
-/* «вернуть блоки» — под стикером НПС, появляется только когда блоки переставлены */
+/* переключение режима (над НПС) и «вернуть блоки» (под НПС) */
 .iw-npc-col {
     display: flex;
     flex-direction: column;
     align-items: center;
-    align-self: center;
-    gap: 6px;
+    align-self: flex-start;
+    margin-left: 6px;
+    padding-top: 2px;
+    gap: 4px;
     flex: none;
+    min-width: 0;
+    max-width: 100%;
 }
-.iw-npc-col > .iw-npc-sticker { align-self: center; }
-.iw-order-reset {
+.iw-npc-col > .iw-npc-sticker { align-self: center; margin-left: 0; margin-top: 10px; margin-bottom: 10px; }
+.iw-order-reset,
+.iw-multi-switch {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     margin: 0;
-    padding: 2px 8px 3px;
-    border: 1px dashed #d0453a;
+    padding: 3px 9px;
+    max-width: 100%;
+    box-sizing: border-box;
     border-radius: 999px;
-    background: transparent;
-    color: #d0453a;
     font: inherit;
     font-family: var(--iw-body-font);
-    font-size: 11px;
+    font-size: 12.5px;
+    font-weight: 600;
     line-height: 1.2;
     white-space: nowrap;
     cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s;
 }
-.iw-order-reset .iw-ico { font-size: 11px; }
-.iw-order-reset:hover { background: rgba(208, 69, 58, .1); }
+.iw-order-reset .iw-ico,
+.iw-multi-switch .iw-ico { font-size: 11px; flex: none; }
+.iw-order-reset {
+    border: 1px dashed #d0453a;
+    background: rgba(208, 69, 58, .08);
+    color: #d0453a;
+}
+.iw-order-reset:hover { background: rgba(208, 69, 58, .15); }
+.iw-multi-switch {
+    border: 1px dashed var(--iw-ink);
+    background: color-mix(in srgb, var(--iw-hl-main) 24%, transparent);
+    color: var(--iw-ink);
+}
+.iw-multi-switch:hover {
+    background: color-mix(in srgb, var(--iw-hl-main) 38%, transparent);
+    color: var(--iw-ink);
+    border-color: var(--iw-ink);
+}
+.iw-multi-switch.on {
+    border: 1px dashed var(--iw-ink);
+    color: var(--iw-ink);
+    background: color-mix(in srgb, var(--iw-hl-main) 34%, transparent);
+}
 @media (max-width: 760px) {
+    .iw-npc-col { padding-top: 0; margin-left: 2px; }
+    .iw-npc-col > .iw-npc-sticker { margin-top: 8px; margin-bottom: 8px; }
     .iw-panel .iw-npc-col > .iw-npc-sticker { padding-left: 8px; padding-right: 8px; }
-    .iw-order-reset { font-size: 10.5px; padding: 2px 6px; }
+    .iw-order-reset, .iw-multi-switch { font-size: 11.5px; padding: 2px 7px; }
+}
+
+.iw-nomain-sticker {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 124px;
+    min-height: 132px;
+    padding: 10px 8px 9px;
+    box-sizing: border-box;
+    flex: none;
+    border: 2px dashed var(--iw-ink);
+    border-radius: 10px 5px 12px 6px;
+    background: var(--iw-note-bg, var(--iw-block-bg, #fff7d6));
+    color: var(--iw-ink);
+    box-shadow: 0 4px 10px rgba(40, 30, 20, .18);
+    text-align: center;
+}
+.iw-nomain-alert {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #d0453a;
+    font-size: 18px;
+    line-height: 1;
+    margin-bottom: 1px;
+}
+.iw-nomain-text {
+    font-family: var(--iw-title-font);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.05;
+    color: var(--iw-ink);
+}
+.iw-nomain-sub {
+    font-family: var(--iw-body-font);
+    font-size: 12.5px;
+    color: var(--iw-ink);
+    opacity: .92;
+    line-height: 1.15;
+}
+.iw-nomain-arrow {
+    color: var(--iw-scribble, var(--iw-ink));
+    margin: 1px 0;
+    flex: none;
+}
+.iw-nomain-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1.5px solid var(--iw-ink);
+    background: color-mix(in srgb, var(--iw-hl-main) 30%, transparent);
+    color: var(--iw-ink);
+    font-family: var(--iw-body-font);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+}
+.iw-nomain-btn:hover {
+    background: color-mix(in srgb, var(--iw-hl-main) 44%, transparent);
+}
+@media (max-width: 760px) {
+    .iw-nomain-sticker { width: 108px; min-height: 118px; padding: 8px 6px 7px; }
+    .iw-nomain-text { font-size: 14px; }
+    .iw-nomain-sub { font-size: 11px; }
+    .iw-nomain-btn { font-size: 11px; padding: 2px 8px; }
+}
+@media (max-width: 360px) {
+    .iw-nomain-sticker { width: 98px; min-height: 112px; padding: 7px 5px 6px; }
+    .iw-nomain-text { font-size: 13px; }
+    .iw-nomain-sub { font-size: 10.5px; }
+    .iw-nomain-btn { font-size: 10.5px; padding: 2px 7px; }
 }
 
 /* «Аська»: никаких симсовских кристаллов над аватарками */
@@ -21724,11 +21833,36 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 }
 .iw-dark .iw-order-reset {
     border: 1px dashed #ed9d97;
-    color: #e59a94;
+    color: #f2b1ab;
+    background: rgba(237, 157, 151, .12);
 }
 .iw-dark .iw-order-reset:hover {
     background-image: none;
-    background-color: rgba(208, 69, 58, 0.1);
+    background-color: rgba(237, 157, 151, 0.2);
+}
+.iw-dark .iw-multi-switch {
+    border: 1px dashed color-mix(in srgb, var(--iw-ink) 85%, transparent);
+    color: var(--iw-ink);
+    background: color-mix(in srgb, var(--iw-hl-main) 22%, transparent);
+}
+.iw-dark .iw-multi-switch:hover {
+    background-image: none;
+    background-color: color-mix(in srgb, var(--iw-hl-main) 34%, transparent);
+}
+.iw-dark .iw-nomain-sticker {
+    background: color-mix(in srgb, var(--iw-block-bg, #2d2937) 92%, #fff 8%);
+    border-color: color-mix(in srgb, var(--iw-ink) 80%, transparent);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .35);
+}
+.iw-dark .iw-nomain-alert {
+    color: #f2b1ab;
+}
+.iw-dark .iw-nomain-btn {
+    border-color: color-mix(in srgb, var(--iw-ink) 85%, transparent);
+    background: color-mix(in srgb, var(--iw-hl-main) 24%, transparent);
+}
+.iw-dark .iw-nomain-btn:hover {
+    background: color-mix(in srgb, var(--iw-hl-main) 36%, transparent);
 }
 .iw-dark .iw-clock-birthday .iw-ev-date {
     border-top-color: #732643;
@@ -24426,12 +24560,14 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-tabs:has(> .iw-car) :is(.iw-car-card, .iw-tab-persona) .iw-tab-name { max-width: 100%; }
 @media (max-width: 460px) {
     .iw-tabs:has(> .iw-car) :is(.iw-car-card, .iw-tab-persona) { width: 90px !important; height: 146px !important; }
-    .iw-tabs:has(> .iw-car) { gap: 6px; }
+    .iw-tabs:has(> .iw-car) { gap: 6px; padding-top: 10px; }
     .iw-tabs:has(> .iw-car) .iw-car-stage { padding: 4px 22px 2px; }
     .iw-tabs:has(> .iw-car) .iw-car-stage > .iw-car-l { translate: -26% 6px; }
     .iw-tabs:has(> .iw-car) .iw-car-stage > .iw-car-r { translate: 26% 6px; }
     .iw-tabs:has(> .iw-car) .iw-car-arrow { width: 22px; height: 22px; }
-    .iw-tabs:has(> .iw-car) > :is(.iw-npc-sticker, .iw-npc-col) { max-width: 96px; }
+    .iw-tabs:has(> .iw-car) > :is(.iw-npc-sticker, .iw-npc-col) { max-width: 108px; margin-left: 0; }
+    .iw-tabs:has(> .iw-car) .iw-multi-switch,
+    .iw-tabs:has(> .iw-car) .iw-order-reset { font-size: 10.5px; padding: 2px 6px; gap: 3px; max-width: 100%; }
 }
 /* НПС: маркер под настроением — полупрозрачный, чтобы слово читалось и на светлой, и на тёмной */
 .iw-panel .iw-npc .iw-npc-mood .iw-hl { background-image: linear-gradient(transparent 52%, color-mix(in srgb, var(--hl-c, currentColor) 28%, transparent) 52%, color-mix(in srgb, var(--hl-c, currentColor) 28%, transparent) 90%, transparent 90%) !important; }

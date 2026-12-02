@@ -297,7 +297,7 @@ function tabBorn(c, clock, key = '') {
 // Мультибот с двумя и больше главными героями: карусель — выбранный герой впереди, соседи по бокам на заднем плане;
 // стрелки и клик по соседу листают по кругу. Последнего показанного героя помним, пока открыты НПС или персона.
 let CAR_LAST = '';
-export function renderTabs({ state, mains, view, avatarFor, npc, busyKind = '', persona = null, labels = {}, books = [], picked = [], linked = [], working = false, off = [], noActs = false, clock = null, customOrder = false, carDir = '' }) {
+export function renderTabs({ state, mains, view, avatarFor, npc, busyKind = '', persona = null, labels = {}, books = [], picked = [], linked = [], working = false, off = [], noActs = false, clock = null, customOrder = false, carDir = '', multi = false, canSwitchMulti = false }) {
     const tab = (key, extra = '', attrs = '') => {
         const c = state.characters[key] || { name: key };
         const on = view === 'main:' + key || view === 'shop:' + key;
@@ -323,6 +323,15 @@ export function renderTabs({ state, mains, view, avatarFor, npc, busyKind = '', 
           <button type="button" class="iw-car-arrow iw-car-next" data-iw-view="main:${esc(at(1))}" data-iw-cardir="next" title="${esc(shortName((state.characters[at(1)] || { name: at(1) }).name))}" aria-label="Следующий герой">${icon('back')}</button>
           <div class="iw-car-dots" aria-hidden="true">${dots}</div>
         </div>`;
+    } else if (!mains.length && canSwitchMulti) {
+        tabs = `<div class="iw-nomain-sticker" role="region" aria-label="Главный герой не выбран">
+          <span class="iw-tape" aria-hidden="true"></span>
+          <span class="iw-nomain-alert" aria-hidden="true">${icon('alert')}</span>
+          <span class="iw-nomain-text">Нет главного героя</span>
+          <span class="iw-nomain-sub">Нажми, чтобы выбрать</span>
+          <svg class="iw-nomain-arrow" viewBox="0 0 28 24" width="22" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2c-3 5-2 11 3 17"/><path d="M8.5 16.5L14.5 20l3-6"/></svg>
+          <button type="button" class="iw-nomain-btn" data-iw-pick-main="1">Выбрать героя</button>
+        </div>`;
     } else {
         tabs = mains.map(key => tab(key)).join('');
     }
@@ -332,9 +341,12 @@ export function renderTabs({ state, mains, view, avatarFor, npc, busyKind = '', 
              <span class="iw-npc-sticker-count">${npc.met}${npc.known ? ` из ${npc.known}` : ''}</span>
            </button>`
         : '';
-    // блоки переставлены — под НПС маленькая красная кнопка «вернуть как было»
+    // переключение режима (в мультибота / в обычную) — над наклейкой НПС (только когда главный герой уже есть)
+    const multiBtn = (canSwitchMulti && mains.length > 0)
+        ? `<button type="button" class="iw-multi-switch${multi ? ' on' : ''}" data-iw-multi-toggle="1" title="${multi ? 'Вернуть в обычную карточку (один главный герой карточки, остальные — НПС)' : 'Превратить эту карточку в мультибота (несколько главных героев)'}">${icon('users')}<span>${multi ? 'в обычную' : 'в мультибота'}</span></button>`
+        : '';
     const resetBtn = customOrder ? `<button type="button" class="iw-order-reset" data-iw-order-reset title="Вернуть блоки дневника на их обычные места">${icon('undo')}<span>вернуть блоки</span></button>` : '';
-    const npcCol = resetBtn ? `<div class="iw-npc-col">${sticker}${resetBtn}</div>` : sticker;
+    const npcCol = (multiBtn || resetBtn) ? `<div class="iw-npc-col">${multiBtn}${sticker}${resetBtn}</div>` : sticker;
     // карточка персоны игрока — такая же, как у персонажа (без подписи: и так понятно, чья она)
     let me = '';
     if (persona) {
@@ -1954,7 +1966,7 @@ export function renderClock(clock) {
     <span class="iw-clock-ico">${icon('clock')}</span>
     <b class="iw-clock-time">${esc(clock.time)}</b>
     <span class="iw-clock-part">${esc(clock.part)}</span>
-    <span class="iw-clock-date">${esc(clock.date)}</span>
+    ${clock.date ? `<span class="iw-clock-date">${esc(clock.date)}</span>` : ''}
     ${clock.wx ? `<span class="iw-clock-wx" title="${esc(clock.wx.title || '')}">${icon(clock.wx.icon)}<span>${esc(clock.wx.text)}</span></span>` : ''}
     ${today}
 
@@ -1965,7 +1977,7 @@ export function renderClock(clock) {
       ${grid}
       <div class="iw-clock-side">
         <div class="iw-clock-sub">Время в истории</div>
-        <div class="iw-clock-chosen${changed ? ' iw-changed' : ''}">${esc(clock.draftDate)}</div>
+        ${clock.draftDate ? `<div class="iw-clock-chosen${changed ? ' iw-changed' : ''}">${esc(clock.draftDate)}</div>` : ''}
         <div class="iw-clock-row iw-clock-hm">
           ${clockPick('h', pad2(d.h), hours, 'iw-pick-grid iw-pick-h')}
           <b class="iw-clock-colon">:</b>
@@ -1992,7 +2004,7 @@ export function renderClock(clock) {
 </details>`;
 }
 
-export function renderPanel({ state, settings, theme, view, busy, busyKind = '', dreamBusy = false, shopBusy = false, status, avatarFor, mains, npcKeys, persona = null, roster, rosterBusy, seenOnly = [], noChat = false, settingsHtml = '', books = [], picked = [], linked = [], working = false, off = [], live = null, attrMode = 'likes', attrOpen = false, attrMore = {}, mobile = false, clock = null, nextIn = 0, showcase = null, ignored = [], giftTo = 'owner', love = null, rumors = null, memes = null, nights = true, wishBusy = '', noteBusy = '', histOpen = {}, carDir = '', spoilersOpen = {} }) {
+export function renderPanel({ state, settings, theme, view, busy, busyKind = '', dreamBusy = false, shopBusy = false, status, avatarFor, mains, npcKeys, persona = null, roster, rosterBusy, seenOnly = [], noChat = false, settingsHtml = '', books = [], picked = [], linked = [], working = false, off = [], live = null, attrMode = 'likes', attrOpen = false, attrMore = {}, mobile = false, clock = null, nextIn = 0, showcase = null, ignored = [], giftTo = 'owner', love = null, rumors = null, memes = null, nights = true, wishBusy = '', noteBusy = '', histOpen = {}, carDir = '', spoilersOpen = {}, isGroup = false }) {
     const prevSpoilers = SPOILERS;
     SPOILERS = { on: !!(settings && settings.spoilers), open: spoilersOpen || {} };
     try {
@@ -2174,7 +2186,7 @@ ${renderCharacter(c, settings.modules, theme, Object.assign({ key, npc: true }, 
   <div class="iw-margin" aria-hidden="true"></div>
   ${renderHeader(settings, theme, busy, false, wallet, shopKey ? { key: shopKey, on: view.startsWith('shop:') } : null, mobile ? analyzeButtons(busyKind, L, books, picked, linked, working || !!busyKind, off, !!persona) : '')}
   ${ROUGH_FILTER}
-  ${renderTabs({ state, mains, view, avatarFor, npc: npcInfo, busyKind, persona, labels: L, books, picked, linked, working, off, noActs: mobile, clock: clock && clock.t ? clock : null, customOrder: Array.isArray(settings.blockOrder) && settings.blockOrder.length > 0, carDir })}
+  ${renderTabs({ state, mains, view, avatarFor, npc: npcInfo, busyKind, persona, labels: L, books, picked, linked, working, off, noActs: mobile, clock: clock && clock.t ? clock : null, customOrder: Array.isArray(settings.blockOrder) && settings.blockOrder.length > 0, carDir, multi: !!(roster && roster.multi), canSwitchMulti: !isGroup && !diaryEmpty })}
   <div class="iw-body${live && !live.hidden ? ' iw-live-on' : ''}">${live && !live.hidden ? renderLive(live, theme, L) : ''}${live && live.hidden ? livePeek(live) : ''}${topStatus}${renderClock(clock)}${body}</div>
   ${footHtml()}
 </div>`;
@@ -2313,7 +2325,7 @@ export function renderInfobarHtml(model, theme, open = false, tab = '') {
     }
     if (clock && clock.t) {
         if (show.time !== false) top = `<span class="iw-ib-time">${icon('clock')}<b>${esc(clock.time)}</b><em>${esc(clock.part)}</em></span>`;
-        if (show.date !== false) parts.push(`<span class="iw-ib-date">${esc(clock.date)}</span>`);
+        if (show.date !== false && clock.date) parts.push(`<span class="iw-ib-date">${esc(clock.date)}</span>`);
         if (show.weather !== false && clock.wx) parts.push(`<span class="iw-ib-wx"${clock.wx.title ? ` title="${esc(clock.wx.title)}"` : ''}>${icon(clock.wx.icon)}<span>${esc(clock.wx.text)}</span></span>`);
         if (show.events !== false && clock.today && clock.today.length) parts.push(`<span class="iw-ib-today">${calIcon(clock.today[0].kind)}<span>${esc(clockEventText(clock.today[0]))}${clock.today.length > 1 ? ` +${clock.today.length - 1}` : ''}</span></span>`);
     }
@@ -2459,7 +2471,7 @@ function renderMainsPick(state, roster, mains) {
 <section class="iw-block iw-mains-pick">
   <span class="iw-tape" aria-hidden="true"></span>
   <div class="iw-mains-head">${icon('users')}<b>Кто здесь главные герои?</b></div>
-  <div class="iw-muted">Это мультибот: отметь героев, которых ведёт карточка. Они встанут вкладками наверху, остальные будут в НПС. Поменять можно в любой момент — кнопками «сделать главным» и «в НПС».</div>
+  <div class="iw-muted">Это мультибот. Отметь героев, которых ведёт карточка: они будут на главной странице, остальные уйдут в НПС. Любого можно сделать главным героем и наоборот.</div>
   <div class="iw-mains-list">${list.map(x => `<button type="button" class="iw-qopt${isOn(x.name) ? ' on' : ''}" data-iw-mainpick="${esc(x.name)}" aria-pressed="${isOn(x.name)}" title="${esc(x.who)}">${isOn(x.name) ? icon('star') : ''}<span>${esc(x.name)}</span></button>`).join('')}</div>
   <div class="iw-mains-foot"><span class="iw-muted">Главных: ${picked.length}</span><button type="button" class="iw-btn iw-btn-main" data-iw-mainsave>${icon('check')}<span>Готово</span></button></div>
 </section>`;
