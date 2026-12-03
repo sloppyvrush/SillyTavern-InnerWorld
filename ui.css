@@ -25526,6 +25526,12 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     display: block;
 }
 
+.iw-panel .iw-clock-unset .iw-clock-unset-txt {
+    display: inline-block;
+    font-size: .92em;
+    line-height: 1.2;
+}
+
 @media (max-width: 760px) {
     /* Линия полей в дневнике и тетради не режет левый край блоков и кнопок на узких экранах */
     .iw-panel .iw-margin,
@@ -25803,5 +25809,97 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     .iw-panel .iw-tabs:has(> .iw-car) .iw-car-arrow {
         width: 18px;
         height: 18px;
+    }
+}
+
+/* Инфоблок: шкалы отношений (подпись, полоска, цифры +22 / −100) никогда не вылезают за правый край ни в одной теме */
+.iw-ib-note .iw-ib-cast,
+.iw-ib-note .iw-ib-relcol,
+.iw-ib-note .iw-ib-relcol .iw-ib-rels {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.iw-ib-note .iw-ib-relcol {
+    flex: 0 1 auto;
+}
+
+.iw-ib-note .iw-ib-relcol .iw-ib-rels {
+    display: grid;
+    grid-template-columns: auto max-content minmax(60px, 1fr) max-content;
+    align-items: center;
+    gap: 3px 6px;
+    width: 100%;
+}
+
+.iw-ib-note .iw-ib-relcol .iw-ib-rels::before,
+.iw-ib-note .iw-ib-relcol .iw-ib-rstatus {
+    grid-column: 1 / -1;
+    justify-self: start;
+    max-width: 100%;
+}
+
+.iw-ib-note .iw-ib-relcol .iw-ib-rel {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 14px minmax(0, 6.2em) minmax(36px, 1fr) auto;
+    grid-template-columns: subgrid;
+    align-items: center;
+    column-gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.iw-ib-note .iw-ib-relcol .iw-ib-rlabel {
+    width: auto;
+    min-width: 0;
+    white-space: nowrap;
+}
+
+.iw-ib-note .iw-ib-relcol .iw-ib-rtrack {
+    width: 100%;
+    min-width: 24px;
+    max-width: 100%;
+}
+
+.iw-ib-note .iw-ib-relcol .iw-ib-rel > b {
+    min-width: 0;
+    width: auto;
+    white-space: nowrap;
+    text-align: right;
+    justify-self: end;
+}
+
+.iw-ib-wrap.iw-theme-pixel .iw-ib-note .iw-ib-rel {
+    font-size: 9.5px;
+}
+
+.iw-ib-wrap.iw-theme-pixel .iw-ib-note .iw-ib-relcol .iw-ib-rels {
+    grid-template-columns: auto max-content minmax(28px, 1fr) max-content;
+    gap: 4px 5px;
+}
+
+@media (max-width: 760px) {
+    .iw-ib-note .iw-ib-relcol .iw-ib-rels {
+        grid-template-columns: auto max-content minmax(24px, 1fr) max-content;
+        gap: 4px 6px;
+    }
+
+    .iw-ib-note .iw-ib-relcol .iw-ib-rel {
+        grid-template-columns: 14px minmax(0, 6.2em) minmax(24px, 1fr) auto;
+        grid-template-columns: subgrid;
+        column-gap: 6px;
+    }
+
+    .iw-ib-note .iw-ib-relcol .iw-ib-rtrack {
+        width: 100%;
+        min-width: 24px;
+        height: 8px;
+    }
+
+    .iw-ib-wrap.iw-theme-pixel .iw-ib-note .iw-ib-rel {
+        font-size: 8.5px;
     }
 }

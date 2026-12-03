@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
 import { memeBody, renderPanel, renderCharacter, renderNpcList, renderClock, renderInfobarHtml } from '../src/render.js';
-import { normCalendar, fmtDate, fmtTime } from '../src/clock.js';
+import { normCalendar, fmtDate, fmtTime, parseCalendarAnswer, sceneTimeFix, parseClockCommand, monthGrid, partOfDay, MONTHS_RU } from '../src/clock.js';
 
 let n = 0;
 function test(name, fn) {
@@ -849,6 +849,99 @@ test('fillOnly / fillGaps: сохранение накопленных данн�
     assert.ok(sys.includes('дозаполнение дневника') && !sys.includes('achievement — достижение'));
     assert.ok(usr.includes('[Новые главные герои') && usr.includes('Том Райдер'));
     assert.ok(usr.includes('[Нужно дописать в этом ответе') && usr.includes('Emily Jones: want_marry'));
+});
+
+test('часы: свободный парсинг дат, установка с нуля (sceneTimeFix, /время) и кликабельные пустые часы (renderClock)', () => {
+    const cal = normCalendar({ type: 'greg', source: 'model' });
+    const a1 = parseCalendarAnswer({ calendar: { type: 'real', country: 'RU' }, now: { date: '2007-09-01', time: '08:30' } });
+    assert.deepEqual(a1.now, { y: 2007, m: 9, d: 1, h: 8, mi: 30 });
+    const a2 = parseCalendarAnswer({ calendar: { type: 'real' }, now: { date: '08.10.1996', time: '2:40' } });
+    assert.deepEqual(a2.now, { y: 1996, m: 10, d: 8, h: 2, mi: 40 });
+    const a3 = parseCalendarAnswer({ calendar: { type: 'real' }, now: { date: '15 мая 2003', time: '19:15' } });
+    assert.deepEqual(a3.now, { y: 2003, m: 5, d: 15, h: 19, mi: 15 });
+
+    // sceneTimeFix умеет заводить пустые часы (cur === null) и читает DD.MM.YYYY
+    const tNull = sceneTimeFix(cal, null, { date: '01.09.2007', time: '14:20', said: '1 сентября 2007' }, 'Сегодня 1 сентября 2007, 14:20.');
+    assert.deepEqual(tNull, { y: 2007, m: 9, d: 1, h: 14, mi: 20 });
+    const daysCal = normCalendar({ type: 'days' });
+    assert.deepEqual(sceneTimeFix(daysCal, null, { day: 3, time: '09:00' }), { d: 3, h: 9, mi: 0 });
+    const tShift = sceneTimeFix(cal, { y: 2007, m: 9, d: 1, h: 10, mi: 0 }, { date: '15.09.2007', time: '18:00', said: '15.09.2007' }, 'Наступило 15.09.2007');
+    assert.deepEqual(tShift, { y: 2007, m: 9, d: 15, h: 18, mi: 0 });
+
+    // /время работает даже когда cur === null
+    assert.deepEqual(parseClockCommand(cal, null, '1996-10-08'), { y: 1996, m: 10, d: 8, h: 12, mi: 0 });
+    const cmdTime = parseClockCommand(cal, null, '14:30');
+    assert.ok(cmdTime && cmdTime.h === 14 && cmdTime.mi === 30);
+
+    // renderClock при unset=true рисует раскрываемую полосу и активную кнопку «Поставить»
+    const draft = { y: 2007, m: 9, d: 1, h: 12, mi: 0 };
+    const unsetHtml = renderClock({
+        unset: true, cal, t: null, draft,
+        draftChanged: true,
+        draftDate: fmtDate(cal, draft),
+        draftPart: partOfDay(draft.h),
+        grid: monthGrid(cal, draft.y, draft.m, []),
+        busy: false, open: true, monthNames: MONTHS_RU, today: [], upcoming: [], holidays: [], addOpen: false,
+    });
+    assert.ok(unsetHtml.includes('iw-clock-unset'));
+    assert.ok(unsetHtml.includes('Время не задано'));
+    assert.ok(unsetHtml.includes('data-iw-clock="set"') && !/data-iw-clock="set"[^>]*disabled/.test(unsetHtml));
+    assert.ok(unsetHtml.includes('data-iw-clock="detect"'));
+
+    // buildSystemPrompt с clockMissing просит scene_time даже без clockNow
+    const sys = buildSystemPrompt(DEFAULT_SETTINGS, { botName: 'Витя', userName: 'Ева', mainNames: ['Витя'], clockMissing: true });
+    assert.ok(sys.includes('scene_time — часы сцены ещё не заведены'));
+});
+
+test('имена EN/RU, тёзки, единый язык в промпте и полный переразбор ростера (replace)', () => {
+    // 1. Все проблемные EN/RU пары из логов склеиваются, но тёзки (Даниил Фелман vs Даниил Зайцев) не путаются
+    assert.equal(namesMatch('Мадс Брехт', 'Mads Brecht'), true);
+    assert.equal(namesMatch('Лёня Кравцов', 'Lenya Kravtsov'), true);
+    assert.equal(namesMatch('Даниил Зайцев', 'Daniil Zaitsev'), true);
+    assert.equal(namesMatch('Элина Цветаева', 'Elina Tsvetaeva'), true);
+    assert.equal(namesMatch('Ян Коскинен', 'Yan'), true);
+    assert.equal(namesMatch('Дэниэл Хоук', 'Daniel Hawk'), true);
+    assert.equal(samePerson('Даниил', 'Daniil'), true);
+    assert.equal(namesMatch('Daniil Fellman', 'Daniil Zaitsev'), false);
+
+    // 2. Неоднозначный тёзка в rosterFind возвращает null (не берёт первого попавшегося «Даниила»)
+    const twoDan = { npc: [{ name: 'Даниил Фелман' }, { name: 'Даниил Зайцев' }] };
+    assert.equal(rosterFind(twoDan, 'Даниил'), null);
+    assert.equal(rosterFind(twoDan, 'Daniil Fellman').name, 'Даниил Фелман');
+    assert.equal(rosterFind(twoDan, 'Даниил Зайцев').name, 'Даниил Зайцев');
+
+    // 3. mergeRoster с replace: true убирает старого НПС прошлой персоны и русифицирует имя с сохранением латиницы в aliases
+    const oldR = {
+        main: ['Wyatt Hawk'],
+        npc: [
+            { name: 'Daniil Fellman', aliases: [], g: 'm', who: 'бывший прошлой персоны', traits: ['упрямый'] },
+            { name: 'Lev Morozov', aliases: [], g: 'm', who: 'друг', traits: ['верный'] },
+        ],
+    };
+    const freshR = {
+        main: ['Wyatt Hawk'],
+        npc: [
+            { name: 'Лев Морозов', aliases: [], g: 'm', who: 'друг Уайатта', traits: ['спокойный'] },
+            { name: 'Даниил Зайцев', aliases: ['Daniil Zaitsev'], g: 'm', who: 'брат нового игрока', traits: [] },
+        ],
+    };
+    const replaced = mergeRoster(oldR, freshR, { replace: true });
+    assert.equal(replaced.npc.length, 2);
+    assert.ok(!replaced.npc.some(e => e.name.includes('Fellman') || e.name.includes('Фелман')), 'Старый НПС прошлой персоны должен исчезнуть');
+    const lev = replaced.npc.find(e => e.name === 'Лев Морозов');
+    assert.ok(lev && lev.aliases.includes('Lev Morozov') && lev.traits.includes('верный'));
+
+    // 4. Промпт ростера требует единый язык имён
+    const { system } = buildRosterPrompt([{ title: 'Карточка: Витя', text: 'x' }], 'Ева', 'русском');
+    assert.ok(system.includes('транслитерируй') && system.includes('ВСЕ ИМЕНА'));
+});
+
+test('ui.css: шкалы отношений в инфоблоке используют subgrid и max-content без жёсткого обрезания цифр', () => {
+    const css = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    assert.ok(css.includes('.iw-ib-note .iw-ib-relcol .iw-ib-rel'));
+    assert.ok(css.includes('grid-template-columns: subgrid'));
+    assert.ok(css.includes('auto max-content minmax(24px, 1fr) max-content'));
+    assert.ok(css.includes('.iw-ib-wrap.iw-theme-pixel .iw-ib-note .iw-ib-rel'));
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

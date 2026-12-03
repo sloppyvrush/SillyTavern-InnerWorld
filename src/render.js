@@ -1896,15 +1896,17 @@ const pad2 = n => String(n).padStart(2, '0');
 
 export function renderClock(clock) {
     if (!clock) return '';
-    if (!clock.t) {
+    if (!clock.t && !clock.cal) {
         return `<div class="iw-clock iw-clock-empty">
   <span class="iw-clock-ico">${icon('clock')}</span>
   <span class="iw-muted">${clock.busy ? 'Определяю календарь и время по истории…' : 'Дата и время сцены встанут сами при разборе.'}</span>
+  <button type="button" class="iw-btn iw-mini-btn iw-clock-redo${clock.busy ? ' busy' : ''}" data-iw-clock="detect"${clock.busy ? ' disabled' : ''}>${icon(clock.busy ? 'rotate' : 'dice')}<span>${clock.busy ? 'Определяю…' : 'Определить'}</span></button>
 </div>`;
     }
+    const unset = !clock.t;
     const cal = clock.cal;
     const d = clock.draft;
-    const today = (clock.today || []).map(e => `<span class="iw-clock-tag iw-clock-${e.kind}">${calIcon(e.kind)}<span>${esc(clockEventText(e))}</span></span>`).join('');
+    const today = unset ? '' : (clock.today || []).map(e => `<span class="iw-clock-tag iw-clock-${e.kind}">${calIcon(e.kind)}<span>${esc(clockEventText(e))}</span></span>`).join('');
     let grid = '';
     if (clock.grid) {
         const g = clock.grid;
@@ -1928,7 +1930,7 @@ export function renderClock(clock) {
         ${g.heads.length ? `<thead><tr>${g.heads.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>` : ''}
         <tbody>${g.weeks.map(w => `<tr>${w.map(c => {
             if (!c) return '<td></td>';
-            const isToday = g.y === clock.t.y && g.m === clock.t.m && c.d === clock.t.d;
+            const isToday = !unset && g.y === clock.t.y && g.m === clock.t.m && c.d === clock.t.d;
             const isSel = g.y === d.y && g.m === d.m && c.d === d.d;
             const kinds = new Set(c.marks.map(x => x.kind));
             const title = c.marks.map(clockEventText).join(', ');
@@ -1936,7 +1938,7 @@ export function renderClock(clock) {
             return `<td><button type="button" class="${cls}" data-iw-clock="day:${c.d}"${title ? ` title="${esc(title)}"` : ''}><span>${c.d}</span></button></td>`;
         }).join('')}</tr>`).join('')}</tbody>
       </table>
-      <div class="iw-cal-legend"><span class="iw-lg iw-lg-hol">праздник</span><span class="iw-lg iw-lg-canon">личная дата</span><span class="iw-lg iw-lg-bday">день рождения</span><span class="iw-lg iw-lg-today">сейчас в истории</span></div>
+      ${unset ? '' : '<div class="iw-cal-legend"><span class="iw-lg iw-lg-hol">праздник</span><span class="iw-lg iw-lg-canon">личная дата</span><span class="iw-lg iw-lg-bday">день рождения</span><span class="iw-lg iw-lg-today">сейчас в истории</span></div>'}
       <div class="iw-cal-doodles" aria-hidden="true"><i class="iw-dd iw-dd-a"></i><i class="iw-dd iw-dd-b"></i><i class="iw-dd iw-dd-c"></i></div>
     </div>`;
     } else {
@@ -1951,7 +1953,7 @@ export function renderClock(clock) {
     }
     const hours = Array.from({ length: 24 }, (_, h) => [h, pad2(h), h === d.h]);
     const mins = Array.from({ length: 12 }, (_, i) => [i * 5, pad2(i * 5), i * 5 === d.mi - (d.mi % 5)]);
-    const changed = clock.draftChanged;
+    const changed = unset || clock.draftChanged;
     // ближайшие праздники и личные даты: первые четыре видны сразу, остальные — «ещё»
     const evRow = e => `<li class="iw-clock-ev iw-ev2 iw-clock-${e.kind}${e.inDays === 0 ? ' iw-ev-now' : ''}" title="${esc([e.dateText, e.about].filter(Boolean).join(' — '))}">${evDateBox(e)}<span class="iw-ev-body"><span class="iw-ev-name"><span class="iw-ev-title">${esc(clockEventText(e))}</span></span>${e.about ? `<small>${esc(e.about)}</small>` : ''}</span><em class="iw-ev-in">${esc(clockWhen(e))}</em>${e.key ? `<button type="button" class="iw-mini iw-clock-x iw-ev-del" data-iw-clock="ev-del:${esc(encodeURIComponent(e.key))}" title="Убрать эту дату" aria-label="Убрать">${icon('x')}</button>` : ''}</li>`;
     const evAll = clock.upcoming || [];
@@ -1959,10 +1961,12 @@ export function renderClock(clock) {
     const SHOWN = 3;
     const events = evAll.length ? `<ul class="iw-clock-events">${evAll.slice(0, SHOWN).map(evRow).join('')}</ul>${evAll.length > SHOWN ? `<button type="button" class="iw-clock-evtoggle${clock.evOpen ? ' on' : ''}" data-iw-clock="evmore" aria-expanded="${!!clock.evOpen}">${icon('chevron')}<span>${clock.evOpen ? 'Свернуть' : `Ещё ${evAll.length - SHOWN}`}</span></button>` : ''}` : '<p class="iw-muted iw-clock-noev">В ближайший год ничего не отмечено</p>';
     const evMore = evAll.length > SHOWN && clock.evOpen ? `<ul class="iw-clock-events iw-clock-evrest">${evAll.slice(SHOWN).map(evRow).join('')}</ul>` : '';
-    const hols = (clock.holidays || []).map((h, i) => `<li class="iw-clock-${h.kind}"><span>${esc(h.dateText)} — ${esc(h.kind === 'canon' && h.who ? `${h.who}: ${h.name}` : h.name)}</span><button type="button" class="iw-mini iw-clock-x" data-iw-clock="hol-del:${h.idx ?? i}" title="Убрать" aria-label="Убрать">${icon('x')}</button></li>`).join('');
-    return `
-<details class="iw-clock"${clock.open ? ' open' : ''}>
-  <summary class="iw-clock-bar" title="Часы и календарь сцены">
+    const barContent = unset
+        ? `
+    <span class="iw-clock-ico">${icon('clock')}</span>
+    <span class="iw-muted iw-clock-unset-txt">${clock.busy ? 'Определяю календарь и время по истории…' : 'Время не задано — нажми, чтобы выставить'}</span>
+    <span class="iw-clock-chev">${icon('chevron')}</span>`
+        : `
     <span class="iw-clock-ico">${icon('clock')}</span>
     <b class="iw-clock-time">${esc(clock.time)}</b>
     <span class="iw-clock-part">${esc(clock.part)}</span>
@@ -1970,13 +1974,16 @@ export function renderClock(clock) {
     ${clock.wx ? `<span class="iw-clock-wx" title="${esc(clock.wx.title || '')}">${icon(clock.wx.icon)}<span>${esc(clock.wx.text)}</span></span>` : ''}
     ${today}
 
-    <span class="iw-clock-chev">${icon('chevron')}</span>
+    <span class="iw-clock-chev">${icon('chevron')}</span>`;
+    return `
+<details class="iw-clock${unset ? ' iw-clock-unset' : ''}"${clock.open ? ' open' : ''}>
+  <summary class="iw-clock-bar" title="${unset ? 'Задать дату и время сцены вручную или определить по истории' : 'Часы и календарь сцены'}">${barContent}
   </summary>
   <div class="iw-clock-pop">
     <div class="iw-clock-cols">
       ${grid}
       <div class="iw-clock-side">
-        <div class="iw-clock-sub">Время в истории</div>
+        <div class="iw-clock-sub">${unset ? 'Выставить время в истории' : 'Время в истории'}</div>
         ${clock.draftDate ? `<div class="iw-clock-chosen${changed ? ' iw-changed' : ''}">${esc(clock.draftDate)}</div>` : ''}
         <div class="iw-clock-row iw-clock-hm">
           ${clockPick('h', pad2(d.h), hours, 'iw-pick-grid iw-pick-h')}
@@ -1985,18 +1992,18 @@ export function renderClock(clock) {
           <span class="iw-muted iw-clock-partof">${esc(clock.draftPart)}</span>
           <span class="iw-clock-applyrow">
             <button type="button" class="iw-btn iw-mini-btn iw-clock-apply" data-iw-clock="set"${changed ? '' : ' disabled'} title="Поставить это время и дату в истории" aria-label="Поставить">${icon('tick')}<span>Поставить</span></button>
-            ${changed ? `<button type="button" class="iw-btn iw-mini-btn iw-clock-reset" data-iw-clock="reset" title="Вернуть как сейчас в истории" aria-label="Как было">${icon('back')}<span>Как было</span></button>` : ''}
+            ${!unset && changed ? `<button type="button" class="iw-btn iw-mini-btn iw-clock-reset" data-iw-clock="reset" title="Вернуть как сейчас в истории" aria-label="Как было">${icon('back')}<span>Как было</span></button>` : ''}
           </span>
         </div>
-        
+        ${unset ? '' : `
         <div class="iw-clock-sub iw-clock-evhead"><span class="iw-doodle-mark" aria-hidden="true"></span>Праздники и личные даты<button type="button" class="iw-mini iw-clock-addbtn${clock.addOpen ? ' on' : ''}" data-iw-clock="add-open" title="${clock.addOpen ? 'Свернуть' : 'Добавить свою дату'}" aria-expanded="${!!clock.addOpen}">${icon(clock.addOpen ? 'minus' : 'plus')}</button></div>
         ${clock.addOpen ? `<div class="iw-clock-add">
           <input type="text" class="iw-input" data-iw-clock-in="hname" maxlength="60" placeholder="Название — или «Кассиан: годовщина»">
           <div class="iw-clock-add-row"><input type="number" class="iw-input iw-clock-add-d" data-iw-clock-in="hd" min="1" max="31" placeholder="число">${(clock.monthNames && clock.monthNames.length) ? `<select class="iw-input" data-iw-clock-in="hm">${clock.monthNames.map((n, i) => `<option value="${i + 1}"${i + 1 === Number(clock.holMonth) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}<button type="button" class="iw-btn iw-mini-btn" data-iw-clock="hol-add">${icon('plus')}<span>Добавить</span></button></div>
           <div class="iw-muted iw-clock-add-hint">Праздник для всех — просто название. Личная дата героя — «Имя: что за дата».</div>
         </div>` : ''}
-        ${events}
-        <button type="button" class="iw-btn iw-mini-btn iw-clock-redo${clock.busy ? ' busy' : ''}" data-iw-clock="detect"${clock.busy ? ' disabled' : ''} title="Заново составить календарь по карточке и лорбуку: месяцы, дни недели и праздники под сеттинг. Дата и время в истории останутся, свои праздники — тоже">${icon(clock.busy ? 'rotate' : 'dice')}<span>${clock.busy ? 'Составляю…' : 'Пересобрать календарь'}</span></button>
+        ${events}`}
+        <button type="button" class="iw-btn iw-mini-btn iw-clock-redo${clock.busy ? ' busy' : ''}" data-iw-clock="detect"${clock.busy ? ' disabled' : ''} title="Заново составить календарь по карточке и лорбуку: месяцы, дни недели и праздники под сеттинг. Дата и время в истории останутся, свои праздники — тоже">${icon(clock.busy ? 'rotate' : 'dice')}<span>${clock.busy ? (unset ? 'Определяю…' : 'Составляю…') : (unset ? 'Определить по истории' : 'Пересобрать календарь')}</span></button>
       </div>
       ${evMore}
     </div>

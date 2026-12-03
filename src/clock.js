@@ -759,7 +759,7 @@ export function buildCalendarPrompt(info, lang = 'русском') {
         'Для "real": country — двухбуквенный код страны, где идёт история (RU, US, GB, JP…). holidays — 12–20 праздников, которые на самом деле отмечали ИМЕННО в этой стране, в этой среде и именно в год истории: государственные, народные, религиозные, культурные — те, что обычный житель отмечал или хотя бы замечал (выходной, застолье, служба в церкви, школьная линейка); без узкопрофессиональных и редких памятных дат. Для каждого — month и day числами; from/to — годы, если праздник появился или отменён. Праздник с плавающей датой — rule: "easter_o" (от православной Пасхи) или "easter_w" (от западной) с offset в днях, или "nth" с m (месяц), wd (день недели 1–7, 1 — понедельник) и n (какой по счёту, -1 — последний). Действительно многодневный праздник (Масленица, Святки, Ханука, Новый год в Китае) — days: сколько дней; обычный однодневный — без days. about — до 6 слов. Праздники, которых в год истории ещё не было или уже не отмечали, не включай вовсе: в 1996 году нет праздников, учреждённых в 2002-м. Бери то, что замечал обычный житель того места и времени, а не энциклопедию памятных дат; Не добавляй чужие праздники: например, в России 90-х Хэллоуин и католическое Рождество почти не праздновали, а 7 ноября было выходным. Для России и США можно не перечислять общеизвестные — их дневник знает сам; добавь только местные и особые для сеттинга.',
         'Будущее и выдуманные миры: для далёкого будущего исходи из описанного общества (часть старых праздников может исчезнуть, появятся новые — помечай их about «традиция этого мира»); для альтернативной истории — учитывай, что в ней изменилось; для фэнтези — праздники из лорбука, а если их нет, 6–12 правдоподобных для этого мира и его прообраза (урожай, солнцестояние, память героев, религия мира). Для нашего реального мира праздники не выдумывай.',
         'canon — личные даты из карточки и лорбука, которые важны персонажам: годовщины, дни памяти (например, когда герой ездит на кладбище к матери), свадьба, день знакомства, профессиональные праздники героя. who — чья это дата, name — что за дата, month и day — числами, about — коротко, что в этот день происходит. Только то, что прямо есть в тексте; если нет — пустой список.',
-        'now — какое сейчас число и время в истории по последним сообщениям: date — "ГГГГ-ММ-ДД" для real, "Г-М-Д" числами для custom (месяц — номер по порядку), null если не понять; time — "ЧЧ:ММ" или null; day — номер дня истории для "days". Если дату не назвали прямо, но её можно надёжно вывести (год, сезон, события) — выведи; если нельзя — null.',
+        'now — какое сейчас число и время в истории по последним сообщениям: date — "ГГГГ-ММ-ДД" для real, "Г-М-Д" числами для custom (месяц — номер по порядку); старайся ВСЕГДА указать date и time ("ЧЧ:ММ"): если точный день или час не названы прямо, выведи правдоподобную стартовую дату по эпохе, сезону, событиям и времени суток сцены; null возвращай только если вообще невозможно понять даже эпоху или время; day — номер дня истории для "days".',
         'Откуда брать now: сначала — из последних сообщений чата (если там названа дата или она ясно выводится), потом — из первого сообщения, и только если в сообщениях даты нет совсем — из карточки и лорбука. Дата из чата всегда важнее карточки и лорбука.',
         'why — одна короткая фраза, почему такой календарь.',
         'Формат: {"calendar":{"type":"real|custom|days","country":"RU","name":"","era":"","why":"","months":[{"name":"","gen":"","days":30}],"weekdays":[""],"holidays":[{"name":"","month":1,"day":1,"days":null,"rule":null,"about":"","from":null,"to":null}],"canon":[{"who":"","name":"","month":1,"day":1,"about":""}]},"now":{"date":null,"time":null,"day":1}}',
@@ -774,6 +774,18 @@ export function buildCalendarPrompt(info, lang = 'русском') {
     return { system, user: parts.join('\n\n') };
 }
 
+function parseLooseDate(raw, cal = null) {
+    if (!raw) return null;
+    const s = String(raw).trim();
+    if (!s) return null;
+    let r = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](-?\d{3,5})(?:\D|$)/);
+    if (r && +r[1] <= 31 && +r[2] >= 1 && +r[2] <= 20) return { y: +r[3], m: +r[2], d: +r[1] };
+    r = s.match(/(-?\d{1,5})\D+(\d{1,2})\D+(\d{1,2})/);
+    if (r) return { y: +r[1], m: +r[2], d: +r[3] };
+    const st = findStamp(`[${s}]`, cal);
+    return st && st.date && st.date.y !== undefined ? st.date : null;
+}
+
 // Разбирает ответ модели про календарь: { calendar, now } (now — уже в виде времени или null).
 export function parseCalendarAnswer(data) {
     const d = data && typeof data === 'object' ? data : {};
@@ -785,8 +797,8 @@ export function parseCalendarAnswer(data) {
     if (cal.type === 'days') {
         t = { d: Math.max(1, int(now.day, 1)), h: 12, mi: 0 };
     } else if (now.date) {
-        const r = String(now.date).match(/(-?\d{1,5})\D+(\d{1,2})\D+(\d{1,2})/);
-        if (r) t = { y: +r[1], m: +r[2], d: +r[3], h: 12, mi: 0 };
+        const dt = parseLooseDate(now.date, cal);
+        if (dt) t = { y: dt.y, m: dt.m, d: dt.d, h: 12, mi: 0 };
     }
     if (now.time) {
         const r = String(now.time).match(/(\d{1,2})\D+(\d{2})/);
@@ -828,15 +840,23 @@ export function dateNamedIn(cal, date, text) {
 // Обычно время идёт только вперёд и не больше чем на месяц за разбор. Но если дата прямо названа в недавних
 // сообщениях (recent), часы встают на неё — даже если они сильно отстали или убежали вперёд.
 export function sceneTimeFix(cal, cur, st, recent = '') {
-    if (!cal || !cur || !st || typeof st !== 'object' || st.flashback) return null;
+    if (!cal || !st || typeof st !== 'object' || st.flashback) return null;
     const stamp = {};
     if (st.time) {
         const r = String(st.time).match(/(\d{1,2})\D+(\d{2})/);
         if (r && +r[1] < 24 && +r[2] < 60) stamp.time = { h: +r[1], mi: +r[2] };
     }
     if (st.date && cal.type !== 'days') {
-        const r = String(st.date).match(/(-?\d{1,5})\D+(\d{1,2})\D+(\d{1,2})/);
-        if (r) stamp.date = { y: +r[1], m: +r[2], d: +r[3] };
+        const dt = parseLooseDate(st.date, cal);
+        if (dt) stamp.date = dt;
+    }
+    if (!cur) {
+        if (cal.type === 'days') {
+            if (!stamp.time && st.day === undefined) return null;
+            return normTime(cal, { d: Math.max(1, int(st.day, 1)), h: stamp.time ? stamp.time.h : 12, mi: stamp.time ? stamp.time.mi : 0 });
+        }
+        if (!stamp.date) return null;
+        return normTime(cal, Object.assign({ h: 12, mi: 0 }, stamp.date, stamp.time || {}));
     }
     if (!stamp.time && !stamp.date) return null;
     const named = !!(stamp.date && recent && (dateNamedIn(cal, stamp.date, recent) || (st.said && String(recent).toLowerCase().includes(String(st.said).toLowerCase().slice(0, 60)) && dateNamedIn(cal, stamp.date, st.said))));
@@ -857,6 +877,11 @@ export function sceneTimeFix(cal, cur, st, recent = '') {
 export function parseClockCommand(cal, cur, arg) {
     const a = String(arg || '').trim().toLowerCase().replace(/ё/g, 'е');
     if (!a) return null;
+    const nowDt = new Date();
+    const fallback = cal && cal.type === 'days'
+        ? { d: 1, h: 12, mi: 0 }
+        : { y: nowDt.getFullYear(), m: nowDt.getMonth() + 1, d: nowDt.getDate(), h: 12, mi: 0 };
+    const base = cur || fallback;
     let r;
     if ((r = a.match(/^([+-])\s*(\d+(?:[.,]\d+)?)\s*(м|мин|min|ч|час|h|д|дн|день|дня|дней|d|н|нед|w|мес|m)?\w*$/))) {
         const n = parseFloat(r[2].replace(',', '.')) * (r[1] === '-' ? -1 : 1);
@@ -865,9 +890,9 @@ export function parseClockCommand(cal, cur, arg) {
         return cur ? addMinutes(cal, cur, n * k) : null;
     }
     const parts = { 'утро': 8, 'утром': 8, 'день': 13, 'днем': 13, 'вечер': 19, 'вечером': 19, 'ночь': 23, 'ночью': 23 };
-    if (parts[a] !== undefined && cur) return atHour(cal, cur, parts[a]);
+    if (parts[a] !== undefined) return atHour(cal, base, parts[a]);
     const st = findStamp(`[${arg}]`, cal);
-    if (st) return stampToTime(cal, cur, st);
-    if (cal && cal.type === 'days' && (r = a.match(/^(?:день\s*)?(\d+)$/))) return normTime(cal, Object.assign({}, cur || { h: 12, mi: 0 }, { d: +r[1] }));
+    if (st) return stampToTime(cal, base, st);
+    if (cal && cal.type === 'days' && (r = a.match(/^(?:день\s*)?(\d+)$/))) return normTime(cal, Object.assign({}, base, { d: +r[1] }));
     return null;
 }
