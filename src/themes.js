@@ -624,17 +624,14 @@ export function themeLabels(theme, g, nicks = null) {
     return out;
 }
 
-// Все ссылки на шрифты темы: основная и, если есть, отдельная для редких знаков.
+// Все ссылки на шрифты темы: локальные файлы внутри расширения (без запросов к Google).
 export function themeFontUrls(theme) {
-    const t = THEMES[theme] || THEMES.diary;
-    const list = [`https://fonts.googleapis.com/css2?${t.fonts}&display=swap`];
-    if (t.glyphs) list.push(`https://fonts.googleapis.com/css2?${t.glyphs}&display=swap`);
-    return list;
+    const { base } = themeParts(validTheme(theme));
+    return [new URL(`../fonts/${base}.css`, import.meta.url).href];
 }
 
 export function themeFontsUrl(theme) {
-    const t = THEMES[theme] || THEMES.diary;
-    return `https://fonts.googleapis.com/css2?${t.fonts}&display=swap`;
+    return themeFontUrls(theme)[0];
 }
 
 // Темы, которые заменены новыми: гримуар → травница, тетрадь в клетку → аркан.
@@ -812,8 +809,9 @@ export function smileHtml(file, cls = '', title = '') {
 
 // plain = нарисованный значок даже в «Аське»: смайлики настроений — только у бота и персоны, у НПС смайлик уже на значке
 export function faceIcon(face, cls = '', plain = false) {
-    if (!plain && iconTheme === 'icq' && ICQ_FACES[face]) return smileHtml(ICQ_FACES[face], `iw-face-ico ${cls}`);
-    const inner = FACE_PATHS[face] || FACE_PATHS.neutral;
+    const k = typeof face === 'string' && Object.hasOwn(FACE_PATHS, face) ? face : 'neutral';
+    if (!plain && iconTheme === 'icq' && Object.hasOwn(ICQ_FACES, k)) return smileHtml(ICQ_FACES[k], `iw-face-ico ${cls}`);
+    const inner = FACE_PATHS[k] || FACE_PATHS.neutral;
     const id = 'iwfg' + (++faceSeq).toString(36);
     return `<svg class="iw-face-ico ${cls}" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color: var(--face-bg, #eee7dc)"/><stop offset="1" style="stop-color: var(--face-bg2, var(--face-bg, #eee7dc))"/></linearGradient></defs><path class="iw-face-bg" style="fill: url(#${id})" d="M12 3.2c4.9-.2 8.9 3.6 8.8 8.7-.1 4.9-3.9 8.8-8.9 8.8-4.9 0-8.7-3.8-8.7-8.8 0-4.8 3.9-8.5 8.8-8.7z"/>${inner}</svg>`;
 }
@@ -831,13 +829,16 @@ export function pxSvg(d, cls = '') {
 }
 
 export function icon(name, cls = '') {
-    if (iconTheme === 'pixel' && PX_ICONS[name]) return pxSvg(PX_ICONS[name], cls);
-    return `<svg class="iw-ico ${cls}" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name] || PATHS.star}</svg>`;
+    const k = typeof name === 'string' ? name : '';
+    if (iconTheme === 'pixel' && Object.hasOwn(PX_ICONS, k)) return pxSvg(PX_ICONS[k], cls);
+    const body = Object.hasOwn(PATHS, k) ? PATHS[k] : PATHS.star;
+    return `<svg class="iw-ico ${cls}" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
 // Значок-рисунок (достижения, витрина, календарь, уведомления): в «Аське» — смайлик QIP
 export function pictIcon(name, cls = '') {
-    if (iconTheme === 'icq' && ICQ_PICT[name]) return smileHtml(ICQ_PICT[name], `iw-pict ${cls}`);
+    const k = typeof name === 'string' ? name : '';
+    if (iconTheme === 'icq' && Object.hasOwn(ICQ_PICT, k)) return smileHtml(ICQ_PICT[k], `iw-pict ${cls}`);
     return icon(name, cls);
 }
 

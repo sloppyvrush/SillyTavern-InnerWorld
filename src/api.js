@@ -35,6 +35,7 @@ export function baseUrl(s) {
     if (s.apiKind === 'gemini') return GEMINI;
     let url = String(s.apiEndpoint || '').trim().replace(/\/+$/, '');
     url = url.replace(/\/chat\/completions$/i, '').replace(/\/models$/i, '');
+    if (url && !/^https?:\/\//i.test(url)) return '';
     return url;
 }
 

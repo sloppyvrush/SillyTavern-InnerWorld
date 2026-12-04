@@ -15,6 +15,7 @@ import {
     PTYPES, PTYPE_GROUPS, TEMPERS, ptypeGroup, applyPersonaChoice,
     achGate, memePublicGate, pickMemeAngle, pickMemeTone, pickMemeHook, cleanArt, buildArtPrompt, ACH_RATE_NAMES, buildWishesPrompt, parseWishes, buildAttractionPrompt, parseAttraction,
     toastAllowed, rumorPlain, RUMOR_FORM_NAMES, buildBuyInjection, cleanMeme, memePlain, MEME_FORMAT_NAMES, buildMemePrompt, TOKENS_MIN, TOKENS_MAX,
+    sanitizeLoadedState,
 } from './src/core.js';
 import { cleanAchievement, addAchievement } from './src/showcase.js';
 import {
@@ -30,8 +31,8 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.13';
-const UPDATED = '03.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
+const VERSION = '1.0.14';
+const UPDATED = '04.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
 
@@ -629,15 +630,24 @@ function chatMeta() {
 // Запись дневника привязана к конкретному свайпу ответа (как скрытая отметка у ачивок):
 // перегенерировал ответ — у нового свайпа записи нет, дневник берёт состояние ДО этого ответа
 // и разбирает новый вариант заново; вернулся на старый свайп — возвращается и его запись.
+const sanitizedStates = new WeakSet();
+function ensureSafeState(st) {
+    if (st && typeof st === 'object' && !sanitizedStates.has(st)) {
+        sanitizeLoadedState(st);
+        sanitizedStates.add(st);
+    }
+    return st;
+}
+
 function recordOf(mes) {
     if (!mes) return null;
     const sid = typeof mes.swipe_id === 'number' ? mes.swipe_id : 0;
     const own = mes.extra && mes.extra[META_KEY];
-    if (own && own.state && (own.sid ?? 0) === sid) return own;
+    if (own && own.state && (own.sid ?? 0) === sid) { ensureSafeState(own.state); return own; }
     // таверна не всегда переносит extra свайпа в сообщение — ищем запись в самом свайпе
     const sw = Array.isArray(mes.swipe_info) && mes.swipe_info[sid];
     const fromSwipe = sw && sw.extra && sw.extra[META_KEY];
-    if (fromSwipe && fromSwipe.state && (fromSwipe.sid ?? 0) === sid) return fromSwipe;
+    if (fromSwipe && fromSwipe.state && (fromSwipe.sid ?? 0) === sid) { ensureSafeState(fromSwipe.state); return fromSwipe; }
     return null;
 }
 
@@ -650,7 +660,7 @@ function findHolder(beforeId) {
         if (rec) return { index: i, state: rec.state };
     }
     const base = ctx().chatMetadata && ctx().chatMetadata[META_KEY] && ctx().chatMetadata[META_KEY].base;
-    return { index: -1, state: base || null };
+    return { index: -1, state: ensureSafeState(base) || null };
 }
 
 // Достижения текущей персоны игрока (старые, без пометки, — общие)
@@ -6101,11 +6111,11 @@ function addSettings() {
     const host = document.getElementById('extensions_settings2') || document.getElementById('extensions_settings');
     if (!host || document.querySelector('.iw-settings')) return;
     host.insertAdjacentHTML('beforeend', settingsHtml());
-    // шрифты для названия расширения в списке расширений таверны и общие для всех тем (записки слухов, мемы)
+    // шрифты для названия расширения в списке расширений таверны и общие для всех тем (записки слухов, мемы) — локально, без запросов к Google
     if (!document.querySelector('link[data-iw-title-font]')) {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = 'https://fonts.googleapis.com/css2?family=Marck+Script&family=Comfortaa:wght@700&family=Caveat:wght@600;700&family=Oswald:wght@600;700&family=Lobster&family=Press+Start+2P&family=Rubik+Mono+One&family=Neucha&family=Pangolin&family=PT+Mono&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500;1,600&display=swap';
+        link.href = new URL('./fonts/common.css', import.meta.url).href;
         link.dataset.iwTitleFont = '1';
         document.head.appendChild(link);
     }

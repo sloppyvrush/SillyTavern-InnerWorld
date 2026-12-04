@@ -251,7 +251,7 @@ export function renderSettingsForm(s, { variant = 'st', profiles = [], models = 
                     const sw = night ? `<span class="iw-theme-dn" role="group" aria-label="Вариант темы">
                         <button type="button" class="iw-theme-dnb${on && !isNight ? ' on' : ''}" data-iw-theme="${id}" aria-pressed="${on && !isNight}" title="Дневной вариант" aria-label="День">${'\u2600\uFE0E'}</button>
                         <button type="button" class="iw-theme-dnb iw-dn-night${isNight ? ' on' : ''}" data-iw-theme="${night}" aria-pressed="${isNight}" title="Ночной вариант" aria-label="Ночь">${'\u263E\uFE0E'}</button></span>` : '';
-                    return `<div class="iw-theme-cardw${on ? ' on' : ''}${night ? ' has-dn' : ''}${isNight ? ' night' : ''}"><button type="button" class="iw-theme-card${on ? ' on' : ''}" data-iw-theme="${on ? s.theme : id}" aria-pressed="${on}" style="--sw-bg:${bg};--sw-ink:${ink};--sw-acc:${acc}"><span class="iw-theme-sw" aria-hidden="true"><i></i><i></i></span><span class="iw-theme-name">${esc(THEMES[id].name)}</span></button>${sw}</div>`;
+                    return `<div class="iw-theme-cardw${on ? ' on' : ''}${night ? ' has-dn' : ''}${isNight ? ' night' : ''}"><button type="button" class="iw-theme-card${on ? ' on' : ''}" data-iw-theme="${esc(on ? s.theme : id)}" aria-pressed="${on}" style="--sw-bg:${bg};--sw-ink:${ink};--sw-acc:${acc}"><span class="iw-theme-sw" aria-hidden="true"><i></i><i></i></span><span class="iw-theme-name">${esc(THEMES[id].name)}</span></button>${sw}</div>`;
                 };
                 // по группам: с днём и ночью, тёмные, светлые
                 const both = THEME_CARDS.filter(id => THEME_VARIANTS[id]);

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
-import { memeBody, renderPanel, renderCharacter, renderNpcList, renderClock, renderInfobarHtml } from '../src/render.js';
+import { memeBody, memePost, rumorBody, renderPanel, renderCharacter, renderNpcList, renderClock, renderInfobarHtml, buffNotes, renderShop } from '../src/render.js';
 import { normCalendar, fmtDate, fmtTime, parseCalendarAnswer, sceneTimeFix, parseClockCommand, monthGrid, partOfDay, MONTHS_RU } from '../src/clock.js';
+import { baseUrl } from '../src/api.js';
+import { THEME_IDS, themeFontUrls } from '../src/themes.js';
 
 let n = 0;
 function test(name, fn) {
@@ -942,6 +944,161 @@ test('ui.css: шкалы отношений в инфоблоке использ
     assert.ok(css.includes('grid-template-columns: subgrid'));
     assert.ok(css.includes('auto max-content minmax(24px, 1fr) max-content'));
     assert.ok(css.includes('.iw-ib-wrap.iw-theme-pixel .iw-ib-note .iw-ib-rel'));
+});
+
+test('безопасность: XSS-пейлоады в сохранённом состоянии и мемах не проходят ни через рендер, ни через sanitizeLoadedState', () => {
+    const xss = 'iwxsstest"><img src=x onerror=alert(1)><script>alert(2)</script>';
+    const xssAttr = '10%">iwxsstest<img src=x onerror=alert(1)>';
+    const badChar = {
+        name: 'Витя',
+        mood: 'доволен',
+        face: xss,
+        faceSaid: xss,
+        born: { y: xss, m: 5, d: xss },
+        ageSaid: 25,
+        moodlets: [{ emotion: 'радость', feel: 'тепло', why: 'солнце', face: xss, tone: xss, weight: xss, left: 2 }],
+        wants: [{ text: 'кофе', status: 'active' }],
+        fears: [{ text: 'темнота', strength: xss, status: xss }],
+        traits: [{ name: 'смелый', kind: xss, left: xss }],
+        log: [{ type: xss, text: 'встреча' }],
+        buffs: [{ id: 'b1', kind: 'gift', title: 'кольцо', left: xss, cost: xss, art: `<svg><script>alert(1)</script><circle cx="32" cy="32" r="10"/><img src=x onerror=alert(1)></svg>` }],
+        shop: [{ id: 's1', kind: 'buff', title: 'чай', turns: xss, cost: xss }],
+        collection: [{ title: 'письмо', art: `<svg onload="alert(1)"><circle cx="32" cy="32" r="10"/></svg><img src=x onerror=alert(1)>` }],
+        chem: { level: 'good', why: 'химия' },
+        chemNow: { score: xss, why: 'сейчас' },
+        attitude: [{ s: xss }, { s: xss }],
+    };
+    const badPersona = { name: 'Ева', persona: true, mood: 'ok', impression: { score: 1, label: 'норм' }, attitude: [{ s: xss }, { s: xss }] };
+    const badState = { order: ['Витя', 'Ева'], characters: { 'Витя': badChar, 'Ева': badPersona } };
+    const panelHtml = renderPanel({
+        state: badState,
+        settings: DEFAULT_SETTINGS,
+        theme: 'diary',
+        view: 'main:Витя',
+        busy: false,
+        status: '',
+        mains: ['Витя'],
+        npcKeys: [],
+        showcase: { got: [], sel: '', fold: {}, art: true, view: 'list' },
+    });
+    const personaHtml = renderPanel({
+        state: badState,
+        settings: DEFAULT_SETTINGS,
+        theme: 'diary',
+        view: 'me:Ева',
+        busy: false,
+        status: '',
+        mains: ['Витя'],
+        npcKeys: [],
+        persona: { key: 'Ева', name: 'Ева' },
+        showcase: { got: [], sel: '', fold: {}, art: true, view: 'list' },
+    });
+    const showcaseHtml = renderPanel({
+        state: badState,
+        settings: DEFAULT_SETTINGS,
+        theme: 'diary',
+        view: 'showcase',
+        busy: false,
+        status: '',
+        mains: ['Витя'],
+        npcKeys: [],
+        showcase: { got: [], sel: '', fold: {}, art: true, view: 'list' },
+    });
+    const shopHtml = renderShop(badChar, 'diary', 'Витя', {});
+    const buffsHtml = buffNotes(badChar, 'Витя');
+    const memeHtml = memeBody({
+        format: 'free',
+        blocks: [
+            { t: 'text', text: 'привет', size: xss },
+            { t: 'bar', label: 'уровень', val: xssAttr },
+        ],
+    });
+    const tiktokHtml = memeBody({ format: 'tiktok', text: 'ок', likes: xss });
+    const tweetHtml = memeBody({ format: 'tweet', text: 'ок', likes: xss, reposts: xss });
+    const storyHtml = memeBody({ format: 'story', text: 'ок', score: xss });
+    const mpostHtml = memePost({ format: 'macro', public: 'Паблик', likes: xss }, memeHtml);
+    const rumorHtml = rumorBody({ form: 'post', text: 'слух', likes: xss, reposts: xss });
+    const ibHtml = renderInfobarHtml({
+        clock: null,
+        cast: [{ key: 'Витя', name: 'Витя', mood: 'ok', face: xss, face2: xss }],
+        show: { moods: true, meme: true },
+        meme: { format: 'free', public: 'Паблик', likes: xss, blocks: [{ t: 'text', text: 'ок', size: xss }, { t: 'bar', label: 'x', val: xssAttr }] },
+    }, 'diary', true);
+
+    for (const html of [panelHtml, personaHtml, showcaseHtml, shopHtml, buffsHtml, memeHtml, tiktokHtml, tweetHtml, storyHtml, mpostHtml, rumorHtml, ibHtml]) {
+        assert.ok(!/<img\b/i.test(html), 'не должно быть <img');
+        assert.ok(!/<script\b/i.test(html), 'не должно быть <script');
+        const noQuoted = html.replace(/"[^"]*"/g, '""');
+        assert.ok(!/<[^>]*\b(?:onerror|onload)\s*=/i.test(noQuoted), 'не должно быть атрибутов onerror/onload в тегах');
+        assert.ok(!html.includes('iwxsstest">'), 'не должно быть выхода из HTML-атрибута');
+    }
+
+    assert.equal(signed(xss), '0');
+
+    // sanitizeLoadedState тоже очищает объект состояния на месте, и после неё пейлоад исчезает полностью
+    const stCopy = JSON.parse(JSON.stringify(badState));
+    sanitizeLoadedState(stCopy);
+    const sc = stCopy.characters['Витя'];
+    assert.equal(sc.face, 'neutral');
+    assert.equal(sc.faceSaid, undefined);
+    assert.equal(sc.born.y, undefined);
+    assert.equal(sc.born.d, undefined);
+    assert.equal(sc.moodlets[0].tone, 'mid');
+    assert.equal(sc.moodlets[0].weight, 'medium');
+    assert.equal(sc.fears[0].strength, 1);
+    assert.equal(sc.fears[0].status, 'active');
+    assert.equal(sc.traits[0].kind, 'base');
+    assert.equal(sc.traits[0].left, 0);
+    assert.equal(sc.chemNow.score, 0);
+    assert.equal(sc.attitude[0].s, 0);
+    assert.ok(!/<script|onload=|onerror=|<img/i.test(sc.collection[0].art));
+    const cleanPanelHtml = renderPanel({
+        state: stCopy,
+        settings: DEFAULT_SETTINGS,
+        theme: 'diary',
+        view: 'main:Витя',
+        busy: false,
+        status: '',
+        mains: ['Витя'],
+        npcKeys: [],
+        showcase: { got: [], sel: '', fold: {}, art: true, view: 'list' },
+    });
+    assert.ok(!/onerror=|onload=|alert\(/i.test(cleanPanelHtml));
+    assert.equal(safeFace('toString'), 'neutral');
+
+    // baseUrl отклоняет не-HTTP(S) схемы
+    assert.equal(baseUrl({ apiKind: 'openai', apiEndpoint: 'javascript:alert(1)' }), '');
+    assert.equal(baseUrl({ apiKind: 'openai', apiEndpoint: 'file:///etc/passwd' }), '');
+    assert.equal(baseUrl({ apiKind: 'openai', apiEndpoint: 'https://api.example.com/v1/' }), 'https://api.example.com/v1');
+});
+
+test('локальные шрифты: нет ссылок на Google Fonts, удалён imagegen.js, все css и woff2 на месте и без BOM', () => {
+    const root = new URL('..', import.meta.url);
+    assert.equal(fs.existsSync(new URL('../src/imagegen.js', import.meta.url)), false);
+
+    const codeFiles = [
+        'index.js', 'style.css', 'ui.css', 'manifest.json',
+        ...fs.readdirSync(new URL('../src', import.meta.url)).filter(f => f.endsWith('.js')).map(f => `src/${f}`),
+    ];
+    for (const rel of codeFiles) {
+        const text = fs.readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+        assert.ok(!/fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(text), `${rel} не должен обращаться к Google Fonts`);
+    }
+
+    const commonUrl = new URL('../fonts/common.css', import.meta.url);
+    assert.ok(fs.existsSync(commonUrl), 'fonts/common.css должен существовать');
+    const cssUrls = [commonUrl, ...THEME_IDS.flatMap(id => themeFontUrls(id).map(href => new URL(href)))];
+    for (const u of cssUrls) {
+        assert.ok(fs.existsSync(u), `файл шрифтов не найден: ${u}`);
+        const raw = fs.readFileSync(u);
+        assert.ok(!(raw[0] === 0xEF && raw[1] === 0xBB && raw[2] === 0xBF), `UTF-8 BOM в ${u}`);
+        const css = raw.toString('utf8');
+        const refs = [...css.matchAll(/url\(\.\/([^)]+\.woff2)\)/g)].map(m => m[1]);
+        assert.ok(refs.length > 0, `в ${u} нет woff2-ссылок`);
+        for (const f of refs) {
+            assert.ok(fs.existsSync(new URL(`../fonts/${f}`, import.meta.url)), `отсутствует ${f}`);
+        }
+    }
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

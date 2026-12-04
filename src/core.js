@@ -150,6 +150,9 @@ export const FACE_NAMES = {
     fear: 'страх', anxious: 'тревога', suspicious: 'подозрение', uncomfortable: 'дискомфорт', tired: 'усталость', bored: 'скука, апатия',
     focus: 'сосредоточенность', surprise: 'удивление', dazed: 'оглушённость', confused: 'растерянность', curious: 'любопытство', neutral: 'ровно',
 };
+export function safeFace(f, fallback = 'neutral') {
+    return typeof f === 'string' && Object.hasOwn(FACE_NAMES, f) ? f : fallback;
+}
 
 // Если модель не сказала, какое у эмоции лицо, угадываем по слову. Порядок важен: первое совпадение побеждает,
 // поэтому точные чувства стоят раньше общих («беспокойство» — не «спокойствие», «недовольство» — не «довольство»).
@@ -1574,7 +1577,7 @@ const FACE_WORD_1 = {
 };
 
 export function moodOfFace(face) {
-    return FACE_MOOD[face] || '';
+    return typeof face === 'string' && Object.hasOwn(FACE_MOOD, face) ? FACE_MOOD[face] : '';
 }
 
 // Считает главное настроение по эмоциям. prev — прошлое главное настроение: при равенстве оно держится (как в «Симс»).
@@ -1582,7 +1585,7 @@ export function dominantMood(moodlets, prev = '') {
     const sums = {};
     for (const m of moodlets || []) {
         const face = m.face || guessFace(m.emotion, m.tone);
-        const key = FACE_MOOD[face];
+        const key = typeof face === 'string' && Object.hasOwn(FACE_MOOD, face) ? FACE_MOOD[face] : null;
         if (!key) continue;
         let pts = MOOD_POINTS[m.weight] || MOOD_POINTS.medium;
         // как мудлеты в «Симс»: то, что вот-вот пройдёт, уже почти не держит настроение
@@ -1662,7 +1665,8 @@ export function moodFaces(c) {
     const dom = dominantMood(c.moodlets, c.moodKey || '');
     if (!dom) {
         if (!c.mood && !c.face) return [];
-        const f = c.face && c.face !== 'neutral' ? c.face : guessFace(c.mood);
+        const raw = typeof c.face === 'string' && Object.hasOwn(FACE_NAMES, c.face) ? c.face : '';
+        const f = raw && raw !== 'neutral' ? raw : guessFace(c.mood);
         return [f];
     }
     const second = dom.scores[1];
@@ -2341,7 +2345,9 @@ export function diffCharacter(old, now, modules) {
 }
 
 export function signed(n) {
-    return n > 0 ? `+${n}` : String(n);
+    const v = Number(n);
+    if (!Number.isFinite(v)) return '0';
+    return v > 0 ? `+${v}` : String(v);
 }
 
 export function eventTitle(ev) {
@@ -3976,4 +3982,108 @@ export function applyPersonaChoice(ch, kind, rawVal) {
     delete ch[kind];
     delete ch[noteKey];
     return { changed: wasManual || hadVal, needNote: false, restored: false, value: '' };
+}
+
+// Нормализация и очистка состояния дневника при загрузке из истории чата (защита от поддельных .jsonl).
+export function sanitizeLoadedState(state) {
+    if (!state || typeof state !== 'object') return state;
+    const chars = state.characters;
+    if (!chars || typeof chars !== 'object') return state;
+    const VALID_TONES = new Set(['good', 'bad', 'mid']);
+    const VALID_WEIGHTS = new Set(['light', 'medium', 'deep']);
+    const VALID_FEAR_STATUS = new Set(['active', 'realized', 'gone']);
+    const VALID_TRAIT_KIND = new Set(['base', 'new', 'up', 'down', 'gone']);
+    const VALID_BUFF_KIND = new Set(['buff', 'event', 'gift']);
+    for (const c of Object.values(chars)) {
+        if (!c || typeof c !== 'object') continue;
+        if (c.face !== undefined) c.face = safeFace(c.face, 'neutral');
+        if (c.faceSaid !== undefined && !(typeof c.faceSaid === 'string' && Object.hasOwn(FACE_NAMES, c.faceSaid))) delete c.faceSaid;
+        if (Array.isArray(c.moodlets)) {
+            for (const m of c.moodlets) {
+                if (!m || typeof m !== 'object') continue;
+                if (m.face !== undefined && !(typeof m.face === 'string' && Object.hasOwn(FACE_NAMES, m.face))) delete m.face;
+                m.tone = typeof m.tone === 'string' && VALID_TONES.has(m.tone) ? m.tone : 'mid';
+                m.weight = typeof m.weight === 'string' && VALID_WEIGHTS.has(m.weight) ? m.weight : 'medium';
+            }
+        }
+        if (c.born && typeof c.born === 'object') {
+            for (const k of ['y', 'm', 'd']) {
+                if (c.born[k] !== undefined && c.born[k] !== null) {
+                    const v = Number(c.born[k]);
+                    if (Number.isFinite(v)) c.born[k] = Math.trunc(v);
+                    else delete c.born[k];
+                }
+            }
+        }
+        if (Array.isArray(c.fears)) {
+            for (const f of c.fears) {
+                if (!f || typeof f !== 'object') continue;
+                const s = Number(f.strength);
+                f.strength = Math.max(1, Math.min(3, Math.round(Number.isFinite(s) ? s : 1)));
+                f.status = typeof f.status === 'string' && VALID_FEAR_STATUS.has(f.status) ? f.status : 'active';
+            }
+        }
+        if (Array.isArray(c.traits)) {
+            for (const t of c.traits) {
+                if (!t || typeof t !== 'object') continue;
+                t.kind = typeof t.kind === 'string' && VALID_TRAIT_KIND.has(t.kind) ? t.kind : 'base';
+                if (t.left !== undefined) {
+                    const lv = Number(t.left);
+                    t.left = Math.max(0, Math.round(Number.isFinite(lv) ? lv : 0));
+                }
+            }
+        }
+        if (Array.isArray(c.log)) {
+            for (const e of c.log) {
+                if (!e || typeof e !== 'object') continue;
+                e.type = String(e.type || 'note').replace(/[^a-z0-9_-]/gi, '') || 'note';
+            }
+        }
+        if (Array.isArray(c.buffs)) {
+            for (const b of c.buffs) {
+                if (!b || typeof b !== 'object') continue;
+                b.kind = typeof b.kind === 'string' && VALID_BUFF_KIND.has(b.kind) ? b.kind : 'buff';
+                if (b.left !== undefined) {
+                    const lv = Number(b.left);
+                    b.left = Math.max(0, Math.round(Number.isFinite(lv) ? lv : 0));
+                }
+                if (b.cost !== undefined) {
+                    const cv = Number(b.cost);
+                    b.cost = Math.max(0, Math.round(Number.isFinite(cv) ? cv : 0));
+                }
+                if (b.art) b.art = cleanArt(b.art, b.id || 'b');
+            }
+        }
+        if (Array.isArray(c.shop)) {
+            for (const r of c.shop) {
+                if (!r || typeof r !== 'object') continue;
+                if (r.cost !== undefined) {
+                    const cv = Number(r.cost);
+                    r.cost = Math.max(0, Math.round(Number.isFinite(cv) ? cv : 0));
+                }
+                if (r.turns !== undefined) {
+                    const tv = Number(r.turns);
+                    r.turns = Math.max(0, Math.round(Number.isFinite(tv) ? tv : 0));
+                }
+            }
+        }
+        if (Array.isArray(c.collection)) {
+            for (const it of c.collection) {
+                if (it && typeof it === 'object' && it.art) it.art = cleanArt(it.art, it.id || it.title || 'c');
+            }
+        }
+        if (c.chemNow && typeof c.chemNow === 'object' && c.chemNow.score !== undefined) {
+            const sv = Number(c.chemNow.score);
+            c.chemNow.score = Math.max(-3, Math.min(3, Math.round(Number.isFinite(sv) ? sv : 0)));
+        }
+        if (Array.isArray(c.attitude)) {
+            for (const p of c.attitude) {
+                if (p && typeof p === 'object' && p.s !== undefined) {
+                    const pv = Number(p.s);
+                    p.s = Math.max(-3, Math.min(3, Number.isFinite(pv) ? pv : 0));
+                }
+            }
+        }
+    }
+    return state;
 }

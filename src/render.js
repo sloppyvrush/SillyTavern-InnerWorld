@@ -1,5 +1,5 @@
 // Разметка дневника и всплывашек. Только строки — без обращений к таверне.
-import { buyBlock, dedupeSteps, settleMood, cleanKnown, purseOf, isHearsay, isDead, npcWeight, loveFor, loveToAttitude, moodletLeftLabel, WEIGHT_NAMES, WEIGHT_TURNS, eventTitle, eventText, signed, shownAliases, SHOWN_MOODLETS, FACE_NAMES, guessFace, moodFaces, plural, genderOf, gw, PTYPES, PTYPE_GROUPS, ptypeGroup, TEMPERS, ZODIAC, bornText, CHEM_NAMES, ATTRACT_CATALOG, CHEM_SCORE, CHEM_NOW_NAMES, chemLevelOf, CONTEXT_OPTIONS, CATCHUP_OPTIONS, catchUpTokens, BUDGET_CAP_OPTIONS, RESPONSE_LENGTH_OPTIONS, MODULES, MODULE_NAMES, LIFE_FIELDS, COUNT_WORDS, relStatus, friendLevel, romanceLevel, seedRel, ORIENTS, orientName, MEME_PIC, rumorPlain as rumorPlainIb, EXTRA_MODULES } from './core.js';
+import { buyBlock, dedupeSteps, settleMood, cleanKnown, purseOf, isHearsay, isDead, npcWeight, loveFor, loveToAttitude, moodletLeftLabel, WEIGHT_NAMES, WEIGHT_TURNS, eventTitle, eventText, signed, shownAliases, SHOWN_MOODLETS, FACE_NAMES, guessFace, moodFaces, plural, genderOf, gw, PTYPES, PTYPE_GROUPS, ptypeGroup, TEMPERS, ZODIAC, bornText, CHEM_NAMES, ATTRACT_CATALOG, CHEM_SCORE, CHEM_NOW_NAMES, chemLevelOf, CONTEXT_OPTIONS, CATCHUP_OPTIONS, catchUpTokens, BUDGET_CAP_OPTIONS, RESPONSE_LENGTH_OPTIONS, MODULES, MODULE_NAMES, LIFE_FIELDS, COUNT_WORDS, relStatus, friendLevel, romanceLevel, seedRel, ORIENTS, orientName, MEME_PIC, rumorPlain as rumorPlainIb, EXTRA_MODULES, cleanArt, safeFace } from './core.js';
 import { ageNow, annivText } from './clock.js';
 import { themeLabels, EVENT_ICONS, BLOCK_ICONS, toastKicker, errorKicker, icon, pictIcon, smileHtml, faceIcon, currencyIcon, bimboNicks, setIconTheme, iconStyle } from './themes.js';
 import { npcBadge } from './npc-icons.js';
@@ -13,6 +13,10 @@ function cap(v) {
     return t.replace(/^([^\p{L}\p{N}]*)(\p{L})/u, (m, a, b) => a + b.toUpperCase());
 }
 const ce = v => esc(cap(v));
+const safeTone = t => (t === 'good' || t === 'bad' || t === 'mid' ? t : 'mid');
+const safeWeight = w => (w === 'light' || w === 'medium' || w === 'deep' ? w : 'medium');
+const safeNum = (v, def = 0) => { const n = Number(v); return Number.isFinite(n) ? n : def; };
+const safeCls = (v, def = '') => String(v ?? '').replace(/[^a-z0-9_-]/gi, '') || def;
 // Длинное слово в заголовке карточки (ориентация, знак) — чуть мельче, чтобы не залезало под кнопку
 const pnLong = t => { const w = Math.max(...String(t || '').split(/\s+/).map(x => x.length)); return w >= 17 ? ' iw-pn-xlong' : (w >= 13 ? ' iw-pn-long' : ''); };
 
@@ -152,21 +156,25 @@ export function renderHeader(settings, theme, busy, inSettings = false, wallet =
 // Лицо-смайлик на вкладке: цвет и выражение по настроению.
 // Смайлик эмоции рядом с именем в открытом НПС.
 function titleFace(c) {
-    const [face] = moodFaces(c);
-    if (!face) return '';
+    const [raw] = moodFaces(c);
+    if (!raw) return '';
+    const face = safeFace(raw);
     return ` <span class="iw-title-face iw-face-${face}" title="${esc(FACE_NAMES[face] || '')}">${faceIcon(face, '', true)}</span>`;
 }
 
 // Фон карточки в цвет главного настроения: мягкий градиент под фотографией и именем.
 function tabTint(c) {
-    const [a, b] = moodFaces(c);
+    const [a0, b0] = moodFaces(c);
+    const a = a0 ? safeFace(a0) : '';
+    const b = b0 ? safeFace(b0) : '';
     if (!a || a === 'neutral') return '';
     return `<span class="iw-tab-tint iw-face-${a}" aria-hidden="true">${b && b !== 'neutral' ? `<span class="iw-tab-tint2 iw-face-${b}"></span>` : ''}</span>`;
 }
 
 function faceBadge(c, npc = false) {
-    const [face] = moodFaces(c);
-    if (!face) return '';
+    const [raw] = moodFaces(c);
+    if (!raw) return '';
+    const face = safeFace(raw);
     return `<span class="iw-face iw-face-${face}" title="${esc(FACE_NAMES[face] || '')}">${faceIcon(face, '', npc)}</span>`;
 }
 
@@ -284,14 +292,16 @@ function tabBorn(c, clock, key = '') {
     if (age === null && c.ageAt && Number.isFinite(c.ageAt.age)) age = c.ageAt.age;
     if (age === null && Number.isFinite(c.ageSaid)) age = c.ageSaid;
     const edit = key ? ` data-iw-born="${esc(key)}" role="button" tabindex="0"` : '';
+    const by = c.born && Number.isFinite(Number(c.born.y)) ? Math.trunc(Number(c.born.y)) : null;
     if (!c.born || !c.born.d || !c.born.m) {
-        if (age !== null) return `<span class="iw-tab-born"${edit} title="Возраст на дату сцены${c.born && c.born.y ? `, год рождения ${c.born.y}` : ''}. Нажми, чтобы вписать день рождения">${icon('cake')}<span>${c.born && c.born.y ? `${c.born.y} · ` : ''}${age} ${plural(age, 'год', 'года', 'лет')}</span></span>`;
+        if (age !== null) return `<span class="iw-tab-born"${edit} title="Возраст на дату сцены${by !== null ? `, год рождения ${by}` : ''}. Нажми, чтобы вписать день рождения">${icon('cake')}<span>${by !== null ? `${by} · ` : ''}${age} ${plural(age, 'год', 'года', 'лет')}</span></span>`;
         return key ? `<span class="iw-tab-born iw-born-none"${edit} title="День рождения не указан — нажми, чтобы вписать">${icon('cake')}<span>д.р.?</span></span>` : '';
     }
     const today = clock && clock.t && clock.cal && clock.cal.type !== 'days' && clock.t.m === c.born.m && clock.t.d === c.born.d;
     const cm = CAL_NOW && CAL_NOW.type === 'custom' && Array.isArray(CAL_NOW.months) ? CAL_NOW.months[c.born.m - 1] : null;
-    const mShort = cm && cm.name ? cm.name.slice(0, 4).toLowerCase() : MONTH_SHORT[c.born.m - 1];
-    return `<span class="iw-tab-born${today ? ' iw-born-today' : ''}"${edit} title="Нажми, чтобы поправить. День рождения: ${esc(bornText(c.born, CAL_NOW))}${age !== null ? `, ${age} ${plural(age, 'год', 'года', 'лет')}` : ''}">${icon('cake')}<span>${c.born.d} ${mShort}${age !== null ? ` · ${age}` : ''}</span></span>`;
+    const mShort = (cm && cm.name ? cm.name.slice(0, 4).toLowerCase() : MONTH_SHORT[c.born.m - 1]) || '';
+    const bd = Math.trunc(safeNum(c.born.d, 0));
+    return `<span class="iw-tab-born${today ? ' iw-born-today' : ''}"${edit} title="Нажми, чтобы поправить. День рождения: ${esc(bornText(c.born, CAL_NOW))}${age !== null ? `, ${age} ${plural(age, 'год', 'года', 'лет')}` : ''}">${icon('cake')}<span>${bd} ${esc(mShort)}${age !== null ? ` · ${age}` : ''}</span></span>`;
 }
 
 // Мультибот с двумя и больше главными героями: карусель — выбранный герой впереди, соседи по бокам на заднем плане;
@@ -368,7 +378,9 @@ function feelMeter(m, manualTurns) {
 
 // Слово состояния подсвечено цветом эмоции; смешанное состояние — переходом из одного цвета в другой.
 function moodWord(c) {
-    const [a, b] = moodFaces(c);
+    const [a0, b0] = moodFaces(c);
+    const a = a0 ? safeFace(a0) : '';
+    const b = b0 ? safeFace(b0) : '';
     const cls = a ? ` iw-face-${a}` : '';
     const style = b ? ` style="--face-bg2: var(--fb-${b}); --face-ink2: var(--fi-${b})"` : '';
     const title = a ? ` title="${esc([a, b].filter(Boolean).map(f => FACE_NAMES[f]).join(' + '))}"` : '';
@@ -377,13 +389,15 @@ function moodWord(c) {
 
 function renderMood(c, L, opts) {
     const one = (m, i) => {
-        const face = m.face || guessFace(m.emotion, m.tone);
+        const face = safeFace(m.face || guessFace(m.emotion, m.tone));
+        const tone = safeTone(m.tone);
+        const weight = safeWeight(m.weight);
         return `
-      <li class="iw-feel iw-tone-${m.tone || 'mid'} iw-face-${face} iw-w-${m.weight || 'medium'}">
+      <li class="iw-feel iw-tone-${tone} iw-face-${face} iw-w-${weight}">
         <div class="iw-feel-top">
           <span class="iw-feel-face" title="${esc(FACE_NAMES[face] || '')}">${faceIcon(face, '', !!(opts && opts.npc))}</span>
           <span class="iw-feel-name${[...String(m.emotion || '')].length > 15 ? ' iw-feel-xlong' : ([...String(m.emotion || '')].length > 11 ? ' iw-feel-long' : '')}">${ce(m.emotion)}</span>
-          <span class="iw-feel-power">${ce(WEIGHT_NAMES[m.weight] || '')}</span>
+          <span class="iw-feel-power">${ce(WEIGHT_NAMES[weight] || '')}</span>
           ${delBtn('moodlets', i)}
         </div>
         ${m.feel ? `<div class="iw-feel-inner">${ce(m.feel)}</div>` : ''}
@@ -465,7 +479,10 @@ function aboutHim(r, name, persona) {
 }
 // Хэштеги и @ники в посте — подсвечены
 const tagged = t => esc(t).replace(/(^|\s)([#@][\p{L}\p{N}_]+)/gu, '$1<span class="iw-rp-tag">$2</span>');
-const shortNum = n => (n >= 10000 ? `${Math.round(n / 1000)}k` : (n >= 1000 ? `${(n / 1000).toFixed(1).replace('.0', '')}k` : String(n)));
+const shortNum = v => {
+    const n = Math.max(0, Math.round(Number(v) || 0));
+    return n >= 10000 ? `${Math.round(n / 1000)}k` : (n >= 1000 ? `${(n / 1000).toFixed(1).replace('.0', '')}k` : String(n));
+};
 
 // Тело слуха — по форме, каждая свёрстана как настоящая вещь: шёпот, «подслушано», газетная вырезка,
 // свиток глашатая, пост, записка
@@ -577,7 +594,7 @@ function memeSceneOf(m) {
         const fallbackPoses = ['shrug', 'smug', 'point', 'wave', 'stand', 'think'];
         pose = fallbackPoses[Math.abs(Number(m.at) || 0) % fallbackPoses.length];
     }
-    if (m.pose && D_POSE[m.pose]) pose = m.pose;
+    if (m.pose && Object.hasOwn(D_POSE, m.pose)) pose = m.pose;
     return { mood, pose };
 }
 function memePic(m, drawing) {
@@ -626,7 +643,7 @@ const D_POSE = {
     cool: { eyes: 'shades', mouth: 'smirk', arms: 'M22 40L40 46M38 40L20 46M30 34L22 40M30 34L38 40' },
 };
 export function doodle(pose, cls = '') {
-    const p = D_POSE[pose] || D_POSE.stand;
+    const p = typeof pose === 'string' && Object.hasOwn(D_POSE, pose) ? D_POSE[pose] : D_POSE.stand;
     const w = p.width || 3;
     const body = p.bodyPath || 'M30 24V58';
     const tilt = p.lean ? ` transform="rotate(${p.lean} 30 58)"` : '';
@@ -635,13 +652,19 @@ export function doodle(pose, cls = '') {
 // «Свой формат»: мем собран моделью из блоков
 function memeFree(m) {
     const b = (m.blocks || []).map(x => {
-        if (x.t === 'text') return `<div class="iw-mfr-text iw-mfr-${x.size || 'm'}" style="text-align:${x.align === 'left' ? 'left' : 'center'}">${ce(x.text)}</div>`;
+        if (x.t === 'text') {
+            const sz = ['s', 'm', 'l', 'xl'].includes(x.size) ? x.size : 'm';
+            return `<div class="iw-mfr-text iw-mfr-${sz}" style="text-align:${x.align === 'left' ? 'left' : 'center'}">${ce(x.text)}</div>`;
+        }
         if (x.t === 'draw') return `<div class="iw-mfr-draw">${doodle(x.pose || 'stand')}${x.label ? `<span>${ce(x.label)}</span>` : ''}</div>`;
         if (x.t === 'emoji') return `<div class="iw-mfr-emoji" aria-hidden="true">${esc(x.emoji)}</div>`;
         if (x.t === 'row') return `<div class="iw-mfr-row">${x.items.map(it => `<div class="iw-mfr-item">${it.pose ? doodle(it.pose) : (it.emoji ? `<em aria-hidden="true">${esc(it.emoji)}</em>` : '')}${it.label ? `<span>${ce(it.label)}</span>` : ''}</div>`).join('')}</div>`;
         if (x.t === 'bubble') return `<div class="iw-mfr-bubble">${x.who ? `<b>${esc(x.who)}</b>` : ''}<span>${ce(x.text)}</span></div>`;
         if (x.t === 'list') return `<ul class="iw-mfr-list">${x.items.map(i => `<li>${ce(i)}</li>`).join('')}</ul>`;
-        if (x.t === 'bar') return `<div class="iw-mfr-bar"><span>${ce(x.label || '')}</span><i><u style="width:${x.val}%"></u></i><b>${x.val}%</b></div>`;
+        if (x.t === 'bar') {
+            const val = pct(x.val);
+            return `<div class="iw-mfr-bar"><span>${ce(x.label || '')}</span><i><u style="width:${val}%"></u></i><b>${val}%</b></div>`;
+        }
         if (x.t === 'stamp') return `<div class="iw-mfr-stamp"><span>${esc(x.text)}</span></div>`;
         if (x.t === 'divider') return '<hr class="iw-mfr-hr">';
         return '';
@@ -662,7 +685,7 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'trailer') return `<div class="iw-meme-trailer">${memePic(m, drawing)}<div class="iw-mt-voice">${ce(m.text || m.top || '')}</div>${m.title ? `<div class="iw-mt-name">${esc(m.title)}</div>` : ''}<div class="iw-mt-soon">Скоро в кино</div></div>`;
     if (f === 'quote') return `<div class="iw-meme-quote">${memePic(m, drawing)}<div class="iw-mq-box"><div class="iw-mq-text">«${esc(String(m.text || m.top || m.title || '').replace(/^[«"]|[»"]$/g, ''))}»</div>${m.who ? `<div class="iw-mq-who">— ${esc(m.who)}</div>` : ''}</div></div>`;
     if (f === 'compare') return `<div class="iw-meme-cmp">${L.slice(0, 2).map((l, i) => `<div class="iw-mc-row iw-mc-${i ? 'yes' : 'no'}"><span class="iw-mc-ico" aria-hidden="true">${i ? '😎👉' : '🙅‍♂️'}</span><span>${ce(l.text)}</span></div>`).join('')}</div>`;
-    if (PAIR[f]) return `<div class="iw-meme-exp iw-mx-${f}">${L.slice(0, 2).map((l, i) => `<div class="iw-me-col iw-me-${i ? 'real' : 'exp'}"><b>${esc(l.who && f !== 'expect' && l.who.length < 24 ? l.who : PAIR[f][i])}</b><span class="iw-me-emo" aria-hidden="true">${PAIR_EMO[f][i]}</span><span>${ce(stripLbl(l.text, PAIR[f]))}</span></div>`).join('')}</div>`;
+    if (Object.hasOwn(PAIR, f)) return `<div class="iw-meme-exp iw-mx-${f}">${L.slice(0, 2).map((l, i) => `<div class="iw-me-col iw-me-${i ? 'real' : 'exp'}"><b>${esc(l.who && f !== 'expect' && l.who.length < 24 ? l.who : PAIR[f][i])}</b><span class="iw-me-emo" aria-hidden="true">${PAIR_EMO[f][i]}</span><span>${ce(stripLbl(l.text, PAIR[f]))}</span></div>`).join('')}</div>`;
     if (f === 'see') return `<div class="iw-meme-see">${m.title ? `<div class="iw-msee-title">${ce(m.title)}</div>` : ''}<div class="iw-msee-grid">${L.slice(0, 4).map((l, i) => `<div class="iw-msee-cell iw-msee-${i}"><b>${esc(l.who || '')}</b><span>${ce(l.text)}</span></div>`).join('')}</div></div>`;
     if (['nobody', 'me', 'doctor', 'mom', 'therapist', 'interview', 'translator', 'friend', 'teacher', 'boss', 'grandma', 'inner', 'faq'].includes(f)) return `<div class="iw-meme-lines iw-ml-${f}">${m.title ? `<div class="iw-ml-title">${ce(m.title)}</div>` : ''}${L.map(l => `<div class="iw-ml-row"><b>${esc(l.who || '')}:</b>${l.text ? ` <span>${ce(l.text)}</span>` : ''}</div>`).join('')}</div>`;
     if (f === 'twotypes') return `<div class="iw-meme-lines iw-ml-twotypes"><div class="iw-ml-title">${ce(m.title || 'Есть два типа людей')}</div>${L.slice(0, 3).map((l, i) => `<div class="iw-ml-row iw-tt-${i}"><span>${ce(l.text)}</span></div>`).join('')}</div>`;
@@ -824,18 +847,19 @@ function attitudeChart(points, mark = '♥') {
     const h = 56;
     const pad = 6;
     const step = (w - pad * 2) / (points.length - 1);
+    const val = p => Math.max(-3, Math.min(3, safeNum(p && p.s, 0)));
     const y = s => pad + ((3 - s) / 6) * (h - pad * 2);
     const xs = points.map((p, i) => pad + i * step);
-    const coords = points.map((p, i) => `${xs[i].toFixed(1)},${y(p.s).toFixed(1)}`);
+    const coords = points.map((p, i) => `${xs[i].toFixed(1)},${y(val(p)).toFixed(1)}`);
     const pct = (v, total) => ((v / total) * 100).toFixed(2);
-    const last = points[points.length - 1].s;
-    const prev = points[points.length - 2].s;
+    const last = val(points[points.length - 1]);
+    const prev = val(points[points.length - 2]);
     const trend = last > prev ? 'up' : (last < prev ? 'down' : 'flat');
     const trendName = { up: 'теплеет', down: 'остывает', flat: 'без перемен' }[trend];
-    const dots = points.slice(0, -1).map((p, i) => `<span class="iw-chart-dot" style="left:${pct(xs[i], w)}%;top:${pct(y(p.s), h)}%"></span>`).join('');
+    const dots = points.slice(0, -1).map((p, i) => `<span class="iw-chart-dot" style="left:${pct(xs[i], w)}%;top:${pct(y(val(p)), h)}%"></span>`).join('');
     const end = `<span class="iw-chart-end iw-trend-${trend}" style="left:${pct(xs[xs.length - 1], w)}%;top:${pct(y(last), h)}%" title="${trendName}">${esc(mark)}</span>`;
     return `
-      <div class="iw-chart-wrap" role="img" aria-label="Как менялось отношение: ${points.map(p => signed(p.s)).join(', ')} — ${trendName}">
+      <div class="iw-chart-wrap" role="img" aria-label="${esc(`Как менялось отношение: ${points.map(p => signed(val(p))).join(', ')} — ${trendName}`)}">
         <svg class="iw-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
           <line class="iw-chart-zero" x1="0" x2="${w}" y1="${y(0)}" y2="${y(0)}"/>
           <polyline points="${coords.join(' ')}"/>
@@ -846,9 +870,9 @@ function attitudeChart(points, mark = '♥') {
 
 // Совместимость: первая (при знакомстве, не меняется) и как складывается сейчас — по чату, со шкалой.
 function chemPlate(c) {
-    if (!c.chem || !CHEM_NAMES[c.chem.level]) return '';
+    if (!c.chem || !Object.hasOwn(CHEM_NAMES, c.chem.level)) return '';
     const known = c.impression && cleanKnown(c.impression.known);
-    const nowScore = c.chemNow ? c.chemNow.score : (CHEM_SCORE[c.chem.level] ?? 0);
+    const nowScore = Math.max(-3, Math.min(3, Math.round(safeNum(c.chemNow ? c.chemNow.score : (CHEM_SCORE[c.chem.level] ?? 0), 0))));
     const nowLevel = chemLevelOf(nowScore);
     const cells = [-3, -2, -1, 0, 1, 2, 3].map(v => `<span class="iw-chem-cell${(nowScore > 0 && v > 0 && v <= nowScore) || (nowScore < 0 && v < 0 && v >= nowScore) || (v === 0) ? ' on' : ''}${v < 0 ? ' neg' : (v > 0 ? ' pos' : ' mid')}"></span>`).join('');
     return `<div class="iw-chem-wrap">
@@ -1180,12 +1204,16 @@ const wishTools = (kind) => (WISH_BUSY
 const FEAR_POWER = { 1: 'слабый', 2: 'сильный', 3: 'очень сильный' };
 
 function renderFears(c, L) {
-    const items = (c.fears || []).map((f, i) => `
-      <li class="iw-fear iw-fs-${f.strength}${f.status !== 'active' ? ' ' + f.status : ''}">
+    const items = (c.fears || []).map((f, i) => {
+        const fs = Math.max(1, Math.min(3, Math.round(safeNum(f.strength, 1))));
+        const st = f.status === 'realized' || f.status === 'gone' ? f.status : 'active';
+        return `
+      <li class="iw-fear iw-fs-${fs}${st !== 'active' ? ' ' + st : ''}">
         <span class="iw-fear-mark" aria-hidden="true">${icon('ghost')}</span>${simsIco('f', f.text, 'iw-si-fear')}
-        <span class="iw-fear-text">${ce(f.text)}${f.status === 'realized' ? ' <b class="iw-tag">Сбылся</b>' : ''}${f.status === 'gone' ? ' <b class="iw-tag">Прошёл</b>' : ''}${f.status !== 'active' ? `<br><button type="button" class="iw-claim iw-fear-cross" data-iw-fear-cross="${i}" title="${f.status === 'realized' ? 'Страх сбылся — вычеркнуть его из списка' : 'Страх прошёл — вычеркнуть его из списка'}">${icon('check')}<span>Вычеркнуть</span></button>` : ''}</span>
-        <span class="iw-row-tools"><span class="iw-fear-power">${ce(f.level || FEAR_POWER[f.strength])}</span>${delBtn('fears', i)}</span>
-      </li>`).join('');
+        <span class="iw-fear-text">${ce(f.text)}${st === 'realized' ? ' <b class="iw-tag">Сбылся</b>' : ''}${st === 'gone' ? ' <b class="iw-tag">Прошёл</b>' : ''}${st !== 'active' ? `<br><button type="button" class="iw-claim iw-fear-cross" data-iw-fear-cross="${i}" title="${st === 'realized' ? 'Страх сбылся — вычеркнуть его из списка' : 'Страх прошёл — вычеркнуть его из списка'}">${icon('check')}<span>Вычеркнуть</span></button>` : ''}</span>
+        <span class="iw-row-tools"><span class="iw-fear-power">${ce(f.level || FEAR_POWER[fs])}</span>${delBtn('fears', i)}</span>
+      </li>`;
+    }).join('');
     return `
     <section class="iw-block iw-b-fears">
       ${blockHead('fears', esc(L.fears), wishTools('fears'))}
@@ -1235,20 +1263,22 @@ function renderDream(c, L, opts = {}) {
 }
 
 function traitChip(t, i) {
-    const gone = t.kind === 'gone';
-    const acquired = t.kind === 'new' || !!t.kept || (gone && t.was === 'new');
-    const mark = t.kind === 'up' ? '<span class="iw-trait-mark">Усилилась</span>' : (t.kind === 'down' ? '<span class="iw-trait-mark">Слабеет</span>' : (gone ? '<span class="iw-trait-mark">Ушла</span>' : ''));
+    const kind = ['base', 'new', 'up', 'down', 'gone'].includes(t.kind) ? t.kind : 'base';
+    const gone = kind === 'gone';
+    const acquired = kind === 'new' || !!t.kept || (gone && t.was === 'new');
+    const mark = kind === 'up' ? '<span class="iw-trait-mark">Усилилась</span>' : (kind === 'down' ? '<span class="iw-trait-mark">Слабеет</span>' : (gone ? '<span class="iw-trait-mark">Ушла</span>' : ''));
     const tools = gone
         ? `<button type="button" class="iw-trait-tool" data-iw-trait="back:${i}" title="Вернуть черту: событие её не сломало" aria-label="Вернуть черту">${icon('rotate')}</button>`
-        : `${t.kind === 'new' ? `<button type="button" class="iw-trait-tool" data-iw-trait="keep:${i}" title="Сделать постоянной: перенести в основные черты" aria-label="Сделать постоянной">${icon('tobase')}</button>` : ''}${delBtn('traits', i)}`;
-    const left = gone && t.left ? `<span class="iw-trait-left">${t.left > 1 ? 'исчезнет через ' + t.left + ' ' + plural(t.left, 'ответ', 'ответа', 'ответов') : 'исчезнет после следующего ответа'}</span>` : '';
+        : `${kind === 'new' ? `<button type="button" class="iw-trait-tool" data-iw-trait="keep:${i}" title="Сделать постоянной: перенести в основные черты" aria-label="Сделать постоянной">${icon('tobase')}</button>` : ''}${delBtn('traits', i)}`;
+    const leftN = Math.max(0, Math.round(safeNum(t.left, 0)));
+    const left = gone && leftN ? `<span class="iw-trait-left">${leftN > 1 ? 'исчезнет через ' + leftN + ' ' + plural(leftN, 'ответ', 'ответа', 'ответов') : 'исчезнет после следующего ответа'}</span>` : '';
     // «Подробнее»: откуда черта у персонажа, а у приобретённой — какое событие её породило.
     const more = [];
     if (t.about) more.push(`<p>${esc(t.about)}</p>`);
-    if (t.why) more.push(`<p class="iw-trait-origin"><b>${t.kind === 'up' ? 'Усилилась' : (t.kind === 'down' ? 'Слабеет' : (gone ? 'Ушла' : 'Появилась'))}:</b> ${ce(t.why)}</p>`);
+    if (t.why) more.push(`<p class="iw-trait-origin"><b>${kind === 'up' ? 'Усилилась' : (kind === 'down' ? 'Слабеет' : (gone ? 'Ушла' : 'Появилась'))}:</b> ${ce(t.why)}</p>`);
     if (!more.length) more.push(`<p class="iw-muted">${acquired ? 'Подробности появятся после следующего разбора.' : 'Откуда эта черта, станет ясно после разбора «Всё сразу» или «Лорбук».'}</p>`);
     return `
-      <span class="iw-trait iw-k-${t.kind}${acquired ? ' iw-acquired' : ''}">
+      <span class="iw-trait iw-k-${kind}${acquired ? ' iw-acquired' : ''}">
         <span class="iw-trait-head">
         <details class="iw-trait-det">
           <summary class="iw-trait-name" title="Подробнее о черте">${simsIco('t', t.name, 'iw-si-trait')}<span class="iw-trait-label">${ce(t.name)}</span><span class="iw-trait-chev" aria-hidden="true">${icon('chevron')}</span>${mark}</summary>
@@ -1399,7 +1429,7 @@ function renderTraits(c, L) {
 
 function renderChronicle(c, L) {
     const items = (c.log || []).map(e => `
-      <li class="iw-log iw-ev-${e.type}">
+      <li class="iw-log iw-ev-${safeCls(e.type, 'note')}">
         <span class="iw-log-icon">${icon(EVENT_ICONS[e.type] || 'star')}</span>
         <span class="iw-log-body"><b>${esc(eventTitle(e))}</b> ${ce(e.text)}</span>
         ${e.m !== null && e.m !== undefined ? `<span class="iw-log-at">#${esc(e.m)}</span>` : ''}
@@ -1415,13 +1445,17 @@ function renderChronicle(c, L) {
 export function buffNotes(c, key) {
     const list = (c && c.buffs) || [];
     if (!list.length) return '';
-    return `<div class="iw-notes" role="list">${list.map((b, i) => `
+    return `<div class="iw-notes" role="list">${list.map((b, i) => {
+        const leftN = Math.max(0, Math.round(safeNum(b.left, 0)));
+        const costN = Math.max(0, Math.round(safeNum(b.cost, 0)));
+        return `
       <div class="iw-note iw-note-${b.kind === 'event' || b.kind === 'gift' ? b.kind : 'buff'}" role="listitem" style="--iw-tilt:${(i % 2 ? 1 : -1) * (1 + (i % 3) * 0.6)}deg">
         <span class="iw-note-pin" aria-hidden="true"></span>
         <span class="iw-note-ico">${icon(b.icon || (b.kind === 'event' ? 'sparkle' : 'potion'))}</span>
-        <span class="iw-note-body"><b>${ce(b.title)}</b><small>${b.kind === 'event' ? 'случится в следующем ответе' : b.kind === 'gift' ? 'подарит в ближайшей сцене' : `действует ещё ${b.left} ${plural(b.left, 'ответ', 'ответа', 'ответов')}`}</small></span>
-        <button type="button" class="iw-note-x" data-iw-unbuy="${esc(key)}:${esc(b.id)}" title="Отменить — монеты вернутся${b.cost ? ` (${b.cost})` : ''}" aria-label="Отменить">${icon('x')}</button>
-      </div>`).join('')}</div>`;
+        <span class="iw-note-body"><b>${ce(b.title)}</b><small>${b.kind === 'event' ? 'случится в следующем ответе' : b.kind === 'gift' ? 'подарит в ближайшей сцене' : `действует ещё ${leftN} ${plural(leftN, 'ответ', 'ответа', 'ответов')}`}</small></span>
+        <button type="button" class="iw-note-x" data-iw-unbuy="${esc(key)}:${esc(b.id)}" title="Отменить — монеты вернутся${costN ? ` (${costN})` : ''}" aria-label="Отменить">${icon('x')}</button>
+      </div>`;
+    }).join('')}</div>`;
 }
 
 
@@ -1439,13 +1473,18 @@ export function renderShop(c, theme, key, { shopBusy = false, purse = null, pers
     const own = !!c.persona; // лавка персоны игрока — только памятные вещи для неё
     const L = themeLabels(theme, genderOf(c.g, c.name, c.who));
     const pts = purse ?? (c.points || 0);
-    const row = r => `
-      <li class="iw-reward iw-rk-${r.kind}${pts < r.cost || buyBlock(c, r.kind, buyOne) ? ' locked' : ''}${r.pinned ? ' pinned' : ''}">
+    const row = r => {
+        const rCost = Math.max(0, Math.round(safeNum(r.cost, 0)));
+        const rTurns = Math.max(0, Math.round(safeNum(r.turns, 0)));
+        const rKind = safeCls(r.kind, 'buff');
+        return `
+      <li class="iw-reward iw-rk-${rKind}${pts < rCost || buyBlock(c, r.kind, buyOne) ? ' locked' : ''}${r.pinned ? ' pinned' : ''}">
         <span class="iw-rw-ico iw-rw-big">${icon(r.icon || 'gift')}</span>
-        <span class="iw-rw-body"><b class="iw-rw-title">${ce(r.title)}</b>${r.forUser ? `<span class="iw-rw-for">для ${esc(personaName || 'тебя')}</span>` : ''}<span class="iw-rw-desc">${ce(r.desc || r.effect || '')}</span>${r.kind === 'buff' ? `<span class="iw-rw-kind">действует ${r.turns} ${plural(r.turns, 'ответ', 'ответа', 'ответов')}</span>` : ''}</span>
+        <span class="iw-rw-body"><b class="iw-rw-title">${ce(r.title)}</b>${r.forUser ? `<span class="iw-rw-for">для ${esc(personaName || 'тебя')}</span>` : ''}<span class="iw-rw-desc">${ce(r.desc || r.effect || '')}</span>${r.kind === 'buff' ? `<span class="iw-rw-kind">действует ${rTurns} ${plural(rTurns, 'ответ', 'ответа', 'ответов')}</span>` : ''}</span>
         <button type="button" class="iw-mini iw-shop-pin${r.pinned ? ' on' : ''}" data-iw-shop-pin="${esc(r.id)}" title="${r.pinned ? 'Закреплено: останется в лавке при «Подобрать заново» и после разборов — можно купить позже. Нажми, чтобы открепить' : 'Закрепить: награда не пропадёт при «Подобрать заново», можно купить позже'}" aria-pressed="${!!r.pinned}">${icon(r.pinned ? 'pin' : 'unpin')}</button>
-        <button type="button" class="iw-buy" data-iw-buy="${esc(r.id)}"${pts < r.cost || buyBlock(c, r.kind, buyOne) ? ' disabled' : ''} title="${esc(buyBlock(c, r.kind, buyOne) || (pts < r.cost ? 'Не хватает очков' : 'Купить'))}">${icon(currencyIcon(theme))}<span>${r.cost}</span></button>
+        <button type="button" class="iw-buy" data-iw-buy="${esc(r.id)}"${pts < rCost || buyBlock(c, r.kind, buyOne) ? ' disabled' : ''} title="${esc(buyBlock(c, r.kind, buyOne) || (pts < rCost ? 'Не хватает очков' : 'Купить'))}">${icon(currencyIcon(theme))}<span>${rCost}</span></button>
       </li>`;
+    };
     // купленное уходит с полки: действующее висит листочком, памятная вещь — уже на витрине
     const active = new Set((c.buffs || []).map(b => b.id));
     // памятная вещь уходит с полки, когда она уже есть у того, кому её сейчас покупают
@@ -1522,48 +1561,67 @@ function renderShowcase({ state, theme, got = [], sel = '', fold = {}, art = tru
     const cards = false;
     const isOpen = k => (fold && fold[k] !== undefined ? !!fold[k] : CASE_FOLD_DEFAULT[k]);
     const list = (Array.isArray(got) ? got : []).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
-    const stars = (t, word = true) => `<span class="iw-case-stars iw-tier-${t}" title="${esc(TIER_NAMES_RU[t] || '')}">${Array.from({ length: TIER_STARS[t] || 1 }, () => icon('star')).join('')}${word ? `<em>${esc(TIER_NAMES_RU[t] || '')}</em>` : ''}</span>`;
-    const kindTag = a => (a.kind && ACH_KINDS[a.kind] ? `<span class="iw-ach-kind iw-ach-${a.kind}">${esc(ACH_KINDS[a.kind])}</span>` : '');
-    const pic = x => (art && x.art ? `<span class="iw-case-art" aria-hidden="true">${x.art}</span>` : `<span class="iw-case-ico">${simsPict(x.icon || 'gift') || pictIcon(x.icon || 'gift')}</span>`);
+    const stars = (t, word = true) => {
+        const tier = t === 'gold' || t === 'silver' || t === 'bronze' ? t : 'bronze';
+        return `<span class="iw-case-stars iw-tier-${tier}" title="${esc(TIER_NAMES_RU[tier] || '')}">${Array.from({ length: TIER_STARS[tier] || 1 }, () => icon('star')).join('')}${word ? `<em>${esc(TIER_NAMES_RU[tier] || '')}</em>` : ''}</span>`;
+    };
+    const kindTag = a => (a.kind && Object.hasOwn(ACH_KINDS, a.kind) ? `<span class="iw-ach-kind iw-ach-${esc(a.kind)}">${esc(ACH_KINDS[a.kind])}</span>` : '');
+    const safeArt = x => (art && x && x.art ? cleanArt(x.art, x.key || 'art') : '');
+    const pic = x => {
+        const svg = safeArt(x);
+        return svg ? `<span class="iw-case-art" aria-hidden="true">${svg}</span>` : `<span class="iw-case-ico">${simsPict(x.icon || 'gift') || pictIcon(x.icon || 'gift')}</span>`;
+    };
     const achDel = a => `<button type="button" class="iw-mini iw-case-x" data-iw-achdel="${esc(a.id)}" title="Убрать с витрины" aria-label="Убрать с витрины">${icon('x')}</button>`;
     const achMeta = a => `${a.scene ? `<span>${esc(a.scene)}</span>` : ''}${a.mes !== undefined ? `<span>сообщение #${esc(a.mes)}</span>` : ''}`;
     const owner = x => (x.pending ? `${esc(x.owner)} подарит в ближайшей сцене` : (x.gift ? `подарок · ${esc(x.desc && /^Подарок от ([^:]+)/.test(x.desc) ? x.desc.match(/^Подарок от ([^:]+)/)[1] : x.owner)}` : `в коллекции: ${esc(x.owner)}`));
     const itemDesc = x => (x.gift && x.desc ? x.desc.replace(/^Подарок от [^:]+:?\s*/, '') : x.desc);
     // столбиком: тег — сразу у названия
-    const achRow = a => `
-      <li class="iw-reward iw-case-row iw-case-ach iw-tier-${a.tier}${sel === `a:${a.id}` ? ' on' : ''}">
+    const achRow = a => {
+        const tier = a.tier === 'gold' || a.tier === 'silver' || a.tier === 'bronze' ? a.tier : 'bronze';
+        return `
+      <li class="iw-reward iw-case-row iw-case-ach iw-tier-${tier}${sel === `a:${a.id}` ? ' on' : ''}">
         <span class="iw-case-ico">${achIcon(a.icon)}</span>
-        <span class="iw-rw-body"><span class="iw-case-titleline"><b class="iw-rw-title">${ce(a.title)}</b>${kindTag(a)}</span>${a.desc ? `<span class="iw-rw-desc">${ce(a.desc)}</span>` : ''}<span class="iw-rw-kind">${stars(a.tier)}${achMeta(a)}</span></span>
+        <span class="iw-rw-body"><span class="iw-case-titleline"><b class="iw-rw-title">${ce(a.title)}</b>${kindTag(a)}</span>${a.desc ? `<span class="iw-rw-desc">${ce(a.desc)}</span>` : ''}<span class="iw-rw-kind">${stars(tier)}${achMeta(a)}</span></span>
         ${achDel(a)}
       </li>`;
+    };
     const itemRow = (x, cls) => `
-      <li class="iw-reward ${cls} iw-case-row${art && x.art ? ' iw-has-art' : ''}${x.pending ? ' iw-case-pending' : ''}">
+      <li class="iw-reward ${cls} iw-case-row${safeArt(x) ? ' iw-has-art' : ''}${x.pending ? ' iw-case-pending' : ''}">
         ${pic(x)}
         <span class="iw-rw-body"><b class="iw-rw-title">${ce(x.title)}</b>${itemDesc(x) ? `<span class="iw-rw-desc">${ce(itemDesc(x))}</span>` : ''}<span class="iw-rw-kind">${owner(x)}</span>${drawBtn(x, art, artBusy)}</span>
       </li>`;
     // сеткой: значок, название и ранг; нажала — плитка раскрывается во всю строку
-    const achTile = a => `
-      <li class="iw-case-cell iw-case-ach iw-tier-${a.tier}"><details class="iw-case-tile" data-iw-tile="a:${esc(a.id)}"${sel === `a:${a.id}` ? ' open' : ''}>
-        <summary class="iw-case-tile-sum"><span class="iw-case-ico">${achIcon(a.icon)}</span><span class="iw-case-tile-name">${ce(a.title)}</span>${stars(a.tier, false)}</summary>
-        <div class="iw-case-tile-more"><div class="iw-case-tile-tags">${stars(a.tier)}${kindTag(a)}</div>${a.desc ? `<p class="iw-case-tile-desc">${ce(a.desc)}</p>` : ''}<div class="iw-case-tile-meta">${achMeta(a)}${achDel(a)}</div></div>
+    const achTile = a => {
+        const tier = a.tier === 'gold' || a.tier === 'silver' || a.tier === 'bronze' ? a.tier : 'bronze';
+        return `
+      <li class="iw-case-cell iw-case-ach iw-tier-${tier}"><details class="iw-case-tile" data-iw-tile="a:${esc(a.id)}"${sel === `a:${a.id}` ? ' open' : ''}>
+        <summary class="iw-case-tile-sum"><span class="iw-case-ico">${achIcon(a.icon)}</span><span class="iw-case-tile-name">${ce(a.title)}</span>${stars(tier, false)}</summary>
+        <div class="iw-case-tile-more"><div class="iw-case-tile-tags">${stars(tier)}${kindTag(a)}</div>${a.desc ? `<p class="iw-case-tile-desc">${ce(a.desc)}</p>` : ''}<div class="iw-case-tile-meta">${achMeta(a)}${achDel(a)}</div></div>
       </details></li>`;
+    };
     const itemTile = (x, cls) => `
       <li class="iw-case-cell ${cls}${x.pending ? ' iw-case-pending' : ''}"><details class="iw-case-tile" data-iw-tile="i:${esc(x.key)}:${x.i ?? 'p'}:${esc(x.title)}"${sel === `i:${x.key}:${x.i ?? 'p'}:${x.title}` ? ' open' : ''}>
         <summary class="iw-case-tile-sum">${pic(x)}<span class="iw-case-tile-name">${ce(x.title)}</span></summary>
         <div class="iw-case-tile-more">${itemDesc(x) ? `<p class="iw-case-tile-desc">${ce(itemDesc(x))}</p>` : ''}<div class="iw-case-tile-meta"><span>${owner(x)}</span></div>${drawBtn(x, art, artBusy)}</div>
       </details></li>`;
     // карточками по две в ряд: крупная картинка сверху, под ней всё о вещи
-    const achCard = a => `
-      <li class="iw-case-card iw-case-ach iw-tier-${a.tier}">
+    const achCard = a => {
+        const tier = a.tier === 'gold' || a.tier === 'silver' || a.tier === 'bronze' ? a.tier : 'bronze';
+        return `
+      <li class="iw-case-card iw-case-ach iw-tier-${tier}">
         <span class="iw-case-card-pic">${achIcon(a.icon)}</span>
-        <span class="iw-case-card-body"><b class="iw-rw-title">${ce(a.title)}</b>${stars(a.tier)}${kindTag(a)}${a.desc ? `<span class="iw-rw-desc">${ce(a.desc)}</span>` : ''}<span class="iw-case-card-meta">${achMeta(a)}</span></span>
+        <span class="iw-case-card-body"><b class="iw-rw-title">${ce(a.title)}</b>${stars(tier)}${kindTag(a)}${a.desc ? `<span class="iw-rw-desc">${ce(a.desc)}</span>` : ''}<span class="iw-case-card-meta">${achMeta(a)}</span></span>
         ${achDel(a)}
       </li>`;
-    const itemCard = (x, cls) => `
-      <li class="iw-case-card ${cls}${art && x.art ? ' iw-has-art' : ''}${x.pending ? ' iw-case-pending' : ''}">
-        <span class="iw-case-card-pic">${art && x.art ? `<span class="iw-case-art" aria-hidden="true">${x.art}</span>` : (simsPict(x.icon || 'gift') || pictIcon(x.icon || 'gift'))}</span>
+    };
+    const itemCard = (x, cls) => {
+        const svg = safeArt(x);
+        return `
+      <li class="iw-case-card ${cls}${svg ? ' iw-has-art' : ''}${x.pending ? ' iw-case-pending' : ''}">
+        <span class="iw-case-card-pic">${svg ? `<span class="iw-case-art" aria-hidden="true">${svg}</span>` : (simsPict(x.icon || 'gift') || pictIcon(x.icon || 'gift'))}</span>
         <span class="iw-case-card-body"><b class="iw-rw-title">${ce(x.title)}</b>${itemDesc(x) ? `<span class="iw-rw-desc">${ce(itemDesc(x))}</span>` : ''}<span class="iw-rw-kind">${owner(x)}</span>${drawBtn(x, art, artBusy)}</span>
       </li>`;
+    };
     const ul = (rows, f, cls = '') => `<ul class="iw-list iw-rewards${grid ? ' iw-case-grid' : ''}" lang="ru">${rows.map(x => f(x, cls)).join('')}</ul>`;
     const tiers = ['gold', 'silver', 'bronze'].map(tier => {
         const rows = list.filter(a => (a.tier || 'bronze') === tier);
@@ -2297,7 +2355,7 @@ export function renderToast(ev, theme) {
     <div class="iw-toast-kicker">${esc(toastKicker(theme, 'achievement', 'Достижение!'))}</div>
     <div class="iw-toast-who">${esc(ev.text)}</div>
     ${ev.desc ? `<div class="iw-toast-text">${esc(ev.desc)}</div>` : ''}
-    <div class="iw-ach-tierline">${Array.from({ length: TIER_STARS[tier] }, () => icon('star')).join('')}<span>${esc(TIER_NAMES_RU[tier])}${ev.kind && ACH_KINDS[ev.kind] ? ` · ${esc(ACH_KINDS[ev.kind])}` : ''}</span></div>
+    <div class="iw-ach-tierline">${Array.from({ length: TIER_STARS[tier] }, () => icon('star')).join('')}<span>${esc(TIER_NAMES_RU[tier])}${ev.kind && Object.hasOwn(ACH_KINDS, ev.kind) ? ` · ${esc(ACH_KINDS[ev.kind])}` : ''}</span></div>
   </div>
   <button type="button" class="iw-toast-close" aria-label="Закрыть">${icon('x')}</button>
 </div>`;
@@ -2305,7 +2363,7 @@ export function renderToast(ev, theme) {
     const RK = { whisper: 'Шепчутся', report: 'Донесение', dialog: 'Подслушано', news: 'В газете', herald: 'Объявление', post: 'В сети', note: 'Записка' };
     const kicker = ev.type === 'rumor' && ev.rumor && RK[ev.rumor.form] ? RK[ev.rumor.form] : toastKicker(theme, ev.type, eventTitle(ev));
     return `
-<div class="iw-toast-card iw-ev-${ev.type}" role="status">
+<div class="iw-toast-card iw-ev-${safeCls(ev.type, 'note')}" role="status">
   <span class="iw-tape" aria-hidden="true"></span>
   <span class="iw-toast-icon">${pictIcon(ev.icon || EVENT_ICONS[ev.type] || 'star')}</span>
   <div class="iw-toast-body">
@@ -2337,8 +2395,10 @@ export function renderInfobarHtml(model, theme, open = false, tab = '') {
         if (show.events !== false && clock.today && clock.today.length) parts.push(`<span class="iw-ib-today">${calIcon(clock.today[0].kind)}<span>${esc(clockEventText(clock.today[0]))}${clock.today.length > 1 ? ` +${clock.today.length - 1}` : ''}</span></span>`);
     }
     const faces = show.moods !== false ? cast.filter(p => p.mood || p.rel).map(p => {
-        const style = p.face2 ? ` style="--face-bg2: var(--fb-${p.face2}); --face-ink2: var(--fi-${p.face2})"` : '';
-        const chip = `<span class="iw-ib-who iw-face-${esc(p.face || 'neutral')}${p.persona ? ' iw-ib-me' : ''}" title="${esc(`${p.name} — ${p.mood}`)}"${style}>${faceIcon(p.face || 'neutral', '', true)}<span class="iw-ib-name">${esc(ibShortName(p.name))}</span><span class="iw-ib-mood">${esc(p.mood)}</span></span>`;
+        const face = safeFace(p.face);
+        const face2 = p.face2 ? safeFace(p.face2, '') : '';
+        const style = face2 ? ` style="--face-bg2: var(--fb-${face2}); --face-ink2: var(--fi-${face2})"` : '';
+        const chip = `<span class="iw-ib-who iw-face-${face}${p.persona ? ' iw-ib-me' : ''}" title="${esc(`${p.name} — ${p.mood}`)}"${style}>${faceIcon(face, '', true)}<span class="iw-ib-name">${esc(ibShortName(p.name))}</span><span class="iw-ib-mood">${esc(p.mood)}</span></span>`;
         // справа от героя — его шкалы дружбы и романтики к тебе (ноль посередине, как в дневнике)
         const mini = (cls, ic, label, v) => {
             const n = Math.max(-100, Math.min(100, Math.round(Number(v) || 0)));
