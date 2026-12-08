@@ -266,9 +266,11 @@ export function addMinutes(cal, t, n) {
 }
 
 // Следующий день (или этот же, если час ещё не наступил — when same) в заданный час.
-export function atHour(cal, t, hour, { nextDay = false } = {}) {
+export function atHour(cal, t, hour, { nextDay = false, sameDay = false } = {}) {
     let day = dayIndex(cal, t);
-    if (nextDay || int(t.h) * 60 + int(t.mi) >= hour * 60) day += 1;
+    const curMin = int(t.h) * 60 + int(t.mi);
+    if (sameDay && (curMin >= hour * 60 || (hour >= 22 && int(t.h) < 4))) return normTime(cal, t);
+    if (nextDay || curMin >= hour * 60) day += 1;
     return Object.assign(fromDayIndex(cal, day), { h: hour, mi: 0 });
 }
 
@@ -440,39 +442,73 @@ export function partWordHour(text) {
     return best ? best.h : null;
 }
 
-// Будущее время в той же фразе: это план, а не скачок времени.
-const FUTURE_RE = /(исполнит|будет|будут|состоит|наступит|приедет|приедут|начнет|начнется|закончит|вернется|вернет|уедет|придет|придется|планир|собира|обеща|will |going to)/;
+// Будущее время или модальный план в той же фразе: это план/мысль, а не скачок времени.
+const FUTURE_RE = /(исполнит|будет|будут|состоит|наступит|приедет|приедут|начнет|начнется|закончит|вернется|вернет|уедет|придет|придется|планир|собира|обеща|надо|нужно|долж|пора|успе|смож|хот|захоч|постара|наде|will |going to|have to|need to|must |should |want to|plan to)/;
+const PAST_RU_RE = /(^|[^а-я])[а-я]{2,}(?:л|ла|ло|ли|лся|лась|лись)(?=[^а-я]|$)/;
+const BACKSTORY_BEFORE_RE = /(?:с\s+тех\s+пор|с\s+момента|со\s+дня|с\s+того\s+дня|с\s+тех\s+времени|тогда\s+уже)\s*$/;
+const BACKSTORY_AFTER_RE = /^\s*(?:,\s*как(?=$|[^а-яёa-z])|(?:^|[^а-яёa-z])с\s+тех\s+пор(?=$|[^а-яёa-z])|(?:^|[^а-яёa-z])с\s+момента(?=$|[^а-яёa-z]))/;
 
-// Возвращает самый большой найденный скачок: { add: минуты } или { at: час, next: true|false }.
+// Границы текущей клаузы вокруг совпадения: чтобы планы в соседнем предложении (или до «, но ») не мешали скачку.
+function skipClause(t, index, len) {
+    const preRaw = t.slice(Math.max(0, index - 80), index);
+    const sentBreak = Math.max(preRaw.lastIndexOf('\n'), preRaw.lastIndexOf('.'), preRaw.lastIndexOf('!'), preRaw.lastIndexOf('?'), preRaw.lastIndexOf('…'), preRaw.lastIndexOf(';'));
+    const preSent = sentBreak >= 0 ? preRaw.slice(sentBreak + 1) : preRaw;
+    const conj = preSent.match(/^[\s\S]*,\s+(?:а|но|однако|зато|и\s+уже)\s+/);
+    const before = conj ? preSent.slice(conj[0].length) : preSent;
+    const postRaw = t.slice(index + len, index + len + 90).split(/[.!?…\n;]/)[0];
+    const postConj = postRaw.search(/,\s+(?:а|но|однако|потом|затем)\s+/);
+    const after = postConj >= 0 ? postRaw.slice(0, postConj) : postRaw;
+    const startOk = /(?:^\s*|[.!?…»"*_)\n—–]\s*)$/.test(t.slice(Math.max(0, index - 20), index));
+    return { before, after, full: before + t.slice(index, index + len) + after, startOk };
+}
+
+// Возвращает самый большой найденный скачок: { add: минуты } или { at: час, next: true|false, same?: true }.
 export function findSkip(text) {
     const t = ' ' + narrativeOnly(plainForClock(text)).toLowerCase().replace(/ё/g, 'е') + ' ';
     let best = null;
     const take = (cand, size) => { if (!best || size > best.size) best = Object.assign({ size }, cand); };
+    const clauseOk = re => {
+        let m;
+        while ((m = re.exec(t))) {
+            const c = skipClause(t, m.index, m[0].length);
+            if (!FUTURE_RE.test(c.full)) return true;
+        }
+        return false;
+    };
     let r;
-    // «через два дня» — скачок, только если с него начинается предложение и это не план на будущее
-    // («то, что через три дня ей исполнится…», «через неделю будет суд» — не скачок)
+    // «через два дня» и «два часа спустя» — скачок, только если с него начинается предложение (или дальше прошедшее время) и это не план на будущее
     const re1 = new RegExp(`(?:через|спустя|after)\\s+(?:${NUM_RE}\\s+)?(?:с\\s+)?${UNIT_RE}`, 'g');
     while ((r = re1.exec(t))) {
-        const startOk = /(?:^\s*|[.!?…»"*_)\n—–]\s*)$/.test(t.slice(Math.max(0, r.index - 20), r.index));
-        const clause = t.slice(r.index, r.index + 90).split(/[.!?…\n]/)[0];
-        if (FUTURE_RE.test(clause)) continue;
-        // посреди фразы — только если дальше прошедшее время («а через час легли спать»)
-        if (!startOk && !/(^|[^а-я])[а-я]{2,}(?:л|ла|ло|ли|лся|лась|лись)(?=[^а-я]|$)/.test(clause.slice(r[0].length))) continue;
+        const c = skipClause(t, r.index, r[0].length);
+        if (FUTURE_RE.test(c.full)) continue;
+        if (!c.startOk && !PAST_RU_RE.test(c.after)) continue;
         const v = numOf(r[1]) * unitMin(r[2]);
         take({ add: v }, v);
     }
     const re2 = new RegExp(`(?:${NUM_RE}\\s+)?${UNIT_RE}\\s+(?:спустя|later)`, 'g');
-    while ((r = re2.exec(t))) { const v = numOf(r[1]) * unitMin(r[2]); take({ add: v }, v); }
+    while ((r = re2.exec(t))) {
+        const c = skipClause(t, r.index, r[0].length);
+        if (FUTURE_RE.test(c.full)) continue;
+        if (!c.startOk && !PAST_RU_RE.test(c.after)) continue;
+        const v = numOf(r[1]) * unitMin(r[2]);
+        take({ add: v }, v);
+    }
     const re3 = new RegExp(`прош(?:ло|ла|ел|ли)\\s+(?:еще\\s+|целых\\s+|почти\\s+)?(?:${NUM_RE}\\s+)?${UNIT_RE}`, 'g');
-    while ((r = re3.exec(t))) { const v = numOf(r[1]) * unitMin(r[2]); take({ add: v }, v); }
-    if (/(через|спустя)\s+полчаса|полчаса\s+спустя|half an hour later/.test(t)) take({ add: 30 }, 30);
-    if (/(через|спустя)\s+четверть\s+часа/.test(t)) take({ add: 15 }, 15);
-    if (/на следующее утро|следующим утром|наутро|утром следующего дня|the next morning|next morning/.test(t)) take({ at: 8, next: true }, 1440);
-    else if (/на следующий день|следующим днем|the next day|next day/.test(t)) take({ at: 12, next: true }, 1440);
-    if (/на следующий вечер|следующим вечером|вечером следующего дня|the next evening|next evening/.test(t)) take({ at: 19, next: true }, 1440);
-    if (/(тем же|этим же|этим)\s+вечером|вечером того же дня|к вечеру|that evening/.test(t)) take({ at: 19 }, 60);
-    if (/(той же|этой же)\s+ночью|к ночи|that night/.test(t)) take({ at: 23 }, 60);
-    if (/к утру|под утро/.test(t)) take({ at: 6 }, 60);
+    while ((r = re3.exec(t))) {
+        const c = skipClause(t, r.index, r[0].length);
+        if (FUTURE_RE.test(c.full)) continue;
+        if (BACKSTORY_BEFORE_RE.test(c.before) || BACKSTORY_AFTER_RE.test(c.after)) continue;
+        const v = numOf(r[1]) * unitMin(r[2]);
+        take({ add: v }, v);
+    }
+    if (clauseOk(/(?:через|спустя)\s+полчаса|полчаса\s+спустя|half an hour later/g)) take({ add: 30 }, 30);
+    if (clauseOk(/(?:через|спустя)\s+четверть\s+часа/g)) take({ add: 15 }, 15);
+    if (clauseOk(/на следующее утро|следующим утром|наутро|утром следующего дня|the next morning|next morning/g)) take({ at: 8, next: true }, 1440);
+    else if (clauseOk(/на следующий день|следующим днем|the next day|next day/g)) take({ at: 12, next: true }, 1440);
+    if (clauseOk(/на следующий вечер|следующим вечером|вечером следующего дня|the next evening|next evening/g)) take({ at: 19, next: true }, 1440);
+    if (clauseOk(/(?:тем же|этим же|этим)\s+вечером|вечером того же дня|к вечеру|that evening/g)) take({ at: 19, same: true }, 60);
+    if (clauseOk(/(?:той же|этой же|этой)\s+ночью|к ночи|that night/g)) take({ at: 23, same: true }, 60);
+    if (clauseOk(/к утру|под утро/g)) take({ at: 6 }, 60);
     if (!best) return null;
     delete best.size;
     // скачки больше 20 лет — скорее всего не про сцену
@@ -483,7 +519,7 @@ export function findSkip(text) {
 export function applySkip(cal, t, skip) {
     if (!skip) return t;
     if (skip.add) return addMinutes(cal, t, skip.add);
-    if (skip.at !== undefined) return atHour(cal, t, skip.at, { nextDay: !!skip.next });
+    if (skip.at !== undefined) return atHour(cal, t, skip.at, { nextDay: !!skip.next, sameDay: !!skip.same });
     return t;
 }
 
@@ -543,14 +579,14 @@ export function advance(cal, cur, texts, { step = 5 } = {}) {
         if (!s) continue;
         const a = applySkip(cal, cur, s);
         const size = toMinutes(cal, a) - toMinutes(cal, cur);
-        if (!skip || size > skip.size) skip = { t: a, size };
+        if (!skip || size > skip.size) skip = { t: a, size, raw: s };
     }
     if (skip && skip.size > 0) {
-        // «прошло два дня. Вечером…» — после скачка на сутки и больше ставим названное время суток
-        if (skip.size >= 1440 && !findStamp(botText, cal)) {
+        // «прошло два дня. Вечером…» — после скачка по длительности ставим названное время суток на целевой день
+        if (skip.size >= 1440 && skip.raw && skip.raw.at === undefined && !findStamp(botText, cal)) {
             const tod = partWordHour(all.join('\n'));
             if (tod !== null) {
-                const at = atHour(cal, skip.t, tod);
+                const at = normTime(cal, Object.assign({}, skip.t, { h: tod, mi: 0 }));
                 const size = toMinutes(cal, at) - toMinutes(cal, cur);
                 if (size > 0) return { t: at, why: 'skip', size };
             }
@@ -672,17 +708,59 @@ export function weekdayHeads(list) {
 export function monthGrid(cal, y, m, marks = []) {
     if (!cal || cal.type === 'days') return null;
     const days = monthDays(cal, y, m);
-    const L = cal.type === 'greg' ? 7 : (cal.weekdays && cal.weekdays.length) || 7;
+    const wdList = cal.type === 'greg' ? [] : (Array.isArray(cal.weekdays) ? cal.weekdays.map(clean).filter(Boolean) : []);
+    const L = cal.type === 'greg' ? 7 : wdList.length || 7;
     const first = dayIndex(cal, { y, m, d: 1 });
-    const lead = cal.type === 'greg' ? ((first + 3) % 7 + 7) % 7 : (cal.weekdays && cal.weekdays.length ? (((first + int(cal.wdShift)) % L) + L) % L : 0);
+    const lead = cal.type === 'greg' ? ((first + 3) % 7 + 7) % 7 : (wdList.length ? (((first + int(cal.wdShift)) % L) + L) % L : 0);
     const cells = [];
     for (let i = 0; i < lead; i++) cells.push(null);
     for (let d = 1; d <= days; d++) cells.push({ d, marks: marks.filter(x => x.m === m && x.d === d) });
     while (cells.length % L) cells.push(null);
     const weeks = [];
     for (let i = 0; i < cells.length; i += L) weeks.push(cells.slice(i, i + L));
-    const heads = cal.type === 'greg' ? ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] : weekdayHeads(cal.weekdays);
+    const heads = cal.type === 'greg' ? ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] : weekdayHeads(wdList);
     return { y, m, title: `${monthName(cal, m)}${cal.type === 'greg' || y !== undefined ? ' ' + y + (cal.era ? ' ' + cal.era : '') : ''}`, heads, weeks };
+}
+
+export function buildCustomCalendar(draft, prevCal = null) {
+    const d = draft && typeof draft === 'object' ? draft : {};
+    const prevMonths = prevCal && prevCal.type === 'custom' && Array.isArray(prevCal.months) ? prevCal.months : [];
+    const months = (Array.isArray(d.months) ? d.months : [])
+        .map(m => (typeof m === 'string' ? { name: m } : m))
+        .map(m => {
+            if (!m || typeof m !== 'object') return null;
+            const name = clean(m.name).slice(0, 40);
+            if (!name) return null;
+            const rawDays = m.days === '' || m.days === null || m.days === undefined ? NaN : Number(m.days);
+            const days = Number.isFinite(rawDays) ? Math.max(1, Math.min(99, Math.round(rawDays))) : 30;
+            const prev = prevMonths.find(p => clean(p && p.name).toLowerCase() === name.toLowerCase() && clean(p && p.gen));
+            let gen = prev ? clean(prev.gen).slice(0, 40) : '';
+            if (!gen) {
+                const ruIdx = MONTHS_RU.indexOf(name.toLowerCase());
+                gen = ruIdx >= 0 ? MONTHS_RU_GEN[ruIdx] : name;
+            }
+            return { name, gen, days };
+        })
+        .filter(Boolean)
+        .slice(0, 24);
+    if (!months.length) return null;
+    const weekdays = (Array.isArray(d.weekdays) ? d.weekdays : [])
+        .map(w => clean(w).slice(0, 30))
+        .filter(Boolean)
+        .slice(0, 14);
+    const holidays = (prevCal && Array.isArray(prevCal.holidays) ? prevCal.holidays : [])
+        .filter(h => h && typeof h === 'object' && !h.rule);
+    const raw = {
+        type: 'custom',
+        name: clean(d.name),
+        era: clean(d.era),
+        months,
+        weekdays,
+        holidays,
+        source: 'user',
+    };
+    if (prevCal && prevCal.wdShift !== undefined) raw.wdShift = prevCal.wdShift;
+    return normCalendar(raw);
 }
 
 // Отметки месяца: праздники (с учётом года и плавающих дат), канонные даты и дни рождения.
@@ -758,7 +836,7 @@ export function buildCalendarPrompt(info, lang = 'русском') {
         'Как НЕЛЬЗЯ: набор случайных слогов («Злыкабр», «Шмурдень», «Квопт»); выдуманные «древние» слова, которые звучат смешно; современные, канцелярские и шуточные слова, каламбуры; уменьшительно-милые формы; созвучия с бранью, частями тела, едой; английские слова транслитом в русском или славянском мире; смесь культур в одном календаре (славянские месяцы, скандинавские дни и японские праздники вместе); одинаковые окончания у всех месяцев ради «стиля»; длинные составные названия («Месяц Великого Хрустального Пробуждения»). Праздник или событие из лорбука не превращай в месяц, а месяц — в праздник. Названия должны нормально склоняться по-русски (gen — правильный родительный падеж) и читаться как из одной книги. Проверь себя: прочитай месяцы подряд — понятно, какое время года у каждого, и ни одно не вызывает улыбки. Если вызывает — замени на простое природное или порядковое.',
         'Для "real": country — двухбуквенный код страны, где идёт история (RU, US, GB, JP…). holidays — 12–20 праздников, которые на самом деле отмечали ИМЕННО в этой стране, в этой среде и именно в год истории: государственные, народные, религиозные, культурные — те, что обычный житель отмечал или хотя бы замечал (выходной, застолье, служба в церкви, школьная линейка); без узкопрофессиональных и редких памятных дат. Для каждого — month и day числами; from/to — годы, если праздник появился или отменён. Праздник с плавающей датой — rule: "easter_o" (от православной Пасхи) или "easter_w" (от западной) с offset в днях, или "nth" с m (месяц), wd (день недели 1–7, 1 — понедельник) и n (какой по счёту, -1 — последний). Действительно многодневный праздник (Масленица, Святки, Ханука, Новый год в Китае) — days: сколько дней; обычный однодневный — без days. about — до 6 слов. Праздники, которых в год истории ещё не было или уже не отмечали, не включай вовсе: в 1996 году нет праздников, учреждённых в 2002-м. Бери то, что замечал обычный житель того места и времени, а не энциклопедию памятных дат; Не добавляй чужие праздники: например, в России 90-х Хэллоуин и католическое Рождество почти не праздновали, а 7 ноября было выходным. Для России и США можно не перечислять общеизвестные — их дневник знает сам; добавь только местные и особые для сеттинга.',
         'Будущее и выдуманные миры: для далёкого будущего исходи из описанного общества (часть старых праздников может исчезнуть, появятся новые — помечай их about «традиция этого мира»); для альтернативной истории — учитывай, что в ней изменилось; для фэнтези — праздники из лорбука, а если их нет, 6–12 правдоподобных для этого мира и его прообраза (урожай, солнцестояние, память героев, религия мира). Для нашего реального мира праздники не выдумывай.',
-        'canon — личные даты из карточки и лорбука, которые важны персонажам: годовщины, дни памяти (например, когда герой ездит на кладбище к матери), свадьба, день знакомства, профессиональные праздники героя. who — чья это дата, name — что за дата, month и day — числами, about — коротко, что в этот день происходит. Только то, что прямо есть в тексте; если нет — пустой список.',
+        'canon — личные даты из карточки и лорбука, которые важны персонажам: годовщины, дни памяти (например, когда герой ездит на кладбище к матери), свадьба, день знакомства, профессиональные праздники героя. НЕ добавляй в canon дни рождения персонажей и НПС (дни рождения дневник ведёт отдельно, только когда герой с ними знаком). who — чья это дата, name — что за дата, month и day — числами, about — коротко, что в этот день происходит. Только то, что прямо есть в тексте; если нет — пустой список.',
         'now — какое сейчас число и время в истории по последним сообщениям: date — "ГГГГ-ММ-ДД" для real, "Г-М-Д" числами для custom (месяц — номер по порядку); старайся ВСЕГДА указать date и time ("ЧЧ:ММ"): если точный день или час не названы прямо, выведи правдоподобную стартовую дату по эпохе, сезону, событиям и времени суток сцены; null возвращай только если вообще невозможно понять даже эпоху или время; day — номер дня истории для "days".',
         'Откуда брать now: сначала — из последних сообщений чата (если там названа дата или она ясно выводится), потом — из первого сообщения, и только если в сообщениях даты нет совсем — из карточки и лорбука. Дата из чата всегда важнее карточки и лорбука.',
         'why — одна короткая фраза, почему такой календарь.',
@@ -786,12 +864,17 @@ function parseLooseDate(raw, cal = null) {
     return st && st.date && st.date.y !== undefined ? st.date : null;
 }
 
+const CANON_BIRTHDAY_RE = /(?:^|[^а-яёa-z])(?:д(?:ень|ня|ню|нем|нём|ни|нях)\s+рождени[яе]|др|birthdays?)(?=$|[^а-яёa-z])/i;
+
 // Разбирает ответ модели про календарь: { calendar, now } (now — уже в виде времени или null).
 export function parseCalendarAnswer(data) {
     const d = data && typeof data === 'object' ? data : {};
     const raw = d.calendar || d;
     const type = String(raw.type || '').toLowerCase();
     const cal = normCalendar(Object.assign({}, raw, { type: type === 'real' ? 'greg' : type, source: 'model' }));
+    if (Array.isArray(cal.holidays)) {
+        cal.holidays = cal.holidays.filter(h => !(h && h.kind === 'canon' && CANON_BIRTHDAY_RE.test(String(h.name || ''))));
+    }
     const now = d.now || {};
     let t = null;
     if (cal.type === 'days') {
@@ -836,6 +919,10 @@ export function dateNamedIn(cal, date, text) {
     return false;
 }
 
+const TIME_CUE_RE = /(?:^|[^\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])|(?:^|[^а-яёa-z0-9])(?:в|около|к|после|до)\s+\d{1,2}\s*(?:час|ч\.?(?=$|[^а-яёa-z0-9])|a\.?m\.?|p\.?m\.?)|\b\d{1,2}\s*(?:a\.?m\.?|p\.?m\.?)\b|(?:полноч[иью]|за\s+полночь|полдень|полудн[яю]|рассвет|на\s+закате|стемнело|смеркалось|рассвело|сумерк|легли?\s+спать|л[её]г\s+спать|легла\s+спать|усн(?:ул[аи]?|[её]м)|заснул[аи]?|проспал[аи]?|переночевал[аи]?|проснул(?:ся|ась|ись)|до\s+утра|до\s+вечера|до\s+ночи|поздно\s+вечером|глубок(?:ой|ую)\s+ноч|midnight|noon|dawn|dusk|sunrise|sunset|tonight|overnight|slept|fell\s+asleep|woke\s+up)/i;
+const normCueText = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[*_`~]/g, '').replace(/\s+/g, ' ').trim();
+const hasTimeOrSkipCue = txt => !!txt && (TIME_CUE_RE.test(txt) || findSkip(txt) !== null || partWordHour(txt) !== null);
+
 // Поправка от модели дневника: scene_time {time, date, flashback}.
 // Обычно время идёт только вперёд и не больше чем на месяц за разбор. Но если дата прямо названа в недавних
 // сообщениях (recent), часы встают на неё — даже если они сильно отстали или убежали вперёд.
@@ -865,11 +952,26 @@ export function sceneTimeFix(cal, cur, st, recent = '') {
         return toMinutes(cal, t) === toMinutes(cal, cur) ? null : t;
     }
     const t = stampToTime(cal, cur, stamp);
-    if (!t || toMinutes(cal, t) <= toMinutes(cal, cur)) return null;
+    const delta = t ? toMinutes(cal, t) - toMinutes(cal, cur) : 0;
+    if (!t || delta <= 0) return null;
     // одно время без даты, которое «перепрыгивает» на полсуток вперёд, — скорее поправка назад, такую не берём
-    if (!stamp.date && toMinutes(cal, t) - toMinutes(cal, cur) > 720) return null;
+    if (!stamp.date && delta > 720) return null;
     // больше месяца за один разбор без прямо названной даты — подозрительно, такую поправку не берём
-    if (toMinutes(cal, t) - toMinutes(cal, cur) > 43200) return null;
+    if (delta > 43200) return null;
+    // без подтверждённой реплики/указания времени в недавнем тексте не даём модели прыгать больше чем на 90 минут
+    const recentText = String(recent || '').trim();
+    if (delta > 90 && (recentText || st.said)) {
+        if (st.said) {
+            const saidNorm = normCueText(st.said);
+            const recentNorm = normCueText(recentText);
+            const inRecent = !recentText || (saidNorm.length >= 3 && recentNorm.includes(saidNorm.slice(0, 60)));
+            if (!inRecent || (!hasTimeOrSkipCue(st.said) && !(stamp.date && dateNamedIn(cal, stamp.date, st.said)))) {
+                return null;
+            }
+        } else if (!hasTimeOrSkipCue(recentText)) {
+            return null;
+        }
+    }
     return t;
 }
 

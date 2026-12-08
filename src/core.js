@@ -442,6 +442,61 @@ function lifeCount(raw) {
 
 export const lifeEmpty = l => !l || !(l.marry || l.kids || l.own || l.when || l.count);
 
+const MINOR_WHO_RE = /(^|[^а-яёa-z])(реб[её]нок|дитя|малыш(?:ка)?|младенец|дошкольн\S*|первоклассн\S*|школьни(?:к|ца)|подросток|малолетн\S*|child|kid|toddler|infant|teen(?:ager)?)(?=$|[^а-яёa-z])/i;
+
+// Возраст персонажа по дате рождения, ageAt или ageSaid с учётом часов/года сцены (null, если неизвестен).
+export function charAge(c, ctx = {}) {
+    if (!c) return null;
+    if (ctx && typeof ctx.age === 'number' && Number.isFinite(ctx.age)) return ctx.age;
+    const validYear = v => v !== null && v !== undefined && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
+    let ref = null;
+    if (ctx && ctx.clock && ctx.clock.cal && ctx.clock.cal.type !== 'days' && ctx.clock.t) ref = ctx.clock.t;
+    else if (ctx && ctx.now && validYear(ctx.now.y)) ref = ctx.now;
+    else if (ctx && validYear(ctx.year)) ref = { y: Number(ctx.year) };
+    else if (ctx && typeof ctx.clockNow === 'string') {
+        const ym = ctx.clockNow.match(/(?:^|[^\d:])(\d{4})(?=$|[^\d:])/);
+        if (ym) ref = { y: Number(ym[1]) };
+    }
+    if (c.born && validYear(c.born.y) && ref && validYear(ref.y)) {
+        let a = Number(ref.y) - Number(c.born.y);
+        if (c.born.m && c.born.d && ref.m && ref.d && (ref.m < c.born.m || (ref.m === c.born.m && ref.d < c.born.d))) a -= 1;
+        if (a >= 0 && a < 200) return a;
+    }
+    if (c.ageAt && typeof c.ageAt.age === 'number' && Number.isFinite(c.ageAt.age)) {
+        if (ref && validYear(ref.y) && validYear(c.ageAt.y) && Number(ref.y) >= Number(c.ageAt.y)) {
+            return c.ageAt.age + (Number(ref.y) - Number(c.ageAt.y));
+        }
+        return c.ageAt.age;
+    }
+    if (typeof c.ageSaid === 'number' && Number.isFinite(c.ageSaid)) return c.ageSaid;
+    return null;
+}
+
+export function isMinor(c, ctx = {}) {
+    const age = charAge(c, ctx);
+    if (age !== null) return age < 18;
+    return !!(c && c.who && MINOR_WHO_RE.test(String(c.who)));
+}
+
+// Родня без романтического контекста: шкалу «Романтика» и романтическое притяжение таким не навязываем.
+export function isKinPlatonically(c) {
+    return !!(c && c.rel && c.rel.formal === 'kin' && !((c.rel.romance || 0) > 0));
+}
+
+// Пропускать ли блок «Брак и дети» (несовершеннолетние без ручных правок, персона игрока, НПС).
+export function shouldSkipLife(c, ctx = {}) {
+    if (!c || c.persona || (ctx && ctx.npc)) return true;
+    if (c.lifeSet || !lifeEmpty(c.life)) return false;
+    return isMinor(c, ctx);
+}
+
+// Пропускать ли обязательный запрос turn_ons/turn_offs (несовершеннолетние и платоническая родня без уже заданных вкусов).
+export function shouldSkipAttraction(c, ctx = {}) {
+    if (!c) return true;
+    if (c.attrSet || (c.likes && c.likes.length) || (c.dislikes && c.dislikes.length)) return false;
+    return isMinor(c, ctx) || isKinPlatonically(c);
+}
+
 export function cleanLife(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const out = {};
@@ -519,7 +574,14 @@ export function isTraitName(name) {
 }
 
 export function thinkingBody(level) {
-    if (!level || level === 'chat') return {};
+    if (!level || level === 'chat' || level === 'off' || level === 'none') return {};
+    return { reasoning: { effort: level } };
+}
+
+// Поле размышлений в зависимости от вида API: OpenRouter ждёт reasoning.effort, стандартный OpenAI-совместимый прокси — reasoning_effort.
+export function thinkingBodyFor(level, apiKind = 'openrouter') {
+    if (!level || level === 'chat' || level === 'off' || level === 'none') return {};
+    if (apiKind === 'openai') return { reasoning_effort: level };
     return { reasoning: { effort: level } };
 }
 
@@ -537,8 +599,8 @@ export function includeBodyWithThinking(body, level) {
     return (t ? t + '\n' : '') + `reasoning:\n  effort: ${level}`;
 }
 
-// Новые версии тоже думают: Gemini 3/4 (Argon), GLM 4.5+ и 5, DeepSeek V3.1+/V4, Kimi K2/K3, Grok 3+, Qwen 3 и т. д.
-export const THINKING_MODEL = /gemini-(2\.5|[3-9])|think|reason|deepseek-(r|v3\.[1-9]|v[4-9])|-r1\b|\bo[134](-|$)|gpt-[5-9]|qwq|qwen-?[3-9]|kimi-k[2-9]|glm-(4\.[5-9]|[5-9])|grok-[3-9]|magistral|claude-(opus|sonnet)-[4-9]|claude-3[.-]7|claude-[a-z-]*thinking/i;
+// Новые версии тоже думают: Gemini 3/4 (Argon), GLM 4.5+ и 5, DeepSeek V3.1+/V4, Kimi K2/K3, Grok 3+, Qwen 3, Claude 3.7/4+/Fable/Opus 4+ и т. д.
+export const THINKING_MODEL = /gemini-(2\.5|[3-9])|think|reason|deepseek-(r|v3\.[1-9]|v[4-9])|-r1\b|\bo[134](-|$)|gpt-[5-9]|qwq|qwen-?[3-9]|kimi-k[2-9]|glm-(4\.[5-9]|[5-9])|grok-[3-9]|magistral|claude-(opus|sonnet)-[4-9]|claude-3[.-]7|claude-[a-z-]*thinking|claude-fable|(?:^|[/-])(?:opus|sonnet)-[4-9]/i;
 export function responseBudget(s, { kind = 'chat', mains = 1, npcs = 0, model = '', boost = 0 } = {}) {
     if (s.budgetMode === 'fixed') return Math.min(TOKENS_MAX, Math.max(TOKENS_MIN, Number(s.responseLength) || 4000));
     const cap = Math.min(TOKENS_MAX, Math.max(2000, Number(s.budgetCap) || 16000));
@@ -615,6 +677,9 @@ export function classifyError(err, { raw = '', cut = false, budget = 0, thinking
     if (/safety|blocked|content.?filter|prohibited|recitation|policy|отказ/.test(low)) return { kind: 'safety', title: 'Модель отказалась отвечать', text: 'Сработал фильтр модели.', hint: 'Попробуй ещё раз или выбери для дневника другую модель.' };
     if (/\b5\d\d\b|overload|unavailable|internal server|bad gateway|timeout|timed out/.test(low)) return { kind: 'server', title: 'Модель сейчас недоступна', text: 'Сервер модели перегружен или не ответил вовремя.', hint: 'Попробуй чуть позже или выбери другую модель.' };
     if (/failed to fetch|network|networkerror|load failed|econn/.test(low)) return { kind: 'network', title: 'Нет связи с моделью', text: 'Запрос не дошёл до модели.', hint: 'Проверь интернет, прокси или адрес API.', settings: true };
+    if ((/\b400\b/.test(low) || /deprecated|unsupported|unknown.*(param|field|arg)|not\s+supported|invalid.*(param|field)/.test(low)) && /(temperature|top_p|top_k|reasoning_effort|reasoning|thinkingconfig|thinking_level|thinking_budget|thinking|extra_body)/.test(low)) {
+        return { kind: 'param', title: 'Модель не приняла параметр запроса', text: 'Модель или прокси отклонили один из параметров (temperature, reasoning или thinking).', hint: 'Попробуй ещё раз — дневник умеет отключать отвергнутые параметры автоматически, либо выбери другую модель/режим размышлений в «Подключении».', settings: true };
+    }
     const empty = !String(raw || '').trim();
     if (/пустой ответ|нет json/.test(low) && (empty || /<\/?think/i.test(raw))) return { kind: 'thinking', title: 'Не хватило запаса на ответ', text: 'Модель потратила весь запас на размышления, и до записи дело не дошло.' + tok, hint: more, settings: true };
     if (/json|испорчен|списка персонажей/.test(low)) return { kind: 'format', title: 'Модель ответила не по форме', text: 'Ответ пришёл, но дневник не смог его прочитать.', hint: 'Попробуй ещё раз. Если повторяется — выбери другую модель для дневника.' + (thinking === 'low' ? '' : ' Думающей модели может не хватать запаса: в «Подключении» поставь «Сколько модели думать» → «коротко».'), settings: thinking !== 'low' };
@@ -762,6 +827,159 @@ export function textAbout(text, name, others = []) {
         if (j > i && j < end) end = j;
     }
     return s.slice(i, end);
+}
+
+// Все секции лорбука или карточки о конкретном персонаже (по массиву записей или склеенному тексту с буллитами «• »).
+// Не обрывается на первом вхождении и не режется на упоминании чужого имени внутри биографии.
+export function loreSectionsFor(lore, name, others = []) {
+    const expandNames = v => {
+        if (!v) return [];
+        if (Array.isArray(v)) return v.flatMap(expandNames);
+        if (typeof v === 'object') return [v.name, ...(Array.isArray(v.aliases) ? v.aliases : [])].map(x => String(x || '').trim()).filter(Boolean);
+        return [String(v).trim()].filter(Boolean);
+    };
+    const targets = expandNames(name).filter(n => n.length >= 2);
+    if (!targets.length || !lore) return '';
+    const othersList = expandNames(others).filter(o => o.length >= 2 && !targets.some(t => sameName(o, t) || namesMatch(o, t)));
+
+    const wordHit = (w, text) => {
+        const nw = normText(w);
+        if (!nw) return false;
+        const low = prepText(text);
+        if (nw.length === 2) return low.includes(' ' + nw + ' ');
+        return mentionedIn(w, low) || nameInText(w, text);
+    };
+    const firstWordOf = n => normText(n).split(' ')[0] || '';
+    const sharedFirst = (n, counterList) => {
+        const fw = firstWordOf(n);
+        return fw.length >= 2 && counterList.some(o => firstWordOf(o) === fw || wordHit(fw, o));
+    };
+    const exactMatch = (list, head) => {
+        const parts = String(head || '').split(/[,;/—–|]+/).map(x => x.replace(/\([^)]*\)/g, '').trim()).filter(Boolean);
+        return list.some(n => {
+            if (parts.some(p => sameName(p, n) || (normText(p).split(' ').length <= 3 && namesMatch(p, n)))) return true;
+            const words = normText(n).split(' ').filter(Boolean);
+            return words.length >= 2 && words.every(w => wordHit(w, head));
+        });
+    };
+    const bodyMatch = (list, text, counterList = othersList) => list.some(n => {
+        const parts = normText(n).split(' ').filter(Boolean);
+        if (!parts.length) return false;
+        if (parts.length === 1) return wordHit(parts[0], text);
+        // для составных имён («Иван Петров») не матчимся по одной фамилии, а при тёзке среди others требуем все слова имени
+        if (sharedFirst(n, counterList)) return parts.every(w => wordHit(w, text));
+        return wordHit(n.split(/\s+/)[0], text);
+    });
+    const firstMentionPos = (list, text, counterList) => {
+        const low = prepText(text);
+        let best = Infinity;
+        for (const n of list) {
+            const parts = normText(n).split(' ').filter(Boolean);
+            if (!parts.length) continue;
+            if (parts.length >= 2 && sharedFirst(n, counterList) && !parts.every(w => wordHit(w, text))) continue;
+            const w = parts[0];
+            const stem = w.length > 4 ? w.slice(0, w.length - 2) : (w.length === 4 ? w.slice(0, 3) : w);
+            const idx = low.indexOf(' ' + stem);
+            if (idx >= 0 && idx < best) best = idx;
+        }
+        return best;
+    };
+    const classifyHead = (head, isProse = false) => {
+        const tExact = exactMatch(targets, head);
+        const oExact = exactMatch(othersList, head);
+        if (tExact && !oExact) return 'target';
+        if (oExact && !tExact) return 'other';
+        if (isProse) {
+            const tp = firstMentionPos(targets, head, othersList);
+            const op = firstMentionPos(othersList, head, targets);
+            if (op <= 30 && op < tp) return 'other';
+            if (tp <= 30 && tp < op) return 'target';
+            return '';
+        }
+        const tLoose = bodyMatch(targets, head, othersList);
+        const oLoose = bodyMatch(othersList, head, targets);
+        if (tLoose && !oLoose) return 'target';
+        if (oLoose && !tLoose) return 'other';
+        return '';
+    };
+
+    const isEntryObj = x => x && typeof x === 'object' && !Array.isArray(x) && (x.content !== undefined || x.keys !== undefined || x.key !== undefined);
+    const entryList = Array.isArray(lore) && lore.some(isEntryObj)
+        ? lore
+        : (!Array.isArray(lore) && typeof lore === 'object' && Object.values(lore).some(isEntryObj) ? Object.values(lore) : null);
+
+    const out = [];
+    const seen = new Set();
+    const push = s => {
+        const t = String(s || '').trim();
+        if (!t || seen.has(t)) return;
+        seen.add(t);
+        out.push(t);
+    };
+
+    if (entryList) {
+        for (const e of entryList) {
+            if (!e || e.disable) continue;
+            const body = String(e.content || '').trim();
+            if (!body) continue;
+            const keys = [].concat(e.name || [], e.comment || [], e.key || [], e.keys || []).map(x => String(x || '').trim()).filter(Boolean);
+            const cls = keys.length ? classifyHead(keys.join(', ')) : '';
+            if (cls === 'target') {
+                const title = [e.comment || e.name, [].concat(e.key || [], e.keys || []).slice(0, 4).join(', ')].filter(Boolean).join(' — ');
+                push(title ? `${title}: ${body}` : body);
+            } else if (cls !== 'other' && bodyMatch(targets, body, othersList)) {
+                push(body);
+            }
+        }
+        return out.join('\n\n');
+    }
+
+    const raw = Array.isArray(lore) ? lore.map(x => String(x || '')).filter(Boolean).join('\n\n') : String(lore || '');
+    if (!raw.trim()) return '';
+    const cleaned = raw.replace(/(?:^|\n)\[(?:Лорбук|Карточка)[^\n\]]*\]\s*/g, '\n\n');
+    const bullets = cleaned.split(/(?:^|\n)(?=•\s)/).map(x => x.trim()).filter(Boolean);
+    if (bullets.some(b => b.startsWith('•'))) {
+        for (const b of bullets) {
+            const plain = b.replace(/^•\s*/, '');
+            const colonIdx = plain.search(/[:\n]/);
+            const head = colonIdx > 0 ? plain.slice(0, colonIdx) : plain.slice(0, 120);
+            const cls = classifyHead(head);
+            if (cls === 'target' || (cls !== 'other' && bodyMatch(targets, plain, othersList))) push(b);
+        }
+        return out.join('\n\n');
+    }
+
+    // Обычная карточка/текст без буллитов: делим по абзацам/заголовкам, а если блок один — по строкам с именами героев
+    let blocks = cleaned.split(/(?:\r?\n){2,}|(?=(?:^|\n)\s*(?:#{1,4}\s|(?:name|имя)\s*:))/i).map(x => x.trim()).filter(Boolean);
+    if (blocks.length <= 1 && othersList.length) {
+        const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const starters = [...targets, ...othersList].map(n => n.split(/\s+/)[0]).filter(w => w.length >= 2).map(escRe);
+        if (starters.length) {
+            const splitRe = new RegExp(`(?:^|\\n)(?=\\s*(?:[-*•]\\s*)?(?:\\*{1,2})?(?:(?:name|имя)\\s*:\\s*)?(?:${starters.join('|')})(?:$|[^а-яёa-z]))`, 'i');
+            const lineBlocks = cleaned.split(splitRe).map(x => x.trim()).filter(Boolean);
+            if (lineBlocks.length > 1) blocks = lineBlocks;
+        }
+    }
+    for (const blk of blocks) {
+        const firstLine = blk.split('\n')[0] || '';
+        const hasDelim = firstLine.includes(':') || /\s[—–]\s/.test(firstLine);
+        const opening = hasDelim
+            ? firstLine.split(/[:—–]/)[0].trim()
+            : (firstLine.split(/[.!?]\s+/)[0] || '').slice(0, 80);
+        const isProse = !hasDelim && normText(opening).split(' ').length > 3;
+        const cls = classifyHead(opening, isProse);
+        if (cls === 'target' || (cls !== 'other' && bodyMatch(targets, blk, othersList))) push(blk);
+    }
+    return out.join('\n\n');
+}
+
+export function resetBornOrientChecks(state) {
+    if (!state || !state.characters) return;
+    for (const c of Object.values(state.characters)) {
+        if (!c) continue;
+        delete c.bornChecked;
+        delete c.orientChecked;
+    }
 }
 export function orientName(key, g) {
     const o = ORIENTS[key];
@@ -1288,8 +1506,15 @@ export function cleanCharacter(raw, opts = {}) {
             about: str(t && t.about, 320),
         })).filter(t => t.name && isTraitName(t.name)).slice(0, MAX_TRAITS);
     }
-    if (raw.chem_now && typeof raw.chem_now === 'object' && raw.chem_now.score !== undefined) {
-        c.chemNow = { score: num(raw.chem_now.score, -3, 3, 0), why: str(raw.chem_now.why, 200) };
+    if (raw.chem_now && typeof raw.chem_now === 'object' && raw.chem_now.score !== undefined && raw.chem_now.score !== null && typeof raw.chem_now.score !== 'boolean' && String(raw.chem_now.score).trim() !== '') {
+        const sv = Number(raw.chem_now.score);
+        if (Number.isFinite(sv)) {
+            c.chemNow = {
+                score: Math.max(-3, Math.min(3, Math.round(sv))),
+                why: str(raw.chem_now.why, 200),
+                ...(raw.chem_now.changed === true || raw.chem_now.changed === 'true' ? { changed: true } : {}),
+            };
+        }
     }
     const tags = v => (Array.isArray(v) ? v : []).map(x => lowerWord(typeof x === 'object' && x ? x.tag || x.name : x, 40)).filter(Boolean).slice(0, 8);
     if (raw.turn_ons !== undefined) c.likes = tags(raw.turn_ons);
@@ -1909,9 +2134,10 @@ export function mergeCharacter(old, fresh, modules, mopts = {}) {
     // возраст из карточки запоминаем один раз — дальше он растёт по часам сцены, а не берётся из карточки заново
     if (fresh.ageSaid && !out.ageAt) out.ageSaid = fresh.ageSaid;
     if (fresh.zodiac && (!fillOnly || !out.zodiac)) out.zodiac = fresh.zodiac;
-    if (fresh.bornNone && !out.born && !out.zodiac) out.bornChecked = true;
+    const loreChecked = !!(mopts.fromLore || mopts.hasLore || mopts.kind === 'all' || mopts.kind === 'lore');
+    if (fresh.bornNone && !out.born && !out.zodiac) out.bornChecked = loreChecked || out.bornChecked === 'lore' ? 'lore' : true;
     if (fresh.orient && !out.orientManual && (!fillOnly || !out.orient)) out.orient = fresh.orient;
-    if (fresh.orientNone && !out.orient) out.orientChecked = true;
+    if (fresh.orientNone && !out.orient) out.orientChecked = loreChecked || out.orientChecked === 'lore' ? 'lore' : true;
     if (!out.g) out.g = 'n';
     out.cycle = fillOnly ? (old.cycle || 1) : ((old && old.cycle ? old.cycle : 0) + 1);
     // раз познакомились лично — это навсегда; поправку игрока (metManual) модель не перебивает
@@ -2002,8 +2228,15 @@ export function mergeCharacter(old, fresh, modules, mopts = {}) {
     if (modules.impression && out.chem && !out.chemNow) out.chemNow = { score: CHEM_SCORE[out.chem.level] ?? 0, why: '' };
     if (modules.impression && fresh.chemNow && out.chemNow && (!fillOnly || !old.chemNow)) {
         const prev = out.chemNow.score;
-        out.chemNow = { score: fresh.chemNow.score, why: fresh.chemNow.why || out.chemNow.why || '' };
-        if (fresh.chemNow.score !== prev) out.chemAt = out.cycle;
+        let nextScore = fresh.chemNow.score;
+        if (old && old.chemNow && !mopts.rebuild) {
+            const cap = (fresh.chemNow.changed && fresh.chemNow.why) ? 2 : 1;
+            const delta = nextScore - prev;
+            if (Math.abs(delta) > cap) nextScore = prev + Math.sign(delta) * cap;
+        }
+        nextScore = Math.max(-3, Math.min(3, nextScore));
+        out.chemNow = { score: nextScore, why: fresh.chemNow.why || out.chemNow.why || '' };
+        if (out.chemNow.score !== prev) out.chemAt = out.cycle;
     }
     // что привлекает — заполняется один раз (или пока пусто); правки игрока модель не трогает
     // «лично ещё не встречались»: заведён по кнопке до первой встречи; первое впечатление снимает пометку
@@ -2143,7 +2376,7 @@ export function applyAnalysis(state, freshList, modules, opts = {}) {
         const heardCount = next.order.filter(k => isShortRecord(next.characters[k])).length;
         const forced = !!(opts.force && opts.force.some(n => String(n).toLowerCase() === String(fresh.name).toLowerCase()));
         if (!oldForMerge && !isPersona && !isMainHero && !forced && (heardOnly ? heardCount >= 12 : counted >= maxChars)) continue;
-        const merged = mergeCharacter(oldForMerge, fresh, modules, { rebuild: !!opts.rebuild, npc: !!(opts.mains && !isPersona && !isMainHero), fillOnly: !!opts.fillOnly });
+        const merged = mergeCharacter(oldForMerge, fresh, modules, { rebuild: !!opts.rebuild, npc: !!(opts.mains && !isPersona && !isMainHero), fillOnly: !!opts.fillOnly, fromLore: !!opts.fromLore, hasLore: !!opts.hasLore, kind: opts.kind });
         if (isPersona) merged.persona = true;
         const evs = diffCharacter(old, merged, modules);
         if (merged.dream) delete merged.dream.event;
@@ -2767,7 +3000,7 @@ export function responseTemplate(modules, manualTurns) {
     if (modules.impression) {
         c.impression = { label: 'каким показался игрок, 1–3 слова', score: 1, why: 'что подумал при встрече', now: 'что думает сейчас', now_score: 1, known: 'если давно знакомы: кто они друг другу', via: 'если связаны через третьего: кто этот персонаж тому, кого знает игрок' };
         c.chem = { level: CHEM_LEVELS.join('|'), why: 'какие черты сходятся или сталкиваются' };
-        c.chem_now = { score: 0, why: 'что сейчас тянет друг к другу или отталкивает' };
+        c.chem_now = { score: 0, changed: false, why: 'что сейчас тянет друг к другу или отталкивает (пиши, только если сдвинулось)' };
         c.rel = { friend: 0, romance: 0, formal: 'none|dating|engaged|married|ex|exspouse|kin|rivals', changed: false, why: '' };
     }
     if (modules.attraction) {
@@ -2858,11 +3091,11 @@ export function buildSystemPrompt(settings, ctx) {
     if (m.ptype !== false) rules.push('orient — сексуальная ориентация: hetero (гетеро), homo (гей или лесбиянка), bi, pan, poly (полисексуальность), omni, ace (асексуальность), demi, gray (грейсексуальность), aro (аромантичность), andro (влечёт к мужчинам), gyne (влечёт к женщинам), queer, fluid, questioning (ищет себя). Пиши её, если она прямо названа в карточке, лорбуке, описании персоны игрока или сам персонаж прямо сказал о ней в чате — на любом языке и любым словом или формой («Orientation: Straight», «Sexuality: bi», «bisexual», «гетеросексуален», «лесбиянка», «openly gay» — всё это прямо названа). Не угадывай по поведению, внешности, стереотипам, по тому, с кем персонаж флиртует или в кого влюблён: влюблённость в человека своего пола ещё не называет ориентацию. Если прямо не названа — orient: "нет". Пиши только для персонажей с no_orient: true и для новых.');
     if (m.ptype !== false) rules.push('born — дата рождения, только если она прямо написана в карточке, лорбуке или (для персоны игрока) в её описании: "ДД.ММ.ГГГГ" или "ДД.ММ". Если даты нет, но назван знак зодиака — верни zodiac (по-русски, например "Скорпион"). Если названа дата без года, но назван возраст, а год истории известен ([Часы сцены] или прямо прописанный в карточке и лорбуке год сеттинга) — вычисли год рождения: born "ДД.ММ.ГГГГ". Если даты нет совсем, но назван возраст и известен год истории — вычисли год рождения и верни born: "ГГГГ" (только год) и age. Если год истории неизвестен — только age (число лет на начало истории). Возраст — только НАСТОЯЩИЙ, сколько лет персонажу на самом деле («ему 30», «тридцатилетний», «родился 300 лет назад»). Кажущийся возраст не возраст: «выглядит на 30», «на вид лет тридцать», «застыл в облике двадцатилетнего» у вампиров, бессмертных, эльфов, духов, андроидов — такое в age и born не бери. Если назван только кажущийся возраст, а настоящего нет — born: "нет", age не пиши. Ничего не выдумывай: если ни даты, ни знака, ни настоящего возраста нет — born: "нет". Пиши эти поля только для персонажей с no_born: true и для новых.');
     if (m.traits) rules.push('traits — 3–6 черт характера. Черта — свойство характера одним прилагательным или коротким словосочетанием («недоверчивый», «вспыльчивый», «упрямый», «заботливый»), а не поступок, роль или отношение к кому-то: «опекает свидетельницу», «любит Еву», «следователь» — НЕ черты. Это касается и приобретённых (kind "new"): новая черта — тоже прилагательное о характере («доверчивее» → «доверчивый», «оттаявший», «ревнивый», «осторожный»), а не процесс или шаг: «учится принимать заботу», «начал доверять», «позволил себе слабость» — НЕ черты; что именно случилось — пиши в why. Если персонаж новый — только kind "base". Характер меняется ТОЛЬКО после по-настоящему значимого события: предательство, измена, потеря, спасение жизни, признание, тяжёлый выбор, крупная победа или провал. В обычной сцене верни черты без изменений. За раз одно изменение: new — появилась, up — усилилась, down — слабеет, gone — черта ушла совсем; в why — какое именно событие. Если событие ломает черту (был доверчив, а ему изменили), верни старую черту с kind "gone" и тут же новую с kind "new" («недоверчивый»). Черты с kind "gone" уже ушли: не возвращай их и не добавляй снова. about — 1–2 предложения, почему эта черта есть у персонажа: для основной — что в его прошлом, воспитании, работе или судьбе (по карточке и лорбуку) её выстроило; для приобретённой — как именно событие её породило. Пиши about только для новых черт и для тех, где стоит no_about: true; у остальных не пиши.');
-    if (m.impression) rules.push(`impression — первое впечатление персонажа об игроке (${user}) при знакомстве — это МНЕНИЕ персонажа, а не описание сцены: label — каким игрок ему показался, 1–3 слова («смелая чудачка», «опасный тип»); why — что персонаж подумал о нём при встрече, его глазами («не полезла к зевакам — уважаю, хоть и дрожит как воробей»), score от -3 до 3. chem — совместимость, как в «Симс»: насколько они подходят друг другу по чертам, типу личности и ценностям; level: amazing (родственные души), good (есть контакт), neutral (ровно), bad (не по душе), awful (как кошка с собакой); why — коротко, какие черты сходятся или сталкиваются. Если по карточке, лорбуку или чату персонаж и игрок уже давно знакомы (родня, друзья, коллеги, пара, супруги, бывшие) — это не первое впечатление: верни impression.known — кто они друг другу, 1–3 слова («супруги», «давние друзья», «бывшие»). known — только про них двоих: что связывает именно этого персонажа и игрока лично и ещё до начала истории. Если они впервые встретились в сообщениях чата или познакомились недавно — known не пиши, это обычное первое впечатление. Если же их связывает третий человек, которого игрок знает (персонаж — лучший друг главного героя, сестра её жениха, коллега её отца), — это не known, а impression.via: кем ЭТОТ персонаж приходится тому третьему, 2–5 слов, с его именем в родительном падеже («лучший друг Вити», «младшая сестра Кирилла»). via описывает самого персонажа, а не игрока («знакомая Кирилла» про игрока — ошибка). Пиши via, только если по карточке, лорбуку или чату персонаж действительно сам связан с этим человеком; не выводи связь через цепочку (если Лёша не знает Кирилла, никакого «через Кирилла» у Лёши быть не может); связи нет — via не пиши.  label и why — каким персонаж видит игрока с учётом их общей истории; chem — сложившаяся совместимость; chem_now — по их нынешним отношениям. Если они незнакомы — known не пиши. chem — это ПЕРВАЯ (или сложившаяся) совместимость, она не меняется: пиши её только при первом знакомстве и для тех, у кого no_chem: true. chem_now — как совместимость складывается сейчас, по событиям чата: score от -3 (сильное отторжение) до 3 (сильное притяжение), why — коротко, что их сейчас сближает или отталкивает. Меняй score постепенно: на 1 за заметное событие (общий риск, забота, флирт, ссора, обман), больше — только после очень сильного; если ничего не случилось — повтори прежний. Если впечатление уже есть — label, score и why не меняй, обновляй только now (что думает об игроке теперь) и now_score (от -3 до 3). Каждый разбор честно оцени, сдвинулось ли отношение: помощь, забота, честность, общее переживание, флирт, который зашёл, — повод подняться на 1; грубость, ложь, предательство — опуститься на 1 и больше. Отношения в долгой истории живые: если сближение идёт, отношение должно расти со временем, а не застревать на одном числе. now — переписывай, как только персонаж узнал или понял об игроке что-то новое (характер, привычки, прошлое, поступки), коротко и конкретно.`);
-    if (m.attraction) rules.push(`turn_ons и turn_offs — что этого персонажа привлекает в других и что отталкивает (как в «Симс»): по 3–8 коротких тегов во множественном числе — телосложение, внешность, приметы, стиль, голос и запах, характер, образ жизни, увлечения («спортивные», «темноволосые», «со шрамами», «низкий голос», «надёжные», «с тёмным прошлым», «грубые»). Бери теги из этого списка, слово в слово: ${Object.entries(ATTRACT_CATALOG).map(([k, v]) => `${k}: ${v.join(', ')}`).join('; ')}. Своё — только если в списке совсем нет подходящего. Выводи из характера, вкусов и истории персонажа. Не дели механически «хорошее нравится, плохое отталкивает»: живых людей часто тянет к «тёмному» (опасные, властные, циничные, с тёмным прошлым) и раздражает «светлое» (слишком правильные, наивные, послушные, жизнерадостные) — если это в характере персонажа, так и пиши; в обоих списках могут быть любые черты характера. Для персонажей с no_attraction: true и для новых — ОБЯЗАТЕЛЬНО напиши оба списка (и для персонажа игрока тоже), даже если в истории о вкусах прямо не сказано: выведи из характера, прошлого, ценностей и того, как он ведёт себя с людьми. У остальных не пиши — они уже сохранены, а игрок мог их поправить. Совместимость (chem) с игроком учитывай и по этим тегам: подходит ли ему игрок внешностью и характером.`);
+    if (m.impression) rules.push(`impression — первое впечатление персонажа об игроке (${user}) при знакомстве — это МНЕНИЕ персонажа, а не описание сцены: label — каким игрок ему показался, 1–3 слова («смелая чудачка», «опасный тип»); why — что персонаж подумал о нём при встрече, его глазами («не полезла к зевакам — уважаю, хоть и дрожит как воробей»), score от -3 до 3. chem — совместимость, как в «Симс»: насколько они подходят друг другу по чертам, типу личности и ценностям; level: amazing (родственные души), good (есть контакт), neutral (ровно), bad (не по душе), awful (как кошка с собакой); why — коротко, какие черты сходятся или сталкиваются. Если по карточке, лорбуку или чату персонаж и игрок уже давно знакомы (родня, друзья, коллеги, пара, супруги, бывшие) — это не первое впечатление: верни impression.known — кто они друг другу, 1–3 слова («супруги», «давние друзья», «бывшие»). known — только про них двоих: что связывает именно этого персонажа и игрока лично и ещё до начала истории. Если они впервые встретились в сообщениях чата или познакомились недавно — known не пиши, это обычное первое впечатление. Если же их связывает третий человек, которого игрок знает (персонаж — лучший друг главного героя, сестра её жениха, коллега её отца), — это не known, а impression.via: кем ЭТОТ персонаж приходится тому третьему, 2–5 слов, с его именем в родительном падеже («лучший друг Вити», «младшая сестра Кирилла»). via описывает самого персонажа, а не игрока («знакомая Кирилла» про игрока — ошибка). Пиши via, только если по карточке, лорбуку или чату персонаж действительно сам связан с этим человеком; не выводи связь через цепочку (если Лёша не знает Кирилла, никакого «через Кирилла» у Лёши быть не может); связи нет — via не пиши.  label и why — каким персонаж видит игрока с учётом их общей истории; chem — сложившаяся совместимость; chem_now — по их нынешним отношениям. Если они незнакомы — known не пиши. chem — это ПЕРВАЯ (или сложившаяся) совместимость, она не меняется: пиши её только при первом знакомстве и для тех, у кого no_chem: true. chem_now — как совместимость складывается сейчас: оценивай ТОЛЬКО самое последнее сообщение относительно текущего chem_now в [Текущем состоянии] (предыдущие сообщения уже учтены — не начисляй за них очки повторно): score от -3 (сильное отторжение) до 3 (сильное притяжение), why — коротко, что именно в последнем сообщении их сейчас сблизило или оттолкнуло. Двигай score постепенно: не больше ±1 за заметное событие (общий риск, забота, флирт, ссора, обман), а ±2 — ТОЛЬКО при по-настоящему переломном событии с changed: true и why; если в последнем сообщении ничего заметного не сдвинулось — chem_now не пиши вовсе. Если впечатление уже есть — label, score и why не меняй, обновляй только now (что думает об игроке теперь) и now_score (от -3 до 3). Каждый разбор честно оцени, сдвинулось ли отношение: помощь, забота, честность, общее переживание, флирт, который зашёл, — повод подняться на 1; грубость, ложь, предательство — опуститься на 1 и больше. Отношения в долгой истории живые: если сближение идёт, отношение должно расти со временем, а не застревать на одном числе. now — переписывай, как только персонаж узнал или понял об игроке что-то новое (характер, привычки, прошлое, поступки), коротко и конкретно.`);
+    if (m.attraction) rules.push(`turn_ons и turn_offs — что этого персонажа привлекает в других и что отталкивает (как в «Симс»): по 3–8 коротких тегов во множественном числе — телосложение, внешность, приметы, стиль, голос и запах, характер, образ жизни, увлечения («спортивные», «темноволосые», «со шрамами», «низкий голос», «надёжные», «с тёмным прошлым», «грубые»). Бери теги из этого списка, слово в слово: ${Object.entries(ATTRACT_CATALOG).map(([k, v]) => `${k}: ${v.join(', ')}`).join('; ')}. Своё — только если в списке совсем нет подходящего. Выводи из характера, вкусов и истории персонажа. Не дели механически «хорошее нравится, плохое отталкивает»: живых людей часто тянет к «тёмному» (опасные, властные, циничные, с тёмным прошлым) и раздражает «светлое» (слишком правильные, наивные, послушные, жизнерадостные) — если это в характере персонажа, так и пиши; в обоих списках могут быть любые черты характера. Для персонажей с no_attraction: true и для новых — ОБЯЗАТЕЛЬНО напиши оба списка (и для персонажа игрока тоже), даже если в истории о вкусах прямо не сказано: выведи из характера, прошлого, ценностей и того, как он ведёт себя с людьми. Детям младше 18 лет и близкой родне без романтики (formal: kin) turn_ons и turn_offs не пиши. У остальных не пиши — они уже сохранены, а игрок мог их поправить. Совместимость (chem) с игроком учитывай и по этим тегам: подходит ли ему игрок внешностью и характером.`);
     if (m.impression) rules.push(`rel — отношения персонажа с игроком (${user}), как шкалы в «Симс 4»: friend — дружба от -100 до 100 (≤ -85 заклятые враги, -85 враги, -60 неприязнь, -35 холодок, -10…18 знакомые, 18 приятели, 35 друзья, 55 хорошие друзья, 75 близкие друзья, 90 лучшие друзья — только после долгой общей истории); romance — романтика от -100 до 100 (≤ -65 отвращение, -65 неприятие, -35 неловкость, около 0 — нет романтики, 8 искра, 20 симпатия, 35 романтический интерес, 52 влюблённость, 72 любовь, 90 родственные души — редко и не быстро); formal — кто они формально: dating (встречаются), engaged (помолвлены), married (супруги), ex (бывшие), exspouse (бывшие супруги), kin (родня), rivals (соперники) или none; met: false — если лично ещё не встречались. Для тех, у кого no_rel: true, и для новых — задай по карточке, лорбуку и всей истории (давние супруги — married и высокие шкалы; подруга — дружба 50–70; бывший, который преследует, — дружба в минусе и formal ex; только познакомились — около 0); rel_guess — прикидка дневника, поправь её. Для остальных оценивай ТОЛЬКО самое последнее сообщение (предыдущие сообщения из [Последние сообщения] уже учтены в [Текущем состоянии] — не начисляй за них очки повторно): обычное продолжение тёплой, нежной или флиртующей сцены без нового сдвига — 0 (тогда rel не пиши вовсе!); обычный заметный момент (помощь, забота, откровенный разговор, удачный флирт, ссора) — сдвиг на 1–3; по-настоящему поворотное событие (первый поцелуй, признание, спасение жизни, предательство) — 5–10 вверх (или до 15–20 вниз при предательстве), и ТОГДА changed: true и why — что именно случилось. Отношения строятся неделями истории, а не за пару реплик: обычные ласковые сообщения не должны быстро толкать шкалу к 50–80. formal меняй только по событию истории (предложение, свадьба, разрыв, развод) — тогда changed: true и why. Ничего не сдвинулось — rel не пиши. Персоне игрока rel не пиши.`);
-    if (settings.modules.life !== false) rules.push(`Брак и дети (как в «Симс») — плоскими полями персонажа: want_marry — хочет ли в брак: yes / maybe (не против) / no / unknown; kids_attitude — как относится к детям вообще: love / neutral / dislike / unknown; want_kids — хочет ли своих детей: want / maybe / no / unknown; kids_when — когда: now / later / never / unknown; kids_count — сколько хотел бы, 0 — неизвестно (если want_kids: no — kids_when и kids_count не пиши); family_why — коротко, откуда такие взгляды. Бери из карточки, лорбука и чата; если не ясно — unknown, не выдумывай. Для персонажей с no_family: true и для новых главных эти поля пиши обязательно — даже если всё unknown; персоне игрока, животным и детям — не пиши. Дальше взгляды меняются только по сильному событию истории (предложение, беременность, рождение, развод, потеря, долгий серьёзный разговор): тогда верни эти поля с новыми значениями, family_changed: true и family_why — что случилось. Без такого события не пиши их.`);
-    if (ctx.clockNow) rules.push('scene_time — часы сцены, только по сообщениям чата (карточка и лорбук здесь не в счёт, даже если там написана другая дата): в запросе есть [Часы сцены] — какое время сейчас по дневнику. Верни scene_time на верхнем уровне JSON, рядом с characters, только если по последним сообщениям ясно, что время стало другим (прямо названо, наступило утро, прошёл вечер, долгая поездка): {"time":"ЧЧ:ММ","date":"ГГГГ-ММ-ДД" или null,"said":"дословный кусок сообщения, где названа дата, до 8 слов, или null","flashback":false}. Если дата прямо названа в последних сообщениях (в отметке, в повествовании, в письме или газете «сегодня», «наступило 9 мая») и она не совпадает с [Часами сцены] — обязательно верни её с said, даже если дневник сильно отстал или убежал вперёд: дата из чата важнее часов дневника. Если время в последних сообщениях не названо — оцени по самим действиям, сколько примерно прошло с [Часов сцены]: короткий разговор — несколько минут, долгий разговор — полчаса и больше, ужин — около часа, дорога — сколько она обычно занимает, сон — до утра; и если по твоей оценке сейчас другое время (разница больше 10 минут) — верни scene_time с этим временем без said. Без прямо названной даты время только идёт вперёд. Дата в прямой речи о будущем или прошлом («в субботу 9 мая у меня…», «помнишь, в марте…») — не сегодняшняя, её не бери. Если сцена — воспоминание о прошлом, верни flashback: true. Если ничего не ясно — не пиши scene_time.');
+    if (settings.modules.life !== false) rules.push(`Брак и дети (как в «Симс») — плоскими полями персонажа: want_marry — хочет ли в брак: yes / maybe (не против) / no / unknown; kids_attitude — как относится к детям вообще: love / neutral / dislike / unknown; want_kids — хочет ли своих детей: want / maybe / no / unknown; kids_when — когда: now / later / never / unknown; kids_count — сколько хотел бы, 0 — неизвестно (если want_kids: no — kids_when и kids_count не пиши); family_why — коротко, откуда такие взгляды. Бери из карточки, лорбука и чата; если не ясно — unknown, не выдумывай. Для персонажей с no_family: true и для новых главных эти поля пиши обязательно — даже если всё unknown; персоне игрока, животным и детям младше 18 лет — не пиши. Дальше взгляды меняются только по сильному событию истории (предложение, беременность, рождение, развод, потеря, долгий серьёзный разговор): тогда верни эти поля с новыми значениями, family_changed: true и family_why — что случилось. Без такого события не пиши их.`);
+    if (ctx.clockNow) rules.push('scene_time — часы сцены, только по сообщениям чата (карточка и лорбук здесь не в счёт, даже если там написана другая дата): в запросе есть [Часы сцены] — какое время сейчас по дневнику. Верни scene_time на верхнем уровне JSON, рядом с characters, ТОЛЬКО если в САМОМ ПОСЛЕДНЕМ обмене репликами реально названы время или дата, явно сменилось время суток (наступило утро, стемнело, ночь), герои легли спать и проснулись, или случился скачок/долгая поездка во времени: {"time":"ЧЧ:ММ","date":"ГГГГ-ММ-ДД" или null,"said":"дословный кусок последнего сообщения с временем/датой/переходом, до 8 слов","flashback":false}. ВСЕГДА заполняй said дословной цитатой, если возвращаешь scene_time. Если дата прямо названа в последних сообщениях (в отметке, в повествовании, в письме или газете «сегодня», «наступило 9 мая») и она не совпадает с [Часами сцены] — обязательно верни её с said: дата из чата важнее часов дневника. Обычный непрерывный разговор, ужин, прогулка или сцена без прямого указания времени уже учтены шагом часов — НЕ выдумывай по ним скачки на часы вперёд и scene_time не пиши. Без прямо названной даты время только идёт вперёд. Дата в прямой речи о будущем или прошлом («в субботу 9 мая у меня…», «помнишь, в марте…») — не сегодняшняя, её не бери. Если сцена — воспоминание о прошлом, верни flashback: true. Если нового указания времени или скачка в последнем обмене нет — не пиши scene_time.');
     else if (ctx.clockMissing) rules.push('scene_time — часы сцены ещё не заведены. Если в карточке, описании или сообщениях чата (включая отметки времени, заголовки сцен, письма или OOC-указания) названы дата, год, день недели или время суток/час — обязательно верни на верхнем уровне JSON, рядом с characters: {"time":"ЧЧ:ММ" или null,"date":"ГГГГ-ММ-ДД" или null,"said":"дословный кусок до 8 слов","flashback":false}. Если ни дата, ни время нигде не угадываются — не пиши scene_time.');
     if (settings.achievements !== false && ctx.messages && ctx.messages.length && !ctx.fillGaps) {
         rules.push(`achievement — достижение, как в Steam. Пиши его на верхнем уровне JSON, рядом с characters, когда сама ситуация «просится» в ачивку. ${achRule(settings)} Поводы: веха сюжета (первая встреча, первый поцелуй, признание, раскрытая тайна, переломный момент); подвиг — кто-то сделал что-то сверх обычного (спас, рискнул, выиграл безнадёжное, провернул дерзкий план); забавная или абсурдная ситуация (нелепый провал, неловкость, комичное совпадение, кто-то уснул на допросе); милый момент (забота, трогательный жест); мрачное (предательство, потеря, жестокий выбор); тайное (герой узнал то, что от него прятали). Обычный разговор, мелкий шаг или повтор того, что уже было, — не повод: тогда achievement не пиши вовсе. Название — как у ачивок в Steam: коротко, остроумно, с характером, можно с иронией, отсылкой или игрой слов («Чай, а не яд», «Мастер неловких пауз», «Не в этот раз, смерть», «Кто здесь?», «Держи дистанцию… не вышло»), а не скучное описание события. desc — что именно случилось, одной фразой, тоже живо, как подпись к ачивке («Пережить ночь в доме, где кто-то ходит по чердаку»). icon — значок ПО СМЫСЛУ события: ${Object.entries({ trophy: 'победа', star: 'первый раз', crown: 'триумф', heart: 'любовь', lips: 'поцелуй', flower: 'ухаживание', gift: 'подарок', cake: 'праздник', cup: 'чай/кофе', potion: 'алкоголь/зелье', shield: 'спасение', flame: 'драка/страсть', key: 'тайна', lock: 'секрет', ghost: 'мистика/страх', eye: 'слежка', letter: 'письмо', scroll: 'договор', book: 'знание', feather: 'стихи', note: 'песня', dice: 'азарт', coin: 'деньги', gem: 'сокровище', sun: 'утро', moon: 'ночь', clock: 'опоздание', chat: 'болтовня', users: 'компания', sparkle: 'чудо', alert: 'опасность', trash: 'провал' }).map(([k, v]) => `${k} — ${v}`).join(', ')}; для смешного, милого и неловкого — лицо: joy, playful, shy, dazed (пьян/оглушён), confused, surprise, tired, angry, sad, fear, love, flirty, guilt, pride, suspicious. kind — характер: story (сюжет), feat (подвиг), funny (забавное), cute (милое), romance (романтика), dark (мрачное), secret (тайное). tier — bronze (обычное), silver (заметное), gold (редкое, меняет историю). Формат: {"title":"","desc":"","icon":"","kind":"","tier":""}.${ctx.achTitles && ctx.achTitles.length ? ` Уже получены (не повторяй и не перефразируй): ${ctx.achTitles.join('; ')}.` : ''}`);
@@ -2900,10 +3133,13 @@ export function buildUserPrompt(ctx, state, modules, onlyKeys) {
     if (ctx.acquainted && ctx.acquainted.length) {
         parts.push(`[Знакомые по предыстории — в сцене их может не быть, но герои знают их давно]\n${ctx.acquainted.join('\n')}`);
     }
-    const current = compactState(state, modules, onlyKeys, { recheckBorn: !!(ctx.fromLore || ctx.kind === 'all' || ctx.kind === 'lore'), mains: ctx.mainNames || [ctx.botName], typeHints: ctx.typeHints || null });
+    const recheckBorn = !!(ctx.fromLore || ctx.kind === 'all' || ctx.kind === 'lore' || ctx.recheckBorn);
+    const hasLore = !!((ctx.loreMain && ctx.loreMain.length) || (ctx.lore && ctx.lore.length) || ctx.hasLore);
+    const ageCtx = { clock: ctx.clock, now: ctx.now, year: ctx.year, clockNow: ctx.clockNow };
+    const current = compactState(state, modules, onlyKeys, { recheckBorn, hasLore, mains: ctx.mainNames || [ctx.botName], typeHints: ctx.typeHints || null, ...ageCtx });
     // типы, определённые раньше по тем же карточкам (другой чат, очищенный дневник) — чтобы не скакали от разбора к разбору
     const hintList = ctx.typeHints ? Object.entries(ctx.typeHints).filter(([n]) => !(state && state.order && state.order.some(k => state.characters[k] && state.characters[k].name === n))).slice(0, 12) : [];
-    // чек-лист: у кого в дневнике пусто — чтобы модель не пропустила (тип, отношения, брак и дети, вкусы)
+    // чек-лист: у кого в дневнике пусто — чтобы модель не пропустила (тип, отношения, брак и дети, вкусы, возраст, ориентация)
     {
         const need = [];
         const mainsList = ctx.mainNames || [ctx.botName];
@@ -2919,9 +3155,11 @@ export function buildUserPrompt(ctx, state, modules, onlyKeys) {
             if (ctx.fillGaps && modules.fears !== false && isMainC && !(c.fears && c.fears.some(f => f.status === 'active'))) miss.push('fears');
             if (ctx.fillGaps && modules.dream !== false && isMainC && !c.dream) miss.push('dream');
             if (modules.ptype !== false && !c.persona && !(c.ptype && c.temper)) miss.push('ptype и temper');
-            if (ctx.fillGaps && modules.attraction !== false && isMainC && !c.attrSet && !(c.likes && c.likes.length) && !(c.dislikes && c.dislikes.length)) miss.push('turn_ons и turn_offs');
+            if (ctx.fillGaps && modules.attraction !== false && isMainC && !c.attrSet && !(c.likes && c.likes.length) && !(c.dislikes && c.dislikes.length) && !shouldSkipAttraction(c, ageCtx)) miss.push('turn_ons и turn_offs');
             if (modules.impression && !c.persona && (!c.rel || c.rel.seeded) && c.impression) miss.push('rel');
-            if (modules.life !== false && isMainC && !c.lifeSet && lifeEmpty(c.life)) miss.push('want_marry, kids_attitude, want_kids, kids_when, kids_count, family_why');
+            if (modules.life !== false && isMainC && !c.lifeSet && lifeEmpty(c.life) && !shouldSkipLife(c, ageCtx)) miss.push('want_marry, kids_attitude, want_kids, kids_when, kids_count, family_why');
+            if (modules.ptype !== false && (!c.born || (!c.born.y && !c.ageAt && !c.ageSaid)) && !c.bornManual && (!c.bornChecked || recheckBorn || (hasLore && c.bornChecked !== 'lore'))) miss.push('born, age');
+            if (modules.ptype !== false && !c.orient && !c.orientManual && (!c.orientChecked || recheckBorn || (hasLore && c.orientChecked !== 'lore'))) miss.push('orient');
             if (miss.length) need.push(`${c.name}: ${miss.join(', ')}`);
         }
         if (need.length) parts.push(`[Нужно дописать в этом ответе — этого ещё нет в дневнике]\n${need.slice(0, 10).join('\n')}\nВерни этих персонажей с этими полями, даже если в сцене у них ничего не поменялось.`);
@@ -2983,9 +3221,11 @@ export function compactState(state, modules, onlyKeys, opts = {}) {
                 if (c.ptype || (hint && hint.ptype)) o.ptype_was = c.ptype || hint.ptype;
                 if (c.temper || (hint && hint.temper)) o.temper_was = c.temper || hint.temper;
             }
-            // при разборе карточки и лорбука дату рождения спрашиваем заново, даже если раньше не нашли
-            if ((!c.born || (!c.born.y && !c.ageAt)) && !c.bornManual && (!c.bornChecked || opts.recheckBorn)) o.no_born = true;
-            if (!c.orient && !c.orientManual && (!c.orientChecked || opts.recheckBorn)) o.no_orient = true;
+            // при разборе карточки и лорбука (или когда лорбук появился впервые) дату рождения и ориентацию спрашиваем заново
+            const needBornLore = opts.hasLore && c.bornChecked !== 'lore';
+            const needOrientLore = opts.hasLore && c.orientChecked !== 'lore';
+            if ((!c.born || (!c.born.y && !c.ageAt)) && !c.bornManual && (!c.bornChecked || opts.recheckBorn || needBornLore)) o.no_born = true;
+            if (!c.orient && !c.orientManual && (!c.orientChecked || opts.recheckBorn || needOrientLore)) o.no_orient = true;
         }
         if (modules.impression && c.impression) o.impression = { label: c.impression.label, score: c.impression.score, now: c.impression.now, now_score: c.impression.nowScore };
         if (modules.impression && c.impression && !c.chem) o.no_chem = true;
@@ -2994,17 +3234,21 @@ export function compactState(state, modules, onlyKeys, opts = {}) {
             if (c.rel && !c.rel.seeded) o.rel = { friend: c.rel.friend || 0, romance: c.rel.romance || 0, formal: c.rel.formal || 'none' };
             else { o.no_rel = true; if (c.rel) o.rel_guess = { friend: c.rel.friend || 0, romance: c.rel.romance || 0, formal: c.rel.formal || 'none' }; }
         }
-        if (modules.impression && c.chem) o.chem_now = { score: c.chemNow ? c.chemNow.score : (CHEM_SCORE[c.chem.level] ?? 0) };
+        if (modules.impression && (c.chem || c.chemNow)) {
+            if (c.chem) o.chem = { level: c.chem.level, ...(c.chem.why ? { why: c.chem.why } : {}) };
+            const cnScore = c.chemNow ? c.chemNow.score : (CHEM_SCORE[c.chem.level] ?? 0);
+            o.chem_now = { score: cnScore, ...(c.chemNow && c.chemNow.why ? { why: c.chemNow.why } : {}) };
+        }
         if (modules.attraction) {
             if ((c.likes && c.likes.length) || (c.dislikes && c.dislikes.length) || c.attrSet) {
                 o.turn_ons = c.likes || [];
                 o.turn_offs = c.dislikes || [];
-            } else o.no_attraction = true;
+            } else if (!shouldSkipAttraction(c, opts)) o.no_attraction = true;
         }
         if (modules.life !== false) {
             if (!c.persona && !npc) {
                 if (!lifeEmpty(c.life)) o.family = { marry: c.life.marry || 'unknown', kids: c.life.kids || 'unknown', own: c.life.own || 'unknown', when: c.life.when || 'unknown', count: c.life.count || 0 };
-                else o.no_family = true;
+                else if (!shouldSkipLife(c, opts)) o.no_family = true;
             }
         }
         return o;
@@ -3450,7 +3694,7 @@ export function loreText(entries, limit = 9000, opts = {}) {
         const secret = loreIsSecret(e);
         if (secret && !loreSecretOpen(e, opts.chatText, opts.names || [])) continue; // нераскрытая тайна — не читаем вовсе
         const title = [e.comment, (e.key || []).slice(0, 4).join(', ')].filter(Boolean).join(' — ');
-        const body = cleanMessageText(e.content, 900);
+        const body = cleanMessageText(e.content, 1800);
         const piece = `• ${secret ? '[ТАЙНА: в чате её уже коснулись, но в записи бери только то, что прямо раскрыто в сообщениях] ' : ''}${title ? title + ': ' : ''}${body}`;
         if (used + piece.length > limit) break;
         out.push(piece);
@@ -3558,20 +3802,56 @@ export function buildMemePrompt(info, lang = 'русском') {
 
 export function buildDreamPrompt(info, c, lang = 'русском') {
     const user = info.userName || 'игрок';
+    const charName = (c && c.name) || info.botName || 'персонаж';
+    const isOtherChar = !info.persona && (info.isCardOwner === false || !!info.dossier);
+    const pastDreams = c && c.dream && Array.isArray(c.dream.history) ? c.dream.history.map(h => h && h.title).filter(Boolean) : [];
     const system = [
         'Ты ведёшь «внутренний мир» персонажа ролевой истории. Придумай заново его мечту всей жизни.',
         `Отвечай ТОЛЬКО JSON, без пояснений. Тексты — на ${lang} языке, коротко.`,
         'Мечта — одна большая личная цель, которая следует из характера, прошлого и ценностей персонажа (по карточке и лорбуку) и из того, что с ним случилось в истории. 3–5 этапов. Если персонаж мрачный или сломленный — мечта может быть тёмной; не делай её шаблонно-светлой.',
         `${user} может быть в мечте только если отношения уже по-настоящему близкие (отношение +2 и выше) и было сильное общее событие. Тогда лучше добавь это в plus («…вместе с ней»), а саму мечту оставь личной.`,
         c && c.dream && c.dream.title ? (info.choices ? `Прошлая мечта «${c.dream.title}» исполнилась — все её этапы пройдены. Новая мечта вырастает из того, каким он стал после этого.` : `Прошлая мечта была: «${c.dream.title}». Предложи другую, но правдивую для персонажа.`) : '',
+        pastDreams.length ? `Ранее уже были мечты (не повторяй их, продолжай личную линию развития): ${pastDreams.join('; ')}.` : '',
         info.choices ? `Предложи ${info.choices} РАЗНЫЕ варианта новой мечты на выбор. Каждая — из личности героя, его жизненной позиции, ценностей, прошлого и того, что случилось в истории. Мечты не должны крутиться вокруг ${user}: это его собственные цели в жизни — дело, призвание, семья, свобода, власть, искупление, знание, дом, месть, творчество и так далее; ${user} может быть разве что в plus у одной из них. Варианты из разных сфер жизни, не пересказ одного и того же.` : '',
         info.persona ? `Это персонаж игрока — ${info.botName}. Придумай мечту ИМЕННО ЕГО, по его описанию и тому, что с ним было в истории. Это не мечта ${user}: ${user} здесь — другой персонаж.` : '',
+        isOtherChar ? `Это отдельный персонаж: ${charName}. Новая мечта ДОЛЖНА принадлежать строго ${charName} — исходя из его роли, возраста, характера и личного лора из [Досье]. Игнорируй чужие сюжетные линии и цели главного героя из [Последние сообщения], если они не касаются лично ${charName}.` : '',
         info.choices ? 'Формат: {"dreams":[{"title":"мечта","plus":"","why":"почему именно она — одной фразой","steps":[{"text":"этап","done":false}]}]}' : 'Формат: {"dream":{"title":"мечта","plus":"","steps":[{"text":"этап","done":false}]}}',
     ].filter(Boolean).join('\n');
     const parts = [];
-    if (info.card) parts.push(`[${info.persona ? 'Описание персоны игрока' : 'Карточка'}: ${info.botName}]\n${info.card}`);
+    if (info.card && !isOtherChar) parts.push(`[${info.persona ? 'Описание персоны игрока' : 'Карточка'}: ${info.botName}]\n${info.card}`);
+    if (isOtherChar && info.dossier) {
+        if (typeof info.dossier === 'string') {
+            parts.push(`[Досье: ${charName}]\n${info.dossier}`);
+        } else if (typeof info.dossier === 'object') {
+            const d = info.dossier;
+            const dLines = [];
+            if (d.who) dLines.push(`Кто: ${d.who}`);
+            if (d.age !== undefined && d.age !== null && d.age !== '') dLines.push(`Возраст: ${d.age}`);
+            if (d.rel) dLines.push(`Связь с главным героем: ${d.rel}`);
+            if (d.relUser) dLines.push(`Связь с ${user}: ${d.relUser}`);
+            if (Array.isArray(d.loreTraits) && d.loreTraits.length) dLines.push(`Черты из лорбука: ${d.loreTraits.join(', ')}`);
+            else if (Array.isArray(d.traits) && d.traits.length) dLines.push(`Черты из лорбука: ${d.traits.join(', ')}`);
+            if (d.cardSnippet || d.card) dLines.push(`Из карточки:\n${d.cardSnippet || d.card}`);
+            if (d.loreSnippet || d.lore) dLines.push(`Из лорбука:\n${d.loreSnippet || d.lore}`);
+            if (dLines.length) parts.push(`[Досье: ${charName}]\n${dLines.join('\n')}`);
+        }
+    } else if (isOtherChar && c && c.who) {
+        parts.push(`[Досье: ${charName}]\nКто: ${c.who}`);
+    }
     if (info.loreMain && info.loreMain.length) parts.push(`[Лорбук]\n${info.loreMain.join('\n\n')}`);
-    if (c) parts.push(`[Персонаж сейчас]\n${JSON.stringify({ name: c.name, mood: c.mood, traits: (c.traits || []).map(t => t.name), wants: (c.wants || []).map(w => w.text), fears: (c.fears || []).map(f => f.text), attitude_to_player: c.impression ? (c.impression.nowScore ?? c.impression.score) : null })}`);
+    if (c) {
+        const snap = {
+            name: c.name,
+            ...(c.who ? { who: c.who } : {}),
+            mood: c.mood,
+            traits: (c.traits || []).map(t => t.name),
+            wants: (c.wants || []).map(w => w.text),
+            fears: (c.fears || []).map(f => f.text),
+            attitude_to_player: c.impression ? (c.impression.nowScore ?? c.impression.score) : null,
+            ...(pastDreams.length ? { dream_history: pastDreams } : {}),
+        };
+        parts.push(`[Персонаж сейчас]\n${JSON.stringify(snap)}`);
+    }
     if (info.messages && info.messages.length) parts.push(`[Последние сообщения]\n${info.messages.join('\n\n')}`);
     parts.push('Верни JSON.');
     return { system, user: parts.join('\n\n') };

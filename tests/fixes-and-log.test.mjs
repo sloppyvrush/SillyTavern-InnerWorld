@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
-import { memeBody, memePost, rumorBody, renderPanel, renderCharacter, renderNpcList, renderClock, renderInfobarHtml, buffNotes, renderShop } from '../src/render.js';
-import { normCalendar, fmtDate, fmtTime, parseCalendarAnswer, sceneTimeFix, parseClockCommand, monthGrid, partOfDay, MONTHS_RU } from '../src/clock.js';
-import { baseUrl } from '../src/api.js';
+import { memeBody, memePost, rumorBody, renderPanel, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop } from '../src/render.js';
+import { normCalendar, fmtDate, fmtTime, parseCalendarAnswer, sceneTimeFix, parseClockCommand, monthGrid, partOfDay, MONTHS_RU, findSkip, atHour, applySkip, buildCustomCalendar, advance } from '../src/clock.js';
+import { baseUrl, rejectedParamsFromError, rejectedParamFromError, rejectedParamCacheKey, rememberRejectedParam, clearRejectedParamCache, stripRejectedParams, geminiThinkingConfig, chatRequest } from '../src/api.js';
 import { THEME_IDS, themeFontUrls } from '../src/themes.js';
 
 let n = 0;
 function test(name, fn) {
     fn();
+    n++;
+}
+async function testAsync(name, fn) {
+    await fn();
     n++;
 }
 
@@ -183,7 +187,7 @@ test('responseBudget: поднятый budgetCap и профиль получа�
 // 9. Защита от поломок перед релизом: без UTF-8 BOM, валидный manifest.json, совпадение версий, целые CSS-фиксы
 test('release integrity: нет UTF-8 BOM, валидный manifest.json и версии совпадают', () => {
     const root = new URL('../', import.meta.url);
-    const checkFiles = ['manifest.json', 'index.js', 'style.css', 'ui.css', 'src/core.js', 'src/render.js', 'src/settings-ui.js', 'src/logger.js', 'src/themes.js', 'src/sound.js'];
+    const checkFiles = ['manifest.json', 'index.js', 'style.css', 'ui.css', 'src/core.js', 'src/api.js', 'src/clock.js', 'src/render.js', 'src/settings-ui.js', 'src/logger.js', 'src/themes.js', 'src/sound.js'];
     for (const rel of checkFiles) {
         const buf = fs.readFileSync(new URL(rel, root));
         assert.ok(!(buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF), `Найден UTF-8 BOM в ${rel}`);
@@ -1099,6 +1103,531 @@ test('локальные шрифты: нет ссылок на Google Fonts, у
             assert.ok(fs.existsSync(new URL(`../fonts/${f}`, import.meta.url)), `отсутствует ${f}`);
         }
     }
+});
+
+// #1: Возраст и ориентация из лорбука (loreSectionsFor, loreText, resetBornOrientChecks, buildUserPrompt)
+test('loreSectionsFor: не режется на упоминании чужого имени, берёт все секции, алиасы и не путает однофамильцев', () => {
+    const entries = [
+        { comment: 'Дэниэл Хоук', key: ['Daniel Hawk'], content: 'Брат Ирины. Возраст: 29. Ориентация: гей.' },
+        { comment: 'Ирина Хоук — биография', key: ['Irina Hawk', 'Иришка'], content: 'Дружила с Дэниэл Хоук с детства. Любила театр. Age: 26.' },
+        { comment: 'Ирина Хоук — личное', key: ['Irina Hawk'], content: 'Orientation: bisexual. Семья строгая.' },
+    ];
+    const sec = loreSectionsFor(entries, { name: 'Ирина Хоук', aliases: ['Irina Hawk', 'Иришка'] }, ['Дэниэл Хоук']);
+    assert.ok(sec.includes('Age: 26'), 'раннее упоминание другого персонажа не должно обрезать секцию');
+    assert.ok(sec.includes('Orientation: bisexual'), 'должны собираться все секции персонажа');
+    assert.ok(!sec.includes('Возраст: 29'), 'не должно цеплять запись однофамильца Дэниэла Хоук');
+
+    // Текст с буллитами «• » и алиасом
+    const bulletLore = [
+        '• Дэниэл Хоук: работает в порту. Возраст: 29.',
+        '• Иришка: выросла рядом с Дэниэл Хоук, но выбрала сцену. Age: 26.',
+        '• Иришка — привычки: Orientation: bi.',
+    ].join('\n');
+    const bSec = loreSectionsFor(bulletLore, { name: 'Ирина Хоук', aliases: ['Иришка'] }, ['Дэниэл Хоук']);
+    assert.ok(bSec.includes('Age: 26') && bSec.includes('Orientation: bi'));
+    assert.ok(!bSec.includes('работает в порту'));
+});
+
+test('loreText, resetBornOrientChecks и buildUserPrompt: длинные записи >900, сброс и перепроверка с лорбуком', () => {
+    const longBio = 'А'.repeat(1100) + '\nAge: 24\nOrientation: pansexual';
+    const txt = loreText([{ comment: 'Алиса', key: ['Алиса'], content: longBio }], 9000);
+    assert.ok(txt.length > 1000 && txt.includes('Age: 24') && txt.includes('Orientation: pansexual'), 'loreText не должен обрезать поля на 900 символах');
+
+    // Симулируем состояние после обычного чат-разбора без лорбука: bornChecked/orientChecked = true
+    let st = applyAnalysis(emptyState(), parseAnalysis(JSON.stringify({
+        characters: [{ name: 'Алиса', mood: 'спокойна', born: 'нет', orient: 'нет' }],
+    })), DEFAULT_SETTINGS.modules, { kind: 'chat', hasLore: false }).state;
+    assert.equal(st.characters['Алиса'].bornChecked, true);
+    assert.equal(st.characters['Алиса'].orientChecked, true);
+
+    // Без лорбука повторный chat-разбор не просит born/orient повторно
+    const upNoLore = buildUserPrompt({ botName: 'Алиса', userName: 'Ева', mainNames: ['Алиса'], kind: 'chat' }, st, DEFAULT_SETTINGS.modules);
+    assert.ok(!upNoLore.includes('no_born') && !upNoLore.includes('born, age'));
+
+    // Когда появился лорбук (hasLore / loreMain), bornChecked !== 'lore' запускает перепроверку и чек-лист
+    const upWithLore = buildUserPrompt({ botName: 'Алиса', userName: 'Ева', mainNames: ['Алиса'], kind: 'chat', loreMain: ['• Алиса: Age: 24'] }, st, DEFAULT_SETTINGS.modules);
+    assert.ok(upWithLore.includes('"no_born":true') && upWithLore.includes('"no_orient":true'));
+    assert.ok(upWithLore.includes('born, age') && upWithLore.includes('orient'));
+
+    // После разбора с hasLore пометка становится 'lore' и больше не спамит
+    st = applyAnalysis(st, parseAnalysis(JSON.stringify({
+        characters: [{ name: 'Алиса', mood: 'спокойна', born: 'нет', orient: 'нет' }],
+    })), DEFAULT_SETTINGS.modules, { kind: 'chat', hasLore: true }).state;
+    assert.equal(st.characters['Алиса'].bornChecked, 'lore');
+    assert.equal(st.characters['Алиса'].orientChecked, 'lore');
+    const upAfterLore = buildUserPrompt({ botName: 'Алиса', userName: 'Ева', mainNames: ['Алиса'], kind: 'chat', loreMain: ['• Алиса: ...'] }, st, DEFAULT_SETTINGS.modules);
+    assert.ok(!upAfterLore.includes('"no_born":true') && !upAfterLore.includes('born, age'));
+
+    // resetBornOrientChecks сбрасывает отметки для всех персонажей
+    resetBornOrientChecks(st);
+    assert.equal(st.characters['Алиса'].bornChecked, undefined);
+    assert.equal(st.characters['Алиса'].orientChecked, undefined);
+});
+
+// #3 & #6: rejectedParamsFromError, stripRejectedParams, thinkingBodyFor, THINKING_MODEL, classifyError, chatRequest
+test('api helpers (#3 & #6): детекция отклонённых параметров 400, stripRejectedParams, thinkingBodyFor, THINKING_MODEL, classifyError', () => {
+    assert.deepEqual(rejectedParamsFromError('400: `temperature` is deprecated for this model.'), ['temperature']);
+    assert.deepEqual(rejectedParamsFromError('400: `reasoning` is deprecated for this model.'), ['reasoning']);
+    assert.deepEqual(rejectedParamsFromError('400: Unknown field `reasoning_effort` and `top_p`'), ['reasoning_effort', 'top_p']);
+    assert.deepEqual(rejectedParamsFromError('400: Invalid value at thinkingConfig.thinkingLevel'), ['thinkingConfig']);
+    assert.equal(rejectedParamFromError('401: Unauthorized: temperature'), null);
+    assert.equal(rejectedParamFromError('400: Prompt exceeded 500 reasoning tokens limit'), null);
+
+    const orig = { model: 'x', temperature: 0.7, reasoning_effort: 'low', reasoning: { effort: 'low' }, generationConfig: { temperature: 0.7, thinkingConfig: { thinkingLevel: 'low' } } };
+    const stripped = stripRejectedParams(orig, ['temperature', 'reasoning_effort', 'thinkingConfig']);
+    assert.equal('temperature' in stripped, false);
+    assert.equal('reasoning_effort' in stripped, false);
+    assert.equal('reasoning' in stripped, true);
+    assert.equal('temperature' in stripped.generationConfig, false);
+    assert.equal('thinkingConfig' in stripped.generationConfig, false);
+    assert.equal(orig.temperature, 0.7, 'исходный объект не должен мутировать');
+
+    assert.deepEqual(thinkingBodyFor('low', 'openai'), { reasoning_effort: 'low' });
+    assert.deepEqual(thinkingBodyFor('medium', 'openrouter'), { reasoning: { effort: 'medium' } });
+    assert.deepEqual(thinkingBodyFor('chat', 'openai'), {});
+
+    assert.deepEqual(geminiThinkingConfig('low', 'gemini-2.5-pro', 8000), { thinkingBudget: 1024 });
+    assert.deepEqual(geminiThinkingConfig('high', 'gemini-2.5-flash', 4000), { thinkingBudget: 2000 });
+    assert.deepEqual(geminiThinkingConfig('low', 'models/gemini-3.1-pro', 8000), { thinkingLevel: 'low' });
+
+    assert.ok(THINKING_MODEL.test('claude-fable-5-1'));
+    assert.ok(THINKING_MODEL.test('opus-4-7'));
+    assert.ok(THINKING_MODEL.test('anthropic/sonnet-4-5'));
+
+    assert.equal(classifyError('400: `temperature` is deprecated for this model.').kind, 'param');
+    assert.equal(classifyError('400: `reasoning` is not supported').kind, 'param');
+});
+
+await testAsync('chatRequest (#3 & #6): OpenAI reasoning_effort + 400 strip/cache, OpenRouter reasoning, Gemini 2.5 vs 3 + 400 strip/cache', async () => {
+    clearRejectedParamCache();
+    const okJson = data => ({ ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => data, text: async () => '' });
+    const err400 = msg => ({ ok: false, status: 400, headers: new Headers({ 'content-type': 'application/json' }), text: async () => msg });
+
+    // 1. OpenAI-compat: шлёт reasoning_effort, при 400 отбрасывает temperature -> reasoning_effort, кэширует на следующий вызов
+    const openaiBodies = [];
+    const openaiFetch = async (_url, init) => {
+        const b = JSON.parse(init.body);
+        openaiBodies.push(b);
+        if ('temperature' in b) return err400('`temperature` is deprecated for this model.');
+        if ('reasoning_effort' in b) return err400('`reasoning_effort` is not supported for this model.');
+        return okJson({ choices: [{ message: { content: '{"ok":true}' } }] });
+    };
+    const oaSettings = { apiKind: 'openai', apiEndpoint: 'https://proxy.example/v1', apiKey: 'sk-test-123456', apiModel: 'claude-fable-5-1', thinking: 'medium' };
+    const r1 = await chatRequest(oaSettings, 'sys', 'usr', 4000, openaiFetch);
+    assert.equal(r1, '{"ok":true}');
+    assert.equal(openaiBodies.length, 3);
+    assert.equal(openaiBodies[0].reasoning_effort, 'medium');
+    assert.equal(openaiBodies[0].temperature, 0.7);
+    assert.equal('temperature' in openaiBodies[1], false);
+    assert.equal(openaiBodies[1].reasoning_effort, 'medium');
+    assert.equal('reasoning_effort' in openaiBodies[2], false);
+
+    // Повторный вызов уже сразу не шлёт закэшированные отклонённые поля
+    const r2 = await chatRequest(oaSettings, 'sys', 'usr', 4000, openaiFetch);
+    assert.equal(r2, '{"ok":true}');
+    assert.equal(openaiBodies.length, 4);
+    assert.equal('temperature' in openaiBodies[3], false);
+    assert.equal('reasoning_effort' in openaiBodies[3], false);
+
+    // 2. OpenRouter: шлёт reasoning: { effort }
+    const orBodies = [];
+    const orFetch = async (_url, init) => {
+        orBodies.push(JSON.parse(init.body));
+        return okJson({ choices: [{ message: { content: 'or-ok' } }] });
+    };
+    const orRes = await chatRequest({ apiKind: 'openrouter', apiKey: 'sk-or-123456', apiModel: 'deepseek/deepseek-r1', thinking: 'high' }, 'sys', 'usr', 4000, orFetch);
+    assert.equal(orRes, 'or-ok');
+    assert.deepEqual(orBodies[0].reasoning, { effort: 'high' });
+    assert.equal('reasoning_effort' in orBodies[0], false);
+
+    // 3. Gemini 2.5 (thinkingBudget) vs Gemini 3 (thinkingLevel) + 400 strip/cache
+    const gemBodies = [];
+    const gemFetch = async (_url, init) => {
+        const b = JSON.parse(init.body);
+        gemBodies.push(b);
+        if (b.generationConfig && 'thinkingConfig' in b.generationConfig && _url.includes('gemini-3-pro')) {
+            return err400('Unknown field `thinkingConfig`');
+        }
+        return okJson({ candidates: [{ content: { parts: [{ text: 'gem-ok' }] } }] });
+    };
+    await chatRequest({ apiKind: 'gemini', apiKey: 'AIzaSyTestKey1234567890', apiModel: 'gemini-2.5-pro', thinking: 'low' }, 'sys', 'usr', 4000, gemFetch);
+    assert.deepEqual(gemBodies[0].generationConfig.thinkingConfig, { thinkingBudget: 1024 });
+
+    await chatRequest({ apiKind: 'gemini', apiKey: 'AIzaSyTestKey1234567890', apiModel: 'gemini-3-pro', thinking: 'medium' }, 'sys', 'usr', 4000, gemFetch);
+    assert.deepEqual(gemBodies[1].generationConfig.thinkingConfig, { thinkingLevel: 'medium' });
+    assert.equal('thinkingConfig' in gemBodies[2].generationConfig, false);
+
+    // Повторный вызов к gemini-3-pro сразу идёт без thinkingConfig из кэша
+    await chatRequest({ apiKind: 'gemini', apiKey: 'AIzaSyTestKey1234567890', apiModel: 'gemini-3-pro', thinking: 'medium' }, 'sys', 'usr', 4000, gemFetch);
+    assert.equal(gemBodies.length, 4);
+    assert.equal('thinkingConfig' in gemBodies[3].generationConfig, false);
+    clearRejectedParamCache();
+});
+
+// #4: Дети и платоническая родня (isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, renderCharacter, relPlate)
+test('мультибот семья/дети (#4): isMinor, isKinPlatonically, shouldSkipLife/Attraction, скрытие life и шкалы Романтика', () => {
+    const clock = { cal: normCalendar({ type: 'greg' }), t: { y: 2026, m: 6, d: 1, h: 12, mi: 0 } };
+    const kid = { name: 'Маша', g: 'f', mood: 'весела', born: { y: 2016, m: 4, d: 10 }, impression: { label: 'сестра', score: 2, now: 'доверяет', nowScore: 2 }, rel: { friend: 60, romance: 0, formal: 'kin' }, life: null };
+    const adultKin = { name: 'Дэниэл', g: 'm', mood: 'спокоен', ageSaid: 29, impression: { label: 'брат', score: 2, now: 'доверяет', nowScore: 2 }, rel: { friend: 55, romance: 0, formal: 'kin' }, life: { marry: 'no', kids: 'neutral', own: 'no' } };
+    const romanceKin = { name: 'Кузен', g: 'm', mood: 'смущён', ageSaid: 25, impression: { label: 'кузен', score: 2, now: 'нравится', nowScore: 2 }, rel: { friend: 40, romance: 12, formal: 'kin' } };
+
+    assert.equal(charAge(kid, { clock }), 10);
+    assert.equal(isMinor(kid, { clock }), true);
+    assert.equal(isMinor({ name: 'Тим', who: 'школьник 5 класса' }), true);
+    assert.equal(isMinor(adultKin), false);
+
+    assert.equal(isKinPlatonically(kid), true);
+    assert.equal(isKinPlatonically(adultKin), true);
+    assert.equal(isKinPlatonically(romanceKin), false);
+
+    assert.equal(shouldSkipLife(kid, { clock }), true);
+    assert.equal(shouldSkipLife(adultKin, { clock }), false);
+    assert.equal(shouldSkipAttraction(kid, { clock }), true);
+    assert.equal(shouldSkipAttraction(adultKin, { clock }), true);
+    assert.equal(shouldSkipAttraction(romanceKin, { clock }), false);
+
+    const mods = { ...DEFAULT_SETTINGS.modules, life: true, impression: true };
+    const kidHtml = renderCharacter(kid, mods, 'diary', { key: 'Маша', clock });
+    assert.ok(!kidHtml.includes('iw-b-life'), 'у ребёнка не должен рендериться блок «Брак и дети»');
+    assert.ok(kidHtml.includes('iw-rel-fr') && !kidHtml.includes('iw-rel-ro'), 'у платонической родни скрывается шкала Романтика');
+
+    const adultKinHtml = renderCharacter(adultKin, mods, 'diary', { key: 'Дэниэл', clock });
+    assert.ok(adultKinHtml.includes('iw-b-life'), 'у взрослого брата с заданным life блок «Брак и дети» остаётся');
+    assert.ok(adultKinHtml.includes('iw-rel-fr') && !adultKinHtml.includes('iw-rel-ro'));
+
+    const romKinHtml = renderCharacter(romanceKin, mods, 'diary', { key: 'Кузен', clock });
+    assert.ok(romKinHtml.includes('iw-rel-ro'), 'если у родни romance > 0, шкала Романтика показывается');
+});
+
+// #5: Сны НПС / не-владельца карточки не тянут [Карточка: главный бот]
+test('buildDreamPrompt (#5): для НПС не передаётся [Карточка: главный бот], выводится [Досье] и dream.history', () => {
+    const npc = {
+        name: 'Лёша',
+        who: 'младший лейтенант, напарник',
+        mood: 'собран',
+        traits: [{ name: 'упрямый' }],
+        wants: [{ text: 'раскрыть дело' }],
+        fears: [{ text: 'подвести отдел' }],
+        dream: {
+            title: 'Сдать экзамен на старшего',
+            history: [{ title: 'Получить табельное', doneAt: 10 }, { title: 'Переехать от родителей', doneAt: 22 }],
+        },
+    };
+    const { system, user } = buildDreamPrompt({
+        userName: 'Ева',
+        botName: 'Лёша',
+        isCardOwner: false,
+        card: 'СЕКРЕТНАЯ КАРТОЧКА ГЛАВНОГО БОТА ВИКТОРА: хочет отомстить картелю.',
+        dossier: {
+            who: 'младший лейтенант милиции',
+            age: 23,
+            rel: 'напарник Виктора',
+            relUser: 'коллега Евы',
+            loreTraits: ['наблюдательный', 'честный'],
+            cardSnippet: 'Лёша вырос в семье врачей.',
+            loreSnippet: '• Лёша: мечтает о собственной квартире.',
+        },
+        messages: ['Виктор: Я убью босса картеля.'],
+        choices: 3,
+    }, npc);
+
+    assert.ok(!user.includes('[Карточка:'), 'чужая карточка главного бота не должна попадать в промпт НПС');
+    assert.ok(!user.includes('СЕКРЕТНАЯ КАРТОЧКА ГЛАВНОГО БОТА'), 'текст чужой карточки не должен утекать');
+    assert.ok(user.includes('[Досье: Лёша]'));
+    assert.ok(user.includes('младший лейтенант милиции') && user.includes('Возраст: 23'));
+    assert.ok(user.includes('Лёша вырос в семье врачей.') && user.includes('мечтает о собственной квартире.'));
+    assert.ok(user.includes('Получить табельное') && system.includes('Получить табельное'), 'dream.history должна учитываться и не повторяться');
+    assert.ok(system.includes('принадлежать строго Лёша'));
+});
+
+// #7: Стабилизация chemNow (cleanCharacter, mergeCharacter clamp, compactState)
+test('chemNow (#7): null/пустое не сбрасывается в 0, mergeCharacter зажимает скачок (±1 / ±2 с changed+why), compactState шлёт chem и why', () => {
+    const nullChem = cleanCharacter({ name: 'Виктор', chem_now: { score: null, why: 'ничего' } });
+    assert.equal(nullChem.chemNow, undefined);
+    const emptyChem = cleanCharacter({ name: 'Виктор', chem_now: { score: '   ', why: 'пусто' } });
+    assert.equal(emptyChem.chemNow, undefined);
+    const zeroChem = cleanCharacter({ name: 'Виктор', chem_now: { score: 0, why: 'ровно' } });
+    assert.equal(zeroChem.chemNow.score, 0);
+
+    let st = applyAnalysis(emptyState(), parseAnalysis(JSON.stringify({
+        characters: [{ name: 'Виктор', mood: 'спокоен', impression: { label: 'знакомый', score: 2 }, chem: { level: 'good', why: 'общее дело' }, chem_now: { score: 2, why: 'тёплое доверие' } }],
+    })), DEFAULT_SETTINGS.modules).state;
+
+    // Без changed: true скачок 2 -> -3 зажимается до 1 (шаг -1)
+    st = applyAnalysis(st, parseAnalysis(JSON.stringify({
+        characters: [{ name: 'Виктор', chem_now: { score: -3, why: 'холод' } }],
+    })), DEFAULT_SETTINGS.modules).state;
+    assert.equal(st.characters['Виктор'].chemNow.score, 1);
+
+    // С changed: true и why скачок 1 -> -3 зажимается до -1 (шаг -2)
+    st = applyAnalysis(st, parseAnalysis(JSON.stringify({
+        characters: [{ name: 'Виктор', chem_now: { score: -3, changed: true, why: 'жёсткая ссора' } }],
+    })), DEFAULT_SETTINGS.modules).state;
+    assert.equal(st.characters['Виктор'].chemNow.score, -1);
+
+    // compactState включает chem (level + why) и chem_now.why
+    const snap = JSON.parse(compactState(st, DEFAULT_SETTINGS.modules, ['Виктор'])).characters;
+    assert.deepEqual(snap[0].chem, { level: 'good', why: 'общее дело' });
+    assert.deepEqual(snap[0].chem_now, { score: -1, why: 'жёсткая ссора' });
+});
+
+// #8a & #8b: Часы (sceneTimeFix, findSkip, atHour sameDay, FUTURE_RE, renderClock при t: null, cal: null)
+test('часы (#8a & #8b): защита от скачков >90 мин без подтверждения, sameDay/FUTURE_RE и ручной старт в renderClock', () => {
+    const cal = normCalendar({ type: 'greg' });
+    const dinner = { y: 2026, m: 5, d: 10, h: 18, mi: 30 };
+
+    // #8a: model пытается перепрыгнуть с 18:30 на 23:45 во время обычного ужина без времени в тексте
+    assert.equal(sceneTimeFix(cal, dinner, { time: '23:45', date: null, said: null }, 'Они ужинали при свечах и спокойно разговаривали.'), null);
+    assert.equal(sceneTimeFix(cal, dinner, { time: '23:45', date: null, said: 'ближе к полуночи' }, 'Они ужинали при свечах и спокойно разговаривали.'), null);
+    // Но с подтверждённым в тексте временем/сном (>90 мин) или небольшим сдвигом (<=90 мин) — принимается
+    assert.deepEqual(sceneTimeFix(cal, dinner, { time: '23:45', date: null, said: 'В 23:45 они наконец разошлись' }, 'В 23:45 они наконец разошлись по домам.'), { y: 2026, m: 5, d: 10, h: 23, mi: 45 });
+    assert.deepEqual(sceneTimeFix(cal, dinner, { time: '19:45', date: null, said: null }, 'Они поужинали.'), { y: 2026, m: 5, d: 10, h: 19, mi: 45 });
+
+    // #8a: sameDay не перебрасывает «тем же вечером» в 19:30 и «той же ночью» в 23:20 на завтра
+    assert.deepEqual(atHour(cal, { y: 2026, m: 5, d: 10, h: 19, mi: 30 }, 19, { sameDay: true }), { y: 2026, m: 5, d: 10, h: 19, mi: 30 });
+    assert.deepEqual(atHour(cal, { y: 2026, m: 5, d: 10, h: 23, mi: 20 }, 23, { sameDay: true }), { y: 2026, m: 5, d: 10, h: 23, mi: 20 });
+    assert.deepEqual(atHour(cal, { y: 2026, m: 5, d: 11, h: 1, mi: 15 }, 23, { sameDay: true }), { y: 2026, m: 5, d: 11, h: 1, mi: 15 });
+    const sameEv = findSkip('Тем же вечером они заглянули на кухню.');
+    assert.deepEqual(sameEv, { at: 19, same: true });
+    assert.equal(applySkip(cal, { y: 2026, m: 5, d: 10, h: 19, mi: 40 }, sameEv).d, 10);
+
+    // #8a: планы, модальные глаголы и флешбеки не дают ложных скачков
+    assert.equal(findSkip('К вечеру надо успеть закончить отчёт.'), null);
+    assert.equal(findSkip('Им нужно вернуться к ночи.'), null);
+    assert.equal(findSkip('Он хотел уйти через два часа.'), null);
+    assert.equal(findSkip('Прошло три года с тех пор, как они расстались.'), null);
+    assert.deepEqual(findSkip('К вечеру они добрались до города.'), { at: 19, same: true });
+
+    // #8b: renderClock при t: null, cal: null (старт чата) всё равно открывает редактор с кнопкой настройки календаря и без «счёта дней»
+    const emptyClockHtml = renderClock({ t: null, cal: null, open: true });
+    assert.ok(!emptyClockHtml.includes('iw-clock-empty'), 'не должно быть тупикового блока без ручного ввода');
+    assert.ok(emptyClockHtml.includes('iw-clock-unset'));
+    assert.ok(!emptyClockHtml.includes('data-iw-clock="type:greg"'));
+    assert.ok(!emptyClockHtml.includes('data-iw-clock="type:days"'));
+    assert.ok(emptyClockHtml.includes('data-iw-clock="cal-open"'));
+    assert.ok(emptyClockHtml.includes('data-iw-clock="set"') && !/data-iw-clock="set"[^>]*disabled/.test(emptyClockHtml));
+});
+
+// Кастомный календарь (#23): buildCustomCalendar, monthGrid нестандартной недели, чистка ДР НПС из canon, редактор calOpen + XSS
+test('кастомный календарь (#23): buildCustomCalendar, monthGrid (5/8/0 дней недели), canon без ДР и renderClock calOpen с экранированием', () => {
+    // 1. buildCustomCalendar: пустые месяцы -> null
+    assert.equal(buildCustomCalendar({ name: 'Пусто', months: [{ name: '   ', days: 30 }] }), null);
+
+    // 2. buildCustomCalendar: умный родительный падеж, сохранение prev.gen, переименованный месяц, фильтрация праздников (без rule)
+    const prevCal = normCalendar({
+        type: 'custom',
+        name: 'Старый мир',
+        era: 'Э1',
+        months: [
+            { name: 'Травень', gen: 'травня', days: 30 },
+            { name: 'Снежень', gen: 'снеженя', days: 28 },
+        ],
+        weekdays: ['День 1', 'День 2', 'День 3', 'День 4', 'День 5'],
+        holidays: [
+            { name: 'Жатва', month: 1, day: 15, kind: 'holiday' },
+            { name: 'Плавающий', month: 1, day: 1, rule: 'easter_o' },
+            { name: 'День 40', month: 2, day: 35, kind: 'holiday' },
+        ],
+        wdShift: 2,
+    });
+    const custom = buildCustomCalendar({
+        name: '  Астерия  ',
+        era: ' г. Света ',
+        months: [
+            { name: 'Травень', days: 25 },
+            { name: 'май', days: 31 },
+            { name: 'Хрусталь', days: 120 },
+            { name: '   ', days: 10 },
+        ],
+        weekdays: ['Луна', 'Огонь', 'Вода', 'Ветер', 'Земля'],
+    }, prevCal);
+    assert.equal(custom.type, 'custom');
+    assert.equal(custom.name, 'Астерия');
+    assert.equal(custom.era, 'г. Света');
+    assert.equal(custom.months.length, 3);
+    assert.equal(custom.months[0].gen, 'травня', 'у существующего месяца сохраняется gen из prevCal');
+    assert.equal(custom.months[1].gen, 'мая', 'у русского месяца подбирается родительный из MONTHS_RU_GEN');
+    assert.equal(custom.months[2].gen, 'Хрусталь', 'у нового произвольного месяца gen равен name');
+    assert.equal(custom.months[2].days, 99, 'days зажимаются до 99');
+    assert.equal(custom.wdShift, 2);
+    assert.equal(custom.holidays.some(h => h.name === 'Жатва'), true);
+    assert.equal(custom.holidays.some(h => h.name === 'Плавающий'), false, 'rule-праздники отсеиваются');
+    assert.equal(custom.holidays.some(h => h.name === 'День 40'), false, 'праздники вне нового числа дней отсеиваются');
+
+    // 3. monthGrid для 5-дневной, 8-дневной недели и 0 дней недели (без падений)
+    const g5 = monthGrid(custom, 100, 1);
+    assert.equal(g5.heads.length, 5);
+    assert.ok(g5.weeks.every(w => w.length === 5));
+
+    const cal8 = buildCustomCalendar({
+        name: 'Октава',
+        months: [{ name: 'Первый', days: 32 }],
+        weekdays: ['День 1', 'День 2', 'День 3', 'День 4', 'День 5', 'День 6', 'День 7', 'День 8'],
+    });
+    const g8 = monthGrid(cal8, 1, 1);
+    assert.equal(g8.heads.length, 8);
+    assert.ok(g8.weeks.every(w => w.length === 8));
+
+    const cal0 = buildCustomCalendar({ name: 'Без недели', months: [{ name: 'Первый', days: 20 }], weekdays: [] });
+    const g0 = monthGrid(cal0, 1, 1);
+    assert.deepEqual(g0.heads, []);
+    assert.ok(g0.weeks.every(w => w.length === 7));
+
+    // 4. parseCalendarAnswer очищает дни рождения НПС/персонажей из canon, но оставляет другие памятные даты
+    const parsedCal = parseCalendarAnswer({
+        calendar: {
+            type: 'real',
+            country: 'RU',
+            canon: [
+                { who: 'НПС Маша', name: 'День рождения', month: 3, day: 12 },
+                { who: 'НПС Олег', name: 'др Олега', month: 4, day: 5 },
+                { who: 'Алиса', name: 'Birthday party', month: 6, day: 1 },
+                { who: 'Виктор', name: 'Годовщина выпуска', month: 5, day: 20 },
+            ],
+        },
+        now: { date: '2026-05-01', time: '10:00' },
+    });
+    const canonNames = parsedCal.calendar.holidays.filter(h => h.kind === 'canon').map(h => h.name);
+    assert.deepEqual(canonNames, ['Годовщина выпуска']);
+
+    // 5. renderClock при calOpen: true (и при t: null, и при t заданном) + XSS-экранирование
+    const xss = '"><img src=x onerror=alert(1)>';
+    const calDraftXss = {
+        name: `Мир ${xss}`,
+        era: `Эра ${xss}`,
+        months: [{ name: `Месяц ${xss}`, days: 30 }],
+        weekdays: [`День ${xss}`],
+    };
+    const editUnset = renderClock({
+        t: null,
+        cal: null,
+        open: true,
+        calOpen: true,
+        calDraft: calDraftXss,
+    });
+    const tNow = { y: 100, m: 1, d: 5, h: 12, mi: 0 };
+    const editSet = renderClock({
+        unset: false,
+        t: tNow,
+        cal: custom,
+        draft: tNow,
+        draftDate: fmtDate(custom, tNow),
+        draftPart: partOfDay(tNow.h),
+        grid: g5,
+        open: true,
+        calOpen: true,
+        calDraft: calDraftXss,
+        today: [],
+        upcoming: [],
+        holidays: [],
+        monthNames: custom.months.map(x => x.name),
+    });
+    for (const html of [editUnset, editSet]) {
+        assert.ok(html.includes('Настроить календарь'));
+        assert.ok(!html.includes('data-iw-clock="type:greg"') && !html.includes('data-iw-clock="type:days"'));
+        assert.ok(html.includes('<span>Месяц</span>') && !html.includes('<span>+ Месяц</span>'), 'плюсы не должны дублироваться');
+        assert.ok(html.includes('<span>День</span>') && !html.includes('<span>+ День</span>'), 'плюсы не должны дублироваться');
+        assert.ok(html.includes('iw-clock-caledit'));
+        assert.ok(html.includes('data-iw-clock="cal-save"'));
+        assert.ok(html.includes('data-iw-clock="cal-reset"'));
+        assert.ok(html.includes('data-iw-clock-in="cm-name-0"') && html.includes('data-iw-clock-in="cwd-0"'));
+        assert.ok(!/<img\b/i.test(html), 'не должно быть неэкранированного <img');
+        assert.ok(!/onerror\s*=/i.test(html.replace(/"[^"]*"/g, '""')), 'не должно быть выхода из атрибута');
+    }
+});
+
+// Phase 2 audit fixes (#40, #41, #42)
+test('аудит Phase 2: buildUserPrompt life-чек, loreSectionsFor (тёзки и один абзац), charAge с null-годом, boolean chem_now и advance многодневный скачок', () => {
+    const clock = { cal: normCalendar({ type: 'greg' }), t: { y: 2026, m: 6, d: 1, h: 12, mi: 0 } };
+    const stLife = {
+        order: ['ВзрослыйГотов', 'ВзрослыйПустой', 'Ребёнок'],
+        characters: {
+            'ВзрослыйГотов': { name: 'ВзрослыйГотов', mood: 'спокоен', ageSaid: 28, ptype: 'INTJ', temper: 'phlegmatic', life: { marry: 'yes', kids: 'love', own: 'want' }, bornChecked: true, orientChecked: true, orient: 'hetero', rel: { friend: 20, romance: 0 } },
+            'ВзрослыйПустой': { name: 'ВзрослыйПустой', mood: 'спокоен', ageSaid: 28, ptype: 'INTJ', temper: 'phlegmatic', life: null, bornChecked: true, orientChecked: true, orient: 'hetero', rel: { friend: 20, romance: 0 } },
+            'Ребёнок': { name: 'Ребёнок', mood: 'весел', ageSaid: 11, ptype: 'ENFP', temper: 'sanguine', life: null, bornChecked: true, orientChecked: true, orient: 'none', rel: { friend: 50, romance: 0, formal: 'kin' } },
+        },
+    };
+    const up = buildUserPrompt({ botName: 'ВзрослыйГотов', userName: 'Ева', mainNames: ['ВзрослыйГотов', 'ВзрослыйПустой', 'Ребёнок'], kind: 'chat', clock }, stLife, DEFAULT_SETTINGS.modules);
+    assert.ok(!up.includes('ВзрослыйГотов: want_marry'), 'заполненный взрослый ГГ не должен снова просить want_marry');
+    assert.ok(up.includes('ВзрослыйПустой: want_marry'), 'пустой взрослый ГГ должен просить want_marry');
+    assert.ok(!up.includes('Ребёнок: want_marry'), 'ребёнок не должен просить want_marry');
+
+    // loreSectionsFor: однофамильцы/тёзки по имени и одноабзацное био главного бота
+    const sameFirst = [
+        { comment: 'Иван Петров', key: ['Иван Петров'], content: 'Age: 31. Кузнец.' },
+        { comment: 'Иван Сидоров', key: ['Иван Сидоров'], content: 'Age: 45. Купец.' },
+    ];
+    const petrovSec = loreSectionsFor(sameFirst, 'Иван Петров', ['Иван Сидоров']);
+    assert.ok(petrovSec.includes('Age: 31') && !petrovSec.includes('Age: 45'), 'не должно цеплять тёзку по имени Иван Сидоров');
+
+    const singlePara = 'Лорд Влад — бессмертный вампир и хозяин замка. Однажды он нанял кучера Марка.';
+    assert.equal(loreSectionsFor(singlePara, ['Марк'], ['Лорд Влад']), '', 'биография Лорда Влада в одном абзаце не должна утекать Марку');
+
+    // charAge: born.y: null + ageSaid: 14 при fantasy now.y: 100 -> 14 (а не 100)
+    assert.equal(charAge({ born: { y: null, m: 5, d: 10 }, ageSaid: 14 }, { now: { y: 100, m: 5, d: 10 } }), 14);
+
+    // cleanCharacter: boolean chem_now.score отклоняется
+    const boolChem = cleanCharacter({ name: 'Виктор', chem_now: { score: false, why: 'булево' } });
+    assert.equal(boolChem.chemNow, undefined);
+
+    // advance: многодневный скачок + время суток не перепрыгивает лишний день
+    const cal = normCalendar({ type: 'greg' });
+    const adv = advance(cal, { y: 2026, m: 5, d: 10, h: 9, mi: 0 }, ['Прошло два дня. Утром он проснулся.'], { step: 5 });
+    assert.deepEqual(adv.t, { y: 2026, m: 5, d: 12, h: 8, mi: 0 });
+});
+
+await testAsync('аудит Phase 2: chatRequest при 400 с несколькими параметрами убирает оба за один ретрай', async () => {
+    clearRejectedParamCache();
+    const bodies = [];
+    const fetchMulti = async (_url, init) => {
+        const b = JSON.parse(init.body);
+        bodies.push(b);
+        if ('temperature' in b || 'reasoning_effort' in b) {
+            return { ok: false, status: 400, headers: new Headers({ 'content-type': 'application/json' }), text: async () => '400: Unknown parameters `temperature` and `reasoning_effort`' };
+        }
+        return { ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({ choices: [{ message: { content: 'multi-ok' } }] }), text: async () => '' };
+    };
+    const res = await chatRequest({ apiKind: 'openai', apiEndpoint: 'https://multi.example/v1', apiKey: 'sk-123456', apiModel: 'opus-4-7', thinking: 'low' }, 's', 'u', 4000, fetchMulti);
+    assert.equal(res, 'multi-ok');
+    assert.equal(bodies.length, 2, 'оба параметра должны сброситься за один ретрай');
+    assert.equal('temperature' in bodies[1], false);
+    assert.equal('reasoning_effort' in bodies[1], false);
+    clearRejectedParamCache();
+});
+
+test('аудит Phase 2: renderClock cm-days пустое -> 30, safeCls на evRow, safeBgUrl на аватарках и CSS caledit в ui.css', () => {
+    const cal = normCalendar({ type: 'greg' });
+    const tNow = { y: 2026, m: 5, d: 10, h: 12, mi: 0 };
+    const clockHtml = renderClock({
+        unset: false,
+        t: tNow,
+        cal,
+        draft: tNow,
+        open: true,
+        calOpen: true,
+        calDraft: { name: 'Тест', era: '', months: [{ name: 'Май', days: '' }], weekdays: ['Пн'] },
+        today: [{ name: 'Событие', month: 5, day: 10, kind: '"><img src=x onerror=alert(1)>' }],
+        upcoming: [{ name: 'Скоро', month: 5, day: 11, inDays: 1, dateText: '11 мая', kind: '"><svg onload=alert(1)>' }],
+        holidays: [],
+        monthNames: MONTHS_RU,
+    });
+    assert.ok(/data-iw-clock-in="cm-days-0"[^>]*value="30"/.test(clockHtml), 'пустое cm-days должно подставлять 30, а не 0');
+    assert.ok(!/<img\b/i.test(clockHtml) && !/<svg[^>]*onload/i.test(clockHtml), 'evRow должен зачищать e.kind через safeCls');
+
+    const tabsBad = renderTabs({
+        state: { order: ['Виктор'], characters: { 'Виктор': { name: 'Виктор', mood: 'ок' } } },
+        mains: ['Виктор'],
+        view: 'main:Виктор',
+        avatarFor: () => "javascript:alert(1)",
+        persona: { key: 'Ева', name: 'Ева', avatar: "https://example.com/a'\"().png" },
+    });
+    assert.ok(!tabsBad.includes('javascript:'), 'javascript: URL должен блокироваться в photoHtml');
+    assert.ok(tabsBad.includes('%27') && tabsBad.includes('%22') && tabsBad.includes('%28'), 'опасные символы CSS url(...) должны percent-кодироваться');
+
+    const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    const styleCss = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+    assert.ok(uiCss.includes('.iw-panel .iw-clock-caledit'), '.iw-clock-caledit должен быть в ui.css');
+    assert.ok(!styleCss.includes('.iw-clock-caledit'), '.iw-clock-caledit не должен оставаться в style.css');
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

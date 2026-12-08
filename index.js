@@ -11,28 +11,29 @@ import {
     cancelReward,
     loveToAttitude, loveFor, npcWeight, isShortRecord, cleanWeather, cleanNightDream, cleanNightDreams, cleanRumor, bornFromText, ageFromText,
     eventTitle, signed, WEIGHT_NAMES, moodFaces, settleMood, CHEM_NOW_NAMES, relStatus, seedRel, genderOf, gw,
-    orientFromText, textAbout, cleanPtype, cleanTemper, buildPersonaNotePrompt, parsePersonaNote,
+    orientFromText, cleanPtype, cleanTemper, buildPersonaNotePrompt, parsePersonaNote,
     PTYPES, PTYPE_GROUPS, TEMPERS, ptypeGroup, applyPersonaChoice,
     achGate, memePublicGate, pickMemeAngle, pickMemeTone, pickMemeHook, cleanArt, buildArtPrompt, ACH_RATE_NAMES, buildWishesPrompt, parseWishes, buildAttractionPrompt, parseAttraction,
     toastAllowed, rumorPlain, RUMOR_FORM_NAMES, buildBuyInjection, cleanMeme, memePlain, MEME_FORMAT_NAMES, buildMemePrompt, TOKENS_MIN, TOKENS_MAX,
     sanitizeLoadedState,
+    loreSectionsFor, resetBornOrientChecks, charAge, shouldSkipLife, shouldSkipAttraction,
 } from './src/core.js';
 import { cleanAchievement, addAchievement } from './src/showcase.js';
 import {
     normCalendar, normTime, advance, findStamp, stampToTime, addMinutes, atHour, toMinutes, fmtDate, fmtTime, fmtSpan, partOfDay, seasonOf,
     upcoming, monthGrid, monthMarks, shiftMonth, monthName, monthCount, monthDays, clockInjection, buildCalendarPrompt, parseCalendarAnswer, sceneTimeFix,
-    parseClockCommand, CALENDAR_TYPES, MONTHS_RU, dayIndex, plainForClock,
+    parseClockCommand, CALENDAR_TYPES, MONTHS_RU, WEEKDAYS_RU, buildCustomCalendar, dayIndex, plainForClock,
 } from './src/clock.js';
 import { playSound, setVolume, setSilentMode } from './src/sound.js';
 import { THEMES, THEME_IDS, validTheme, themeFontUrls, themeParts, icon as iconHtml } from './src/themes.js';
 import { lifeEmpty, lifeText as lifeTextIb } from './src/core.js';
 import { simsTipAt, renderPanel, renderToast, renderGroupToast, renderInfobarHtml, ibShortName, renderErrorToast, renderFab, renderBooksField, setSignInfo, esc, orderOfBlocks, PTYPE_TEXT, PTYPE_TAIL, TEMPER_TEXT } from './src/render.js';
 import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settings-ui.js';
-import { chatRequest, fetchModels, missingFields } from './src/api.js';
+import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.14';
-const UPDATED = '04.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
+const VERSION = '1.0.15';
+const UPDATED = '08.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
 
@@ -87,6 +88,7 @@ let clockAddOpen = false;  // открыта ли форма «своя дата
 // ключ даты в списке: чтобы убрать её из «Праздники и личные даты»
 const evKey = e => [e.kind || '', e.who || '', e.name || '', e.m || 0, e.d || 0, e.months ? 'm' : (e.years ? 'y' : '')].join('|');
 let clockCalOpen = false;
+let clockCalDraft = null;
 let clockEvOpen = false;
 const loadedFonts = new Set();
 
@@ -546,6 +548,8 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false, fillGaps 
             status = `Знаю персонажей мира: ${merged.npc.length}`;
             historyCache.key = '';
             logInfo('lore', 'Ростер обновлён', { main: merged.main, npcCount: merged.npc.length, ms: Date.now() - t0 });
+        } else {
+            rememberKnowledge(sources);
         }
     } catch (err) {
         if ((err && err.cancelled) || my !== runId || (loreChatId && ctx().getCurrentChatId?.() !== loreChatId)) return;
@@ -589,8 +593,10 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false, fillGaps 
         if (my !== runId || (loreChatId && ctx().getCurrentChatId?.() !== loreChatId)) return;
         const curSt = currentState();
         const mods = settings().modules || {};
+        const clk0 = settings().clock !== false ? clockNow() : null;
+        const ageCtx0 = { clock: clk0, now: clk0 && clk0.t ? clk0.t : null };
         const missingMains = mnNow.filter(n => !(curSt.order || []).some(k => curSt.characters[k] && !curSt.characters[k].persona && namesMatch(k, n)));
-        const gapMainKeys = (curSt.order || []).filter(k => curSt.characters[k] && !curSt.characters[k].persona && isMain(curSt.characters[k].name || k, mnNow) && mainGapFields(curSt.characters[k], mods).length > 0);
+        const gapMainKeys = (curSt.order || []).filter(k => curSt.characters[k] && !curSt.characters[k].persona && isMain(curSt.characters[k].name || k, mnNow) && mainGapFields(curSt.characters[k], mods, ageCtx0).length > 0);
         if (!missingMains.length && !gapMainKeys.length) {
             chatMeta().fp = Object.assign({}, chatMeta().fp, { lore: loreFp });
             ctx().saveMetadataDebounced?.();
@@ -910,10 +916,6 @@ function stepClock(messageId) {
     }
     if (!meta.calendar) meta.calendar = cal;
     const cur = prev.t ? normTime(cal, prev.t) : null;
-    if (false && meta.clockLocked && cur) { // «часы стоят» убрано
-        writeClock(messageId, { t: cur, prev: cur, why: 'locked', size: 0 });
-        return;
-    }
     // время прямо не названо — шаг по смыслу сцены; разбор потом может его поправить (scene_time)
     const res = advance(cal, cur, texts, { step: 'auto' });
     if (!res || !res.t) return;
@@ -921,11 +923,15 @@ function stepClock(messageId) {
     ctx().saveMetadataDebounced?.();
 }
 
-// Для календаря и возраста: главные персонажи и персона первыми.
+// Для календаря и возраста: главные персонажи и персона первыми (незнакомых НПС до встречи в календарь не тащим).
 function clockPeople(state) {
     // умерших не считаем: у них нет ни дня рождения в календаре, ни возраста «сейчас»
-    const list = Object.entries((state && state.characters) || {}).filter(([, c]) => c && (c.born || c.ageAt || c.metOn) && c.dead !== true);
     const mains = new Set(splitCast(state || emptyState()).mains);
+    const list = Object.entries((state && state.characters) || {}).filter(([k, c]) => {
+        if (!c || c.dead === true) return false;
+        if (!mains.has(k) && !c.persona && c.met === false) return false;
+        return !!(c.born || c.ageAt || c.metOn);
+    });
     list.sort((a, b) => (mains.has(b[0]) || b[1].persona ? 1 : 0) - (mains.has(a[0]) || a[1].persona ? 1 : 0));
     // «месяц / год со дня знакомства» — только между главными героями и твоим героем, у НПС не отмечаем
     return list.map(([k, c]) => ({ name: c.name, born: c.born, ageAt: c.ageAt, met: mains.has(k) ? c.metOn : undefined }));
@@ -966,11 +972,14 @@ function clockPromptText(beforeId) {
     return clockInjection(now.cal, now.t, { people: clockPeople(liveState(beforeId)), lastSkip: chat.length ? lastSkip : 0 });
 }
 
-// Для дневника: модель видит часы сцены и может их поправить.
+// Для дневника: модель видит часы сцены (до автоматического шага, если ответ только сдвинулся шагом) и может их поправить.
 function clockForAnalysis(messageId) {
     const now = clockNow(messageId + 1);
     if (!now || !now.cal || !now.t) return '';
-    return `${fmtDate(now.cal, now.t)}, ${fmtTime(now.t)} — ${partOfDay(now.t.h)}`;
+    const mes = messageId >= 0 ? (ctx().chat || [])[messageId] : null;
+    const own = clockRecOf(mes);
+    const t = own && own.why === 'step' && own.prev ? normTime(now.cal, own.prev) : now.t;
+    return `${fmtDate(now.cal, t)}, ${fmtTime(t)} — ${partOfDay(t.h)}`;
 }
 
 function applySceneTime(messageId, raw) {
@@ -984,10 +993,13 @@ function applySceneTime(messageId, raw) {
     const now = clockNow(messageId + 1);
     const cal = (now && now.cal) || normCalendar({ type: 'greg', source: 'model' });
     const cur = now && now.t ? now.t : null;
-    // если в самом ответе есть отметка времени — она главнее
+    // если в самом ответе есть отметка времени или время выставлено вручную — они главнее
     const mes = (ctx().chat || [])[messageId];
     const own = clockRecOf(mes);
-    if (own && own.why === 'stamp') return;
+    if (own && (own.why === 'stamp' || own.why === 'manual')) return;
+    // если шаг уже сдвинул часы, не накладываем поверх него догадку модели без прямой цитаты (said)
+    if (own && (own.why === 'step' || own.why === 'skip') && !String(st.said || '').trim()) return;
+    const baseCur = own && own.why === 'step' && own.prev ? normTime(cal, own.prev) : cur;
     // последние сообщения: если дата прямо названа там, часы встают на неё даже при большом скачке
     const chat = ctx().chat || [];
     const recent = [];
@@ -997,7 +1009,7 @@ function applySceneTime(messageId, raw) {
         recent.push(m.mes);
         k++;
     }
-    const t = sceneTimeFix(cal, cur, st, recent.join('\n'));
+    const t = sceneTimeFix(cal, baseCur, st, recent.join('\n'));
     if (!t) return;
     if (!meta.calendar) meta.calendar = cal;
     meta.timeSet = true;
@@ -1054,6 +1066,9 @@ function syncClockFromChat() {
     if (last < 0) return;
     const rec = now && now.h && now.h.rec;
     const recIdx = now && now.h ? now.h.index : -1;
+    const manualBase = !rec && recIdx === -1 && !!meta.clockBase && meta.calendar && meta.calendar.source === 'user';
+    if (manualBase && fc.index <= 0) return;
+    if (rec && rec.why === 'manual' && fc.index <= recIdx) return;
     const weak = !rec || rec.why === 'detect' || rec.why === 'base';
     const same = now && now.t && toMinutes(cal, now.t) === toMinutes(cal, fc.t);
     if (same) return;
@@ -1064,13 +1079,13 @@ function syncClockFromChat() {
     }
 }
 
-// Календаря нет — или он собран только по метке времени в сообщении (без страны и праздников): спросить модель один раз
+// Календаря нет — или он собран только по метке времени в сообщении / ручному старту (без страны и праздников): спросить модель один раз
 function calendarNeedsModel(manual = false) {
     const m = chatMeta();
     const hasT = !!(clockNow() && clockNow().t);
     // Если пользователь вручную запустил разбор, а календаря или времени всё ещё нет — всегда даём ещё попытку
     if (!m.calendar || !hasT) return manual || !m.calendarTried || (!hasT && (m.calendarTries || 0) < 3);
-    return m.calendar.source === 'stamp' && !m.calendarUp;
+    return (m.calendar.source === 'stamp' || (m.calendar.source === 'user' && m.calendar.type !== 'days')) && !m.calendarUp;
 }
 function markCalendarTried() {
     const m = chatMeta();
@@ -1111,24 +1126,30 @@ async function detectCalendar({ manual = false, onlyCalendar = false } = {}) {
         const ans = parseCalendarAnswer(extractJson(raw));
         const meta = chatMeta();
         const before = findClock();
+        const prevType = meta.calendar && meta.calendar.type;
+        const prevSource = meta.calendar && meta.calendar.source;
         // свои праздники и даты, которые вписала игрок, при пересборке не теряем
         const mine = ((meta.calendar && meta.calendar.holidays) || []).filter(h => h && h.user);
         if (mine.length && ans.calendar && ans.calendar.type !== 'days') ans.calendar.holidays = [...(ans.calendar.holidays || []), ...mine.filter(h => !(ans.calendar.holidays || []).some(x => x.name === h.name && x.m === h.m && x.d === h.d))];
         meta.calendar = ans.calendar;
+        delete meta.calendarPrev;
         // время: дата из чата — главнее всего; если часы уже идут (первый разбор был) — карточка и лорбук их не перебивают;
-        // и только в новом чате без даты в сообщениях берём то, что модель нашла в карточке и лорбуке
+        // и только в новом чате без даты в сообщениях или при смене типа календаря берём то, что модель нашла в карточке и лорбуке
         const last = chat.length - 1;
         const fromChat = onlyCalendar ? null : chatStampTime(calendarOf(), { first: !before.t });
+        const typeChanged = !!(prevType && ans.calendar && prevType !== ans.calendar.type);
         if (onlyCalendar && before.t) {
             // календарь уточнили (праздники, страна) — часы не трогаем
+            meta.timeSet = true;
         } else if (fromChat && last >= 0) {
             writeClock(last, { t: fromChat.t, prev: before.t || null, why: 'stamp', size: 0 });
             meta.timeSet = true;
-        } else if (before.t && (meta.timeSet || before.rec)) {
-            // часы уже стоят — не трогаем
-        } else if (ans.now) {
+        } else if (ans.now && (!before.t || (!meta.timeSet && prevSource !== 'user') || typeChanged)) {
             if (last >= 0) writeClock(last, { t: ans.now, prev: before.t || null, why: 'detect', size: 0 });
             else meta.clockBase = ans.now;
+            meta.timeSet = true;
+        } else if (before.t && (meta.timeSet || before.rec)) {
+            // часы уже стоят — не трогаем
             meta.timeSet = true;
         }
         clockMonth = null;
@@ -1171,6 +1192,72 @@ function defaultDraftTime(cal) {
     return { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate(), h: 12, mi: 0 };
 }
 
+const GREG_MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+function initCalDraft(cal) {
+    if (cal && cal.type === 'custom' && Array.isArray(cal.months) && cal.months.length) {
+        return {
+            name: String(cal.name || ''),
+            era: String(cal.era || ''),
+            months: cal.months.map(m => ({ name: String((m && m.name) || ''), days: Number(m && m.days) || 30 })),
+            weekdays: Array.isArray(cal.weekdays) ? cal.weekdays.map(w => String(w || '')) : [],
+        };
+    }
+    return {
+        name: (cal && cal.name) ? String(cal.name) : '',
+        era: (cal && cal.era) ? String(cal.era) : '',
+        months: MONTHS_RU.map((name, i) => ({ name, days: GREG_MONTH_DAYS[i] || 30 })),
+        weekdays: WEEKDAYS_RU.slice(),
+    };
+}
+
+function syncCalDraftFromDom() {
+    if (!clockCalDraft) return;
+    const el = panelEl();
+    if (!el) return;
+    const cn = el.querySelector('[data-iw-clock-in="cname"]');
+    if (cn) clockCalDraft.name = String(cn.value || '');
+    const ce = el.querySelector('[data-iw-clock-in="cera"]');
+    if (ce) clockCalDraft.era = String(ce.value || '');
+    clockCalDraft.months = (clockCalDraft.months || []).map((m, i) => {
+        const ni = el.querySelector(`[data-iw-clock-in="cm-name-${i}"]`);
+        const di = el.querySelector(`[data-iw-clock-in="cm-days-${i}"]`);
+        return {
+            name: ni ? String(ni.value || '') : (m && m.name) || '',
+            days: di ? (di.value === '' ? '' : Number(di.value)) : (m && m.days) || 30,
+        };
+    });
+    clockCalDraft.weekdays = (clockCalDraft.weekdays || []).map((w, i) => {
+        const wi = el.querySelector(`[data-iw-clock-in="cwd-${i}"]`);
+        return wi ? String(wi.value || '') : String(w || '');
+    });
+}
+
+function clearChatClock(c) {
+    const chat = (c && c.chat) || [];
+    for (const m of chat) {
+        if (m && m.extra) delete m.extra[CLOCK_KEY];
+        for (const sw of (m && m.swipe_info) || []) if (sw && sw.extra) delete sw.extra[CLOCK_KEY];
+    }
+    const meta = chatMeta();
+    delete meta.calendar;
+    delete meta.calendarPrev;
+    delete meta.clockBase;
+    delete meta.timeSet;
+    delete meta.calendarUp;
+    delete meta.calendarTried;
+    delete meta.calendarTries;
+    delete meta.evHidden;
+    delete meta.weather;
+    delete meta.clockLocked;
+    delete meta.sceneDay;
+    clockDraft = null;
+    clockMonth = null;
+    clockCalDraft = null;
+    clockCalOpen = false;
+    clockAddOpen = false;
+    clockEvOpen = false;
+}
+
 // Модель часов для дневника: что показать в полоске и в листке.
 function clockView() {
     const s = settings();
@@ -1194,6 +1281,10 @@ function clockView() {
             grid,
             busy: clockBusy,
             open: clockOpen,
+            calOpen: clockCalOpen,
+            calDraft: clockCalOpen ? (clockCalDraft || initCalDraft(cal)) : null,
+            typeName: CALENDAR_TYPES[cal.type] || '',
+            calName: cal.name || '',
             monthNames: cal.type === 'custom' ? cal.months.map(x => x.name) : MONTHS_RU,
             today: [],
             upcoming: [],
@@ -1234,6 +1325,7 @@ function clockView() {
         busy: clockBusy,
         open: clockOpen,
         calOpen: clockCalOpen,
+        calDraft: clockCalOpen ? (clockCalDraft || initCalDraft(cal)) : null,
         evOpen: clockEvOpen,
         typeName: CALENDAR_TYPES[cal.type],
         calName: cal.name || '',
@@ -1267,7 +1359,7 @@ function setClockManual(t, why = 'manual') {
     if (last < 0) last = chat.length - 1;
     const prev = now && now.t ? now.t : null;
     if (last >= 0) writeClock(last, { t: nt, prev, why, size: prev ? toMinutes(cal, nt) - toMinutes(cal, prev) : 0 });
-    else meta.clockBase = nt;
+    if (last <= 0) meta.clockBase = nt;
     if (why === 'manual') {
         clockOpen = false;
         notice(`Время сцены: ${cal.type === 'days' ? fmtDate(cal, nt) : fmtDate(cal, nt)}, ${fmtTime(nt)}`);
@@ -1284,6 +1376,21 @@ function clockInputs() {
     return v;
 }
 
+function syncCalendarTime(nextCal, now, meta) {
+    if (clockDraft) clockDraft = normTime(nextCal, clockDraft);
+    if (clockMonth) {
+        const clamped = normTime(nextCal, { y: clockMonth.y, m: clockMonth.m, d: 1, h: 12, mi: 0 });
+        clockMonth = { y: clamped.y, m: clamped.m };
+    }
+    const t = now && now.t;
+    if (t) {
+        const nt = normTime(nextCal, t);
+        const lastIdx = now && now.h ? now.h.index : -1;
+        if (lastIdx >= 0) writeClock(lastIdx, { t: nt, prev: now.h.rec ? now.h.rec.prev : null, why: (now.h.rec && now.h.rec.why) || 'manual', size: 0 });
+        if (meta && meta.clockBase) meta.clockBase = normTime(nextCal, meta.clockBase);
+    }
+}
+
 async function onClockAction(spec) {
     const parts = spec.split(':');
     const cmd = parts[0];
@@ -1293,12 +1400,6 @@ async function onClockAction(spec) {
     const cal = now && now.cal;
     const t = now && now.t;
     if (cmd === 'detect') return detectCalendar({ manual: true });
-    if (cmd === 'lock') {
-        meta.clockLocked = !meta.clockLocked;
-        ctx().saveMetadataDebounced?.();
-        clockOpen = true;
-        return renderAll();
-    }
     const workCal = cal || normCalendar({ type: 'greg', source: 'user' });
     const baseT = t || defaultDraftTime(workCal);
     clockOpen = true;
@@ -1331,7 +1432,6 @@ async function onClockAction(spec) {
     if (cmd === 'dday') { clockDraft = Object.assign({}, draft, { d: Math.max(1, draft.d + (Number(arg) || 0)) }); return renderAll(); }
     if (cmd === 'h') { clockDraft = Object.assign({}, draft, { h: Number(arg) || 0 }); return renderAll(); }
     if (cmd === 'mi') { clockDraft = Object.assign({}, draft, { mi: Number(arg) || 0 }); return renderAll(); }
-    if (cmd === 'hm') { clockHolMonth = Number(arg) || 1; return renderAll(); }
     if (cmd === 'reset') { clockDraft = null; clockMonth = null; return renderAll(); }
     if (cmd === 'set') {
         const v = clockInputs();
@@ -1351,13 +1451,76 @@ async function onClockAction(spec) {
         clockMonth = null;
         return setClockManual(nt);
     }
-    if (cmd === 'type') {
-        const type = arg === 'days' ? 'days' : 'greg';
-        meta.calendar = normCalendar({ type, source: 'user' });
-        const nt = type === 'days' ? { d: 1, h: baseT.h, mi: baseT.mi } : { y: 2000, m: 1, d: 1, h: baseT.h, mi: baseT.mi };
-        clockMonth = null;
-        clockDraft = null;
-        return setClockManual(nt, 'manual');
+    if (cmd === 'cal-open') {
+        clockCalOpen = !clockCalOpen;
+        clockCalDraft = clockCalOpen ? initCalDraft(cal || workCal) : null;
+        return renderAll();
+    }
+    if (cmd === 'cal-cancel') {
+        clockCalOpen = false;
+        clockCalDraft = null;
+        return renderAll();
+    }
+    if (cmd === 'cal-madd') {
+        if (!clockCalDraft) clockCalDraft = initCalDraft(cal || workCal);
+        syncCalDraftFromDom();
+        if (clockCalDraft.months.length < 24) clockCalDraft.months.push({ name: `Месяц ${clockCalDraft.months.length + 1}`, days: 30 });
+        return renderAll();
+    }
+    if (cmd === 'cal-mdel') {
+        if (!clockCalDraft) clockCalDraft = initCalDraft(cal || workCal);
+        syncCalDraftFromDom();
+        const idx = Number(arg);
+        if (clockCalDraft.months.length > 1 && idx >= 0 && idx < clockCalDraft.months.length) clockCalDraft.months.splice(idx, 1);
+        return renderAll();
+    }
+    if (cmd === 'cal-wdadd') {
+        if (!clockCalDraft) clockCalDraft = initCalDraft(cal || workCal);
+        syncCalDraftFromDom();
+        if (clockCalDraft.weekdays.length < 14) clockCalDraft.weekdays.push(`День ${clockCalDraft.weekdays.length + 1}`);
+        return renderAll();
+    }
+    if (cmd === 'cal-wddel') {
+        if (!clockCalDraft) clockCalDraft = initCalDraft(cal || workCal);
+        syncCalDraftFromDom();
+        const idx = Number(arg);
+        if (idx >= 0 && idx < clockCalDraft.weekdays.length) clockCalDraft.weekdays.splice(idx, 1);
+        return renderAll();
+    }
+    if (cmd === 'cal-save') {
+        if (!clockCalDraft) clockCalDraft = initCalDraft(cal || workCal);
+        syncCalDraftFromDom();
+        const nextCal = buildCustomCalendar(clockCalDraft, cal || workCal);
+        if (!nextCal) return notice('Добавь хотя бы один месяц с названием.');
+        if (!meta.calendarPrev && cal && cal.source !== 'user') meta.calendarPrev = clone(cal);
+        meta.calendar = nextCal;
+        meta.calendarUp = true;
+        syncCalendarTime(nextCal, now, meta);
+        clockCalOpen = false;
+        clockCalDraft = null;
+        ctx().saveMetadataDebounced?.();
+        await ctx().saveChat?.();
+        updateInjection();
+        notice('Календарь сохранён');
+        return renderAll();
+    }
+    if (cmd === 'cal-reset') {
+        const c = ctx();
+        if (meta.calendar && meta.calendar.type === 'custom' && meta.calendar.source === 'user') {
+            const prev = meta.calendarPrev ? normCalendar(clone(meta.calendarPrev)) : normCalendar({ type: 'greg', source: 'user' });
+            meta.calendar = prev;
+            delete meta.calendarPrev;
+            if (!prev || prev.source === 'user') meta.calendarUp = false;
+            syncCalendarTime(prev, now, meta);
+            clockCalDraft = initCalDraft(prev);
+            c.saveMetadataDebounced?.();
+            await c.saveChat?.();
+            updateInjection();
+        } else {
+            clockCalDraft = initCalDraft(cal || workCal);
+        }
+        notice('Изменения календаря сброшены');
+        return renderAll();
     }
     if (!cal || !t) return;
     if (cmd === 'hol-add') {
@@ -1386,16 +1549,6 @@ async function onClockAction(spec) {
         if (!(await confirmDelete(name, i >= 0 ? 'Дата уйдёт из календаря.' : 'Дата больше не будет показываться в списке.'))) return;
         if (i >= 0 && (kind === 'holiday' || kind === 'canon')) { list.splice(i, 1); meta.calendar = Object.assign({}, cal, { holidays: list }); }
         else meta.evHidden = [...new Set([...(meta.evHidden || []), key])].slice(-200);
-        ctx().saveMetadataDebounced?.();
-        updateInjection();
-        return renderAll();
-    }
-    if (cmd === 'hol-del') {
-        const h = (cal.holidays || [])[Number(arg)];
-        if (!(await confirmDelete(h && h.name, 'Дата уйдёт из календаря.'))) return;
-        const list = (cal.holidays || []).slice();
-        list.splice(Number(arg), 1);
-        meta.calendar = Object.assign({}, cal, { holidays: list });
         ctx().saveMetadataDebounced?.();
         updateInjection();
         return renderAll();
@@ -1711,13 +1864,31 @@ function cardDescription(c) {
     }
 }
 
-// Если модель не взяла дату рождения, а в карточке бота или описании персоны она прямо написана
+// Если модель не взяла дату рождения, а в карточке бота, описании персоны или лорбуке она прямо написана
 // («born March 14, 1961», «родился 14 марта 1961») — берём её сами.
+function charCardLookup(chars, k, ros, c) {
+    const ch = chars[k];
+    const entry = ch && !ch.persona && ros && ros.find ? (ros.find(ch.name || k) || ros.find(k)) : null;
+    const names = [ch && ch.name ? ch.name : k, k, ...((entry && entry.aliases) || [])].map(x => String(x || '').trim()).filter(Boolean);
+    const others = Object.keys(chars).filter(ok => ok !== k).flatMap(ok => {
+        const oc = chars[ok];
+        const oe = oc && !oc.persona && ros && ros.find ? (ros.find(oc.name || ok) || ros.find(ok)) : null;
+        return [oc && oc.name, ok, ...((oe && oe.aliases) || [])];
+    }).filter(Boolean);
+    const isBot = !!(ch && !ch.persona && c.name2 && (sameName(k, c.name2) || sameName(ch.name || '', c.name2) || cardMatchesChar(ch.name || k, c.name2)));
+    return { ch, entry, names, others, isBot };
+}
+
 function fillBornFromCards(state) {
     try {
         const c = ctx();
+        const chars = state.characters || {};
+        const ros = roster();
+        const card = cardDescription(c) || '';
+        const personaDesc = (c.powerUserSettings && c.powerUserSettings.persona_description) || '';
+        const lore = knowledgeEntries(6);
         const fix = (ch, text) => {
-            if (!ch) return;
+            if (!ch || !text) return;
             if (!ch.bornManual && !(ch.born && ch.born.d && ch.born.y)) {
                 const b = bornFromText(text);
                 if (b && !(ch.born && ch.born.d && !b.d)) {
@@ -1727,13 +1898,23 @@ function fillBornFromCards(state) {
             }
             if (!ch.bornManual && !ch.born && !ch.ageAt && !ch.ageSaid) {
                 const age = ageFromText(text);
-                if (age) ch.ageSaid = age;
+                if (age) { ch.ageSaid = age; delete ch.bornChecked; }
             }
         };
-        const botKey = Object.keys(state.characters || {}).find(k => !state.characters[k].persona && (sameName(k, c.name2) || namesMatch(k, c.name2)));
-        if (botKey) fix(state.characters[botKey], cardDescription(c));
-        const pk = personaKeyOf(state); // только текущая персона: описание новой не должно лечь на прежнего героя
-        if (pk) fix(state.characters[pk], (c.powerUserSettings && c.powerUserSettings.persona_description) || '');
+        for (const k of Object.keys(chars)) {
+            const { ch, names, others, isBot } = charCardLookup(chars, k, ros, c);
+            if (!ch) continue;
+            if (ch.persona) {
+                if (samePerson(ch.name || k, c.name1) && personaDesc) fix(ch, personaDesc);
+                if (lore.length) fix(ch, loreSectionsFor(lore, names, others));
+                continue;
+            }
+            if (card) {
+                fix(ch, loreSectionsFor(card, names, others));
+                if (isBot && !(ros && ros.multi)) fix(ch, card);
+            }
+            if (lore.length) fix(ch, loreSectionsFor(lore, names, others));
+        }
     } catch (e) { console.warn('[Внутренний мир] дата рождения из карточки', e); }
 }
 
@@ -1758,25 +1939,27 @@ function fillOrientFromCards(state) {
     try {
         const c = ctx();
         const chars = state.characters || {};
-        const keys = Object.keys(chars);
-        const names = keys.map(k => chars[k].name || k);
+        const ros = roster();
         const card = cardDescription(c) || '';
-        const lore = (knowledgeLore(6) || []).join('\n\n');
+        const personaDesc = (c.powerUserSettings && c.powerUserSettings.persona_description) || '';
+        const lore = knowledgeEntries(6);
         const set = (ch, text) => {
-            if (!ch || ch.orientManual || ch.orient) return;
+            if (!ch || ch.orientManual || ch.orient || !text) return;
             const o = orientFromText(text);
-            if (o) { ch.orient = o; delete ch.noOrient; }
+            if (o) { ch.orient = o; delete ch.noOrient; delete ch.orientChecked; }
         };
-        for (const k of keys) {
-            const ch = chars[k];
+        for (const k of Object.keys(chars)) {
+            const { ch, names, others, isBot } = charCardLookup(chars, k, ros, c);
             if (!ch || ch.orient || ch.orientManual) continue;
-            if (ch.persona) { if (samePerson(ch.name || k, c.name1)) set(ch, (c.powerUserSettings && c.powerUserSettings.persona_description) || ''); continue; }
-            const others = names.filter(n => n !== (ch.name || k));
-            const isBot = sameName(k, c.name2) || sameName(ch.name || '', c.name2);
-            // одна карточка — один герой: читаем её целиком; иначе — только кусок о нём
-            if (isBot) set(ch, card);
-            if (!ch.orient) set(ch, textAbout(card, ch.name || k, others));
-            if (!ch.orient && lore) set(ch, textAbout(lore, ch.name || k, others));
+            if (ch.persona) {
+                if (samePerson(ch.name || k, c.name1) && personaDesc) set(ch, personaDesc);
+                if (!ch.orient && lore.length) set(ch, loreSectionsFor(lore, names, others));
+                continue;
+            }
+            // одна карточка — один герой: читаем кусок о нём, и если это единственный бот — карточку целиком
+            if (card) set(ch, loreSectionsFor(card, names, others));
+            if (!ch.orient && isBot && !(ros && ros.multi) && card) set(ch, card);
+            if (!ch.orient && lore.length) set(ch, loreSectionsFor(lore, names, others));
         }
     } catch (e) { console.warn('[Внутренний мир] ориентация из карточки', e); }
 }
@@ -1870,7 +2053,6 @@ function chatEverAnalyzed() {
 
 // Вопрос «какая это карточка» — только перед самым первым разбором чата (или после очистки его дневника).
 // Если в чате уже был разбор — не спрашиваем никогда.
-let cardModeAsking = null;
 async function askCardMode() {
     if (!hasChat()) return true;
     if (chatEverAnalyzed()) return true;
@@ -1882,31 +2064,9 @@ async function askCardMode() {
     }
     chatMeta().modeAsked = true;
     return true;
-    if (cardModeAsking) return cardModeAsking;
-    cardModeAsking = askCardModeNow().finally(() => { cardModeAsking = null; });
-    return cardModeAsking;
 }
 
-async function askCardModeNow() {
-    const res = await iwDialog({
-        title: 'Какая это карточка?',
-        html: '<p class="iw-modal-text"><b>Обычный бот</b> — главный герой один: персонаж карточки. Остальные люди мира — НПС.</p><p class="iw-modal-text"><b>Мультибот</b> — в карточке несколько главных героев (экипаж, команда, семья). После разбора лорбука выберешь, кто из них главный, — и сможешь переносить героев из НПС в главные и обратно.</p>',
-        buttons: [{ text: 'Обычный бот', value: 'single', kind: 'main' }, { text: 'Мультибот', value: 'multi', kind: 'main' }, { text: 'Отмена', value: null }],
-    });
-    // спросили — в этом чате больше не спрашиваем, даже если закрыли без ответа
-    chatMeta().modeAsked = true;
-    ctx().saveMetadataDebounced?.();
-    if (res !== 'single' && res !== 'multi') return false;
-    const r = rawRoster(true);
-    r.modeSet = true;
-    if (res === 'multi' && !r.multi) { r.multi = true; r.picked = false; if (!Array.isArray(r.pickedMain)) r.pickedMain = (r.main || []).slice(); }
-    if (res === 'single') r.multi = false;
-    saveChatRoster(r);
-    renderAll();
-    return true;
-}
-
-function mainGapFields(ch, mods = {}) {
+function mainGapFields(ch, mods = {}, ageCtx = {}) {
     if (!ch || ch.persona) return [];
     const miss = [];
     if (mods.mood !== false && !ch.mood) miss.push('mood');
@@ -1915,8 +2075,8 @@ function mainGapFields(ch, mods = {}) {
     if (mods.fears !== false && !(ch.fears && ch.fears.some(f => f.status === 'active'))) miss.push('fears');
     if (mods.dream !== false && !ch.dream) miss.push('dream');
     if (mods.ptype !== false && !(ch.ptype && ch.temper)) miss.push('ptype');
-    if (mods.attraction !== false && !ch.attrSet && !(ch.likes && ch.likes.length) && !(ch.dislikes && ch.dislikes.length)) miss.push('attraction');
-    if (mods.life !== false && !ch.lifeSet && lifeEmpty(ch.life)) miss.push('life');
+    if (mods.attraction !== false && !ch.attrSet && !(ch.likes && ch.likes.length) && !(ch.dislikes && ch.dislikes.length) && !shouldSkipAttraction(ch, ageCtx)) miss.push('attraction');
+    if (mods.life !== false && !ch.lifeSet && lifeEmpty(ch.life) && !shouldSkipLife(ch, ageCtx)) miss.push('life');
     if (mods.impression !== false && (!ch.rel || ch.rel.seeded) && !!ch.impression) miss.push('rel');
     return miss;
 }
@@ -2046,14 +2206,52 @@ function mainStreamRequest(c, system, user, max, stream = true) {
     };
 }
 
+function stripReasoningFromIncludeBody(body) {
+    const src = String(body || '');
+    if (!src) return src;
+    const t = src.trim();
+    if (t.startsWith('{')) {
+        try {
+            const j = JSON.parse(t);
+            if (j && typeof j === 'object' && !Array.isArray(j) && 'reasoning' in j) {
+                delete j.reasoning;
+                return JSON.stringify(j);
+            }
+        } catch { /* не JSON */ }
+    }
+    const out = [];
+    let skipIndent = -1;
+    for (const line of src.split(/\r?\n/)) {
+        const m = line.match(/^(\s*)["']?reasoning["']?\s*:/);
+        if (m) {
+            skipIndent = m[1].length;
+            continue;
+        }
+        if (skipIndent >= 0) {
+            if (!line.trim()) continue;
+            const indent = (line.match(/^(\s*)/) || ['', ''])[1].length;
+            if (indent > skipIndent) continue;
+            skipIndent = -1;
+        }
+        out.push(line);
+    }
+    return out.join('\n');
+}
+
 async function callModelRaw(system, user, s, signal, onText = null) {
     const c = ctx();
     const max = Number(s.responseLength) || 4000;
     let got = false;
     const watch = onText ? (t, r) => { if (t) got = true; onText(t, r); } : null;
-    // поток не получился ещё до первого слова — тихо пробуем обычным запросом
+    const isClientErr = err => {
+        const st = Number(err && (err.status ?? err.statusCode));
+        if (st === 400 || st === 401 || st === 403 || st === 404 || st === 422) return true;
+        const msg = String((err && err.message) || err || '');
+        return /^\s*(?:400|401|403|404|422)\b/.test(msg) || /\bHTTP\s+(?:400|401|403|404|422)\b/i.test(msg);
+    };
+    // поток не получился ещё до первого слова — тихо пробуем обычным запросом (но не на 400/401/403)
     const fallback = err => {
-        if (signal.aborted || got) throw err;
+        if (signal.aborted || got || isClientErr(err)) throw err;
         console.warn('[Внутренний мир] поток не получился, пишу без него', err);
     };
     if (s.source === 'custom') {
@@ -2081,21 +2279,61 @@ async function callModelRaw(system, user, s, signal, onText = null) {
         return typeof res === 'string' ? res : (res && res.content) || '';
     }
     if (c.mainApi === 'openai' && c.ChatCompletionService && c.chatCompletionSettings) {
+        const o = c.chatCompletionSettings || {};
+        const mainModel = c.getChatCompletionModel ? c.getChatCompletionModel() : modelName(s);
+        const cacheKey = rejectedParamCacheKey({ apiKind: 'main', apiModel: mainModel }, `${o.chat_completion_source || ''}|${o.custom_url || o.reverse_proxy || ''}`);
+        const applyCache = req => {
+            const out = stripRejectedParams(req, cacheKey);
+            const probe = stripRejectedParams({ reasoning: 1 }, cacheKey);
+            if (!('reasoning' in probe)) {
+                delete out.reasoning_effort;
+                if (out.custom_include_body) out.custom_include_body = stripReasoningFromIncludeBody(out.custom_include_body);
+            }
+            return out;
+        };
+        const sendMain = async (stream, onChunk) => {
+            let req = applyCache(mainStreamRequest(c, system, user, max, stream));
+            for (let attempt = 0; attempt < 3; attempt++) {
+                try {
+                    const res = await c.ChatCompletionService.processRequest(req, {}, true, signal);
+                    if (stream && onChunk && typeof res === 'function') return await drainStream(res, onChunk);
+                    return typeof res === 'string' ? res : (res && res.content) || '';
+                } catch (err) {
+                    if (signal.aborted) throw err;
+                    const msg = String((err && err.message) || err || '');
+                    const params = rejectedParamsFromError(msg);
+                    if (!params.length) throw err;
+                    const next = stripRejectedParams(req, params);
+                    let stripped = false;
+                    for (const p of params) {
+                        if (p in req && req[p] !== undefined && !(p in next)) stripped = true;
+                        if (p === 'reasoning') {
+                            if (req.reasoning_effort !== undefined) { delete next.reasoning_effort; stripped = true; }
+                            if (next.custom_include_body) {
+                                const cleaned = stripReasoningFromIncludeBody(next.custom_include_body);
+                                if (cleaned !== next.custom_include_body) { next.custom_include_body = cleaned; stripped = true; }
+                            }
+                        }
+                    }
+                    if (!stripped) throw err;
+                    for (const p of params) rememberRejectedParam(cacheKey, p);
+                    req = next;
+                }
+            }
+            throw new Error('Параметры запроса отклонены моделью');
+        };
         // тем же запросом, что и поток, — чтобы и без потока работала настройка «сколько думать»
         if (watch) {
             try {
-                const res = await c.ChatCompletionService.processRequest(mainStreamRequest(c, system, user, max), {}, true, signal);
-                if (typeof res === 'function') return await drainStream(res, watch);
-                const text = typeof res === 'string' ? res : (res && res.content) || '';
+                const text = await sendMain(true, watch);
                 if (text) return text;
             } catch (err) { fallback(err); }
         }
         try {
-            const res = await c.ChatCompletionService.processRequest(mainStreamRequest(c, system, user, max, false), {}, true, signal);
-            const text = typeof res === 'string' ? res : (res && res.content) || '';
+            const text = await sendMain(false, null);
             if (text) return text;
         } catch (err) {
-            if (signal.aborted) throw err;
+            if (signal.aborted || isClientErr(err)) throw err;
             console.warn('[Внутренний мир] запрос без потока не получился, пробую обычной генерацией', err);
         }
     }
@@ -2293,6 +2531,10 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         const trackPersonaNow = !isFillGaps && s.persona !== false && !(selectiveLore && !loreScope.hasPersona && !loreScope.hasPersonaBook);
         const onlyPersonaNow = !isFillGaps && !!(selectiveLore && loreScope.onlyPersona);
         const onlyBotNow = !isFillGaps && !!(selectiveLore && loreScope.onlyBot);
+        const clockNowText = !isFillGaps && kind !== 'lore' && s.clock !== false ? (syncClockFromChat(), clockForAnalysis(messageId)) : '';
+        const clk = s.clock !== false ? clockNow(messageId + 1) : null;
+        const ageCtx = { clock: clk, now: clk && clk.t ? clk.t : null };
+        const hasLore = Boolean(knowledgeEntries(6).length) || Boolean(fromLore && fromLore.length);
         const info = {
             botName: c.name2,
             userName: c.name1,
@@ -2309,6 +2551,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             studyNames: study || null,
             catchUp,
             fromLore: isLoreRun,
+            hasLore,
             fillGaps: isFillGaps,
             fillMains: [],
             kind,
@@ -2317,8 +2560,10 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             knownNames: (s.showNpc === false || (selectiveLore && !loreScope.hasBooks)) ? [] : [...(ros.main || []), ...(ros.npc || []).map(e => e.name).filter(n => !isIgnored(n))].slice(0, 40),
             ignored: ignoredNames(),
             lore: [],
-            clockNow: !isFillGaps && kind !== 'lore' && s.clock !== false ? (syncClockFromChat(), clockForAnalysis(messageId)) : '',
-            clockMissing: !isFillGaps && kind !== 'lore' && s.clock !== false && !clockForAnalysis(messageId),
+            clock: ageCtx.clock,
+            now: ageCtx.now,
+            clockNow: clockNowText,
+            clockMissing: !isFillGaps && kind !== 'lore' && s.clock !== false && !clockNowText,
             achTitles: myAchievements(chatMeta().achList).filter(x => x.mes !== messageId).map(x => x.title).slice(-15),
             love: loveScoreInfo(),
             hasGifts: !isFillGaps && Object.values(base.characters || {}).some(ch => ch && (ch.buffs || []).some(b => b.kind === 'gift')),
@@ -2438,7 +2683,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             const mods = s.modules || {};
             const gapMainKeys = (base.order || []).filter(k => {
                 const ch = base.characters && base.characters[k];
-                return ch && !ch.persona && isMain(ch.name || k, mn) && mainGapFields(ch, mods).length > 0;
+                return ch && !ch.persona && isMain(ch.name || k, mn) && mainGapFields(ch, mods, ageCtx).length > 0;
             });
             const newMains = [];
             for (const n of mn) {
@@ -2617,7 +2862,14 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         }
         if (!fresh.length) throw new Error('Модель не вернула ни одного персонажа');
         evBatch = [];
-        const { state, events: rawEvents } = applyAnalysis(base, fresh, s.modules, { maxChars: Number(s.maxChars) || 4, userName: c.name1, mains: mn, noChat: !(msgs && msgs.length), mesId: isFillGaps ? holder.index : messageId, points: !isFillGaps && s.points !== false, claimWants: !isFillGaps && s.points !== false && s.claimAuto !== true, persona: trackPersonaNow, rebuild: kind !== 'chat' || !!(catchUp && catchUp.length), force: study || null, fillOnly: isFillGaps });
+        const { state, events: rawEvents } = applyAnalysis(base, fresh, s.modules, { maxChars: Number(s.maxChars) || 4, userName: c.name1, mains: mn, noChat: !(msgs && msgs.length), mesId: isFillGaps ? holder.index : messageId, points: !isFillGaps && s.points !== false, claimWants: !isFillGaps && s.points !== false && s.claimAuto !== true, persona: trackPersonaNow, rebuild: kind !== 'chat' || !!(catchUp && catchUp.length), force: study || null, fillOnly: isFillGaps, hasLore });
+        if (isLoreRun || kind === 'all' || kind === 'lore') {
+            for (const ch of Object.values(state.characters || {})) {
+                if (!ch) continue;
+                if (ch.bornChecked === true) ch.bornChecked = 'lore';
+                if (ch.orientChecked === true) ch.orientChecked = 'lore';
+            }
+        }
         // дозаполненным НПС не в сцене новые желания, страхи и черты всплывашками не объявляем — это основа, а не событие
         const quiet = (info.fillNpc || []).filter(n => !(present && present.some(k => sameName(k, n)) && inScene(n)));
         const events = quiet.length ? rawEvents.filter(ev => !(ev && ev.who && quiet.some(n => sameName(n, ev.who)) && /^(want|fear|dream|trait)/.test(ev.type || ''))) : rawEvents;
@@ -4963,15 +5215,38 @@ function nothingNew(what) {
 
 // Сведения из карточки и лорбуков запоминаются после разбора кнопками «Лорбук» / «Всё сразу».
 // Мечта и награды придумываются заново по ним, а не перечитывают лорбуки каждый раз.
+function resetChatBornOrientChecks() {
+    if (!hasChat()) return;
+    const meta = chatMeta();
+    if (meta.base) resetBornOrientChecks(meta.base);
+    const h = findHolder();
+    if (h.state && h.state !== meta.base) resetBornOrientChecks(h.state);
+    if (h.index >= 0) {
+        const mes = (ctx().chat || [])[h.index];
+        const sid = mes && typeof mes.swipe_id === 'number' ? mes.swipe_id : 0;
+        const sw = mes && Array.isArray(mes.swipe_info) && mes.swipe_info[sid];
+        const swSt = sw && sw.extra && sw.extra[META_KEY] && sw.extra[META_KEY].state;
+        if (swSt && swSt !== h.state) resetBornOrientChecks(swSt);
+    }
+}
+
 function rememberKnowledge(sources) {
     if (!hasChat() || !sources || !sources.length) return;
-    chatMeta().knowledge = { at: Date.now(), lore: sources.map(x => `[${x.title}]\n${cleanMessageText(x.text, 4000)}`).slice(0, 6) };
+    const lore = sources.map(x => `[${x.title}]\n${cleanMessageText(x.text, 4000)}`).slice(0, 6);
+    const prev = chatMeta().knowledge && chatMeta().knowledge.lore;
+    const changed = !prev || JSON.stringify(prev) !== JSON.stringify(lore);
+    chatMeta().knowledge = { at: Date.now(), lore };
+    if (changed) resetChatBornOrientChecks();
     ctx().saveMetadataDebounced?.();
 }
 
 function knowledgeLore(limit = 3) {
     const k = hasChat() ? chatMeta().knowledge : null;
     return k && Array.isArray(k.lore) ? k.lore.filter(t => !t.startsWith('[Карточка')).slice(0, limit) : null;
+}
+
+function knowledgeEntries(limit = 6) {
+    return knowledgeLore(limit) || [];
 }
 
 // Лавке пора обновиться: её нет вовсе, или включено автообновление и прошло нужное число сообщений.
@@ -5019,27 +5294,7 @@ async function onDreamAction(action) {
         dreamBusy = key; // крутится только кнопка этого персонажа
         renderAll();
         try {
-            const info = analysisInfo(6);
-            const c0 = ctx();
-            const isPersona = key === personaKeyOf(state);
-            if (isPersona) {
-                // мечта персоны игрока — по её описанию и её лорбуку, а не по карточке персонажа
-                const pdesc = c0.powerUserSettings && c0.powerUserSettings.persona_description;
-                const pbook = c0.powerUserSettings && c0.powerUserSettings.persona_description_lorebook;
-                info.persona = true;
-                info.card = cleanMessageText(pdesc || '', 4000);
-                info.botName = ch.name || c0.name1;
-                info.userName = c0.name2;
-                const lore = pbook ? await collectLoreSources().catch(() => []) : [];
-                info.loreMain = lore.filter(x => x.title === `Лорбук: ${pbook}`).map(x => `[${x.title}]\n${cleanMessageText(x.text, 4000)}`).slice(0, 1);
-            } else {
-                const cached = knowledgeLore(3);
-                if (cached) info.loreMain = cached;
-                else {
-                    const lore = await collectLoreSources().catch(() => []);
-                    info.loreMain = lore.filter(x => x.title.startsWith('Лорбук')).map(x => `[${x.title}]\n${cleanMessageText(x.text, 4000)}`).slice(0, 3);
-                }
-            }
+            const info = await dreamInfo(key, ch, state);
             const { system, user } = buildDreamPrompt(info, ch, settings().language);
             const raw = await callModel(system, user, withBudget('dream'));
             if (my !== runId || (dreamChatId && ctx().getCurrentChatId?.() !== dreamChatId)) return;
@@ -5067,11 +5322,13 @@ async function onDreamAction(action) {
     }
 }
 
-// Сведения для мечты: карточка или описание персоны, лорбук, последние сообщения
+// Сведения для мечты: карточка или описание персоны, лорбук (или досье конкретного НПС/героя), последние сообщения
 async function dreamInfo(key, ch, state) {
     const info = analysisInfo(8);
     const c0 = ctx();
-    if (key === personaKeyOf(state)) {
+    const isPersona = key === personaKeyOf(state);
+    if (isPersona) {
+        // мечта персоны игрока — по её описанию и её лорбуку, а не по карточке персонажа
         const pdesc = c0.powerUserSettings && c0.powerUserSettings.persona_description;
         const pbook = c0.powerUserSettings && c0.powerUserSettings.persona_description_lorebook;
         info.persona = true;
@@ -5080,14 +5337,38 @@ async function dreamInfo(key, ch, state) {
         info.userName = c0.name2;
         const lore = pbook ? await collectLoreSources().catch(() => []) : [];
         info.loreMain = lore.filter(x => x.title === `Лорбук: ${pbook}`).map(x => `[${x.title}]\n${cleanMessageText(x.text, 4000)}`).slice(0, 1);
-    } else {
-        const cached = knowledgeLore(3);
-        if (cached) info.loreMain = cached;
-        else {
-            const lore = await collectLoreSources().catch(() => []);
-            info.loreMain = lore.filter(x => x.title.startsWith('Лорбук')).map(x => `[${x.title}]\n${cleanMessageText(x.text, 4000)}`).slice(0, 3);
-        }
+        return info;
     }
+    const isCardOwner = !!(c0.name2 && (sameName(ch.name, c0.name2) || cardMatchesChar(ch.name, c0.name2)));
+    let loreEntries = knowledgeEntries(6);
+    if (!loreEntries.length) {
+        const lore = await collectLoreSources().catch(() => []);
+        loreEntries = lore.filter(x => x.srcKind === 'book' || x.srcKind === 'personaBook').map(x => `[${x.title}]\n${cleanMessageText(x.text, 4000)}`).slice(0, 6);
+    }
+    if (isCardOwner) {
+        info.isCardOwner = true;
+        info.loreMain = loreEntries.slice(0, 3);
+        return info;
+    }
+    const ros = roster();
+    const { entry, names, others } = charCardLookup(Object.assign({}, (state && state.characters) || {}, { [key]: ch }), key, ros, c0);
+    const clk = settings().clock !== false ? clockNow() : null;
+    const age = charAge(ch, { clock: clk, now: clk && clk.t ? clk.t : null });
+    const cardSnippet = cleanMessageText(loreSectionsFor(cardDescription(c0) || cardText(c0), names, others), 2500);
+    const loreSnippet = cleanMessageText(loreSectionsFor(loreEntries, names, others), 3000);
+    info.isCardOwner = false;
+    info.card = '';
+    info.botName = ch.name || c0.name2;
+    info.dossier = {
+        who: (entry && entry.who) || ch.who || '',
+        ...(age !== null ? { age } : {}),
+        ...(entry && entry.rel ? { rel: entry.rel } : {}),
+        ...(entry && entry.relUser ? { relUser: entry.relUser } : {}),
+        ...(entry && Array.isArray(entry.traits) && entry.traits.length ? { loreTraits: entry.traits } : {}),
+        ...(cardSnippet ? { cardSnippet } : {}),
+        ...(loreSnippet ? { loreSnippet } : {}),
+    };
+    info.loreMain = [];
     return info;
 }
 // Мечта исполнена: модель предлагает 4 новые, игрок выбирает
@@ -5143,9 +5424,11 @@ async function fillAttractionGaps() {
     if (attrFilling || busy || !hasChat() || s.modules.attraction === false) return;
     const st0 = currentState();
     const { mains, personaKey } = splitCast(st0);
+    const clk = s.clock !== false ? clockNow() : null;
+    const ageCtx = { clock: clk, now: clk && clk.t ? clk.t : null };
     const keys = mains.concat(s.persona !== false && personaKey ? [personaKey] : []).filter(k => {
         const c = st0.characters[k];
-        return c && !c.attrSet && !c.attrAsked && !c.dead && !((c.likes || []).length || (c.dislikes || []).length);
+        return c && !c.attrSet && !c.attrAsked && !c.dead && !((c.likes || []).length || (c.dislikes || []).length) && !shouldSkipAttraction(c, ageCtx);
     });
     if (!keys.length) return;
     attrFilling = true;
@@ -5586,6 +5869,25 @@ function setLanguage(lang) {
 // Ползунок громкости: двигаешь — громкость меняется сразу, отпустил — слышно, как звучит.
 function onPanelInput(e) {
     const el = e.target;
+    const clkIn = el && el.dataset && el.dataset.iwClockIn;
+    if (clkIn && (clkIn === 'cname' || clkIn === 'cera' || /^cm-(?:name|days)-\d+$/.test(clkIn) || /^cwd-\d+$/.test(clkIn))) {
+        const now = clockNow();
+        const workCal = (now && now.cal) || normCalendar({ type: 'greg', source: 'user' });
+        if (!clockCalDraft) clockCalDraft = initCalDraft(workCal);
+        if (clkIn === 'cname') clockCalDraft.name = String(el.value || '');
+        else if (clkIn === 'cera') clockCalDraft.era = String(el.value || '');
+        else if (clkIn.startsWith('cm-name-')) {
+            const idx = Number(clkIn.slice(8));
+            if (clockCalDraft.months[idx]) clockCalDraft.months[idx].name = String(el.value || '');
+        } else if (clkIn.startsWith('cm-days-')) {
+            const idx = Number(clkIn.slice(8));
+            if (clockCalDraft.months[idx]) clockCalDraft.months[idx].days = el.value === '' ? '' : Number(el.value);
+        } else if (clkIn.startsWith('cwd-')) {
+            const idx = Number(clkIn.slice(4));
+            if (idx >= 0 && idx < clockCalDraft.weekdays.length) clockCalDraft.weekdays[idx] = String(el.value || '');
+        }
+        return;
+    }
     if (el && el.matches && el.matches('[data-iw-clock-in="vy"], [data-iw-clock-in="dd"]')) {
         const now = clockNow();
         const workCal = (now && now.cal) || normCalendar({ type: 'greg', source: 'user' });
@@ -5653,7 +5955,6 @@ async function onPanelChange(e) {
         await saveEditedState(state);
         return renderAll();
     }
-    if (el && el.matches && el.matches('[data-iw-clock="lock"]')) return onClockAction('lock');
     if (el && el.matches && el.matches('[data-iw-clock-in="vy"]')) {
         const now = clockNow();
         const workCal = (now && now.cal) || normCalendar({ type: 'greg', source: 'user' });
@@ -5664,8 +5965,6 @@ async function onPanelChange(e) {
         clockMonth = { y, m: view.m };
         clockDraft = Object.assign({}, draft, { y, m: view.m, d: Math.min(draft.d || 1, monthDays(workCal, y, view.m)) });
         clockOpen = true;
-        // откладываем перерисовку, чтобы change при клике прямо по кнопке «Поставить» не уничтожил кнопку до срабатывания click
-        setTimeout(() => { if (clockDraft || clockMonth) renderAll(); }, 60);
         return;
     }
     if (el && el.matches && el.matches('[data-iw-clock-in="dd"]')) {
@@ -5674,7 +5973,6 @@ async function onPanelChange(e) {
         const draft = normTime(workCal, clockDraft || (now && now.t) || defaultDraftTime(workCal));
         clockDraft = Object.assign({}, draft, { d: Math.max(1, Math.floor(Number(el.value) || 1)) });
         clockOpen = true;
-        setTimeout(() => { if (clockDraft) renderAll(); }, 60);
         return;
     }
     if (el && el.matches && el.matches('[data-iw-tok-in]')) {
@@ -5864,7 +6162,7 @@ function togglePickedBook(name) {
     const meta = chatMeta();
     const list = new Set(pickedBooks());
     if (list.has(name)) list.delete(name);
-    else list.add(name);
+    else { list.add(name); resetChatBornOrientChecks(); }
     meta.books = [...list];
     ctx().saveMetadataDebounced?.();
     return list.has(name);
@@ -5900,7 +6198,7 @@ function offBooks() {
 function toggleOffBook(key) {
     const meta = chatMeta();
     const list = new Set(offBooks());
-    if (list.has(key)) list.delete(key);
+    if (list.has(key)) { list.delete(key); resetChatBornOrientChecks(); }
     else list.add(key);
     meta.off = [...list];
     ctx().saveMetadataDebounced?.();
@@ -5960,7 +6258,7 @@ function syncSettingsForm() {
 }
 
 // Быстрые настройки на пустом дневнике: запас на ответ, сколько читать, какая модель.
-const QUICK_KEYS = { budgetMode: ['auto', 'fixed'], budgetCap: null, responseLength: null, contextMessages: null, catchUpMessages: null, npcLimit: null, source: ['main', 'custom'], thinking: ['low', 'medium', 'chat'], infobar: ['on', 'off'], infobarWhere: ['all', 'last'], spoilers: ['on', 'off'] };
+const QUICK_KEYS = { budgetMode: ['auto', 'fixed'], budgetCap: null, responseLength: null, contextMessages: null, catchUpMessages: null, npcLimit: null, source: ['main', 'custom'], thinking: ['low', 'medium', 'high', 'chat'], infobar: ['on', 'off'], infobarWhere: ['all', 'last'], spoilers: ['on', 'off'] };
 function onQuickSetting(spec) {
     const i = spec.indexOf(':');
     const key = spec.slice(0, i);
@@ -6157,17 +6455,30 @@ async function resetAllSettings() {
 async function resetChat() {
     const c = ctx();
     if (!hasChat()) return;
-    const ok = await iwDialog({ title: 'Очистить дневник этого чата?', text: 'Все записи о персонажах пропадут, сообщения чата не пострадают. Календарь останется.', buttons: [{ text: 'Очистить', value: true, kind: 'danger' }, { text: 'Отмена', value: null }] });
-    if (!ok) return;
+    const choice = await iwDialog({
+        title: 'Очистить дневник этого чата?',
+        text: 'Сообщения чата не пострадают. Можешь оставить настроенный календарь или сбросить всё целиком.',
+        buttons: [
+            { text: 'Очистить всё (и календарь)', value: 'all', kind: 'danger' },
+            { text: 'Только записи (календарь оставить)', value: 'diary', kind: 'main' },
+            { text: 'Отмена', value: null },
+        ],
+    });
+    if (choice !== 'all' && choice !== 'diary') return;
     for (const m of c.chat || []) {
         if (m && m.extra) delete m.extra[META_KEY];
         for (const sw of (m && m.swipe_info) || []) if (sw && sw.extra) delete sw.extra[META_KEY];
     }
-    c.chatMetadata[META_KEY] = { base: null, counter: 0, calendar: (c.chatMetadata[META_KEY] || {}).calendar };
+    if (choice === 'all') {
+        clearChatClock(c);
+        c.chatMetadata[META_KEY] = { base: null, counter: 0 };
+    } else {
+        c.chatMetadata[META_KEY] = { base: null, counter: 0, calendar: (c.chatMetadata[META_KEY] || {}).calendar };
+    }
     await c.saveChat();
     c.saveMetadataDebounced?.();
     view = '';
-    status = 'Дневник очищен';
+    status = choice === 'all' ? 'Дневник и календарь очищены' : 'Дневник очищен';
     updateInjection();
     renderAll();
 }
@@ -6234,6 +6545,8 @@ async function onChatChanged() {
     clockMonth = null;
     clockOpen = false;
     clockSetOpen = false;
+    clockCalOpen = false;
+    clockCalDraft = null;
     clockDraft = null;
     await loadWorldNames();
     syncSettingsForm();

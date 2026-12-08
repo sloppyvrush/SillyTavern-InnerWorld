@@ -5,76 +5,54 @@ import { ICQ_FACES, ICQ_PICT, ICQ_SIZE } from './icq-smiles.js';
 export const THEMES = {
     diary: {
         name: 'Дневник',
-        fonts: 'family=Caveat:wght@600;700&family=Neucha',
     },
     dark: {
         name: 'Тёмный дневник',
-        fonts: 'family=Caveat:wght@600;700&family=Neucha',
     },
     icq: {
         name: 'Аська',
-        // Tahoma есть почти на каждом компьютере; PT Sans — запасной, если её нет
-        fonts: 'family=PT+Sans:ital,wght@0,400;0,700;1,400',
     },
     sims: {
         name: 'Как в симуляторе жизни',
-        fonts: 'family=Nunito:wght@600;700;800;900',
     },
     medieval: {
         name: 'Летопись',
-        fonts: 'family=Ruslan+Display&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Alegreya:ital,wght@0,400;0,500;0,700;1,400;1,500',
     },
     cyber: {
         name: 'Нейроинтерфейс',
-        fonts: 'family=Russo+One&family=JetBrains+Mono:wght@400;500;600;700',
     },
     bimbo: {
         name: 'Бимбо-пикми',
-        fonts: 'family=Pacifico&family=Nunito:wght@500;600;700;800',
     },
     grid: {
         name: 'Тетрадь в клетку',
-        fonts: 'family=Marck+Script&family=Neucha',
     },
     china: {
         name: 'Китайский свиток',
-        fonts: 'family=Prata&family=PT+Serif:ital,wght@0,400;0,700;1,400',
-        // кисть только для иероглифов на печатях — грузим лишь эти знаки
-        glyphs: 'family=Ma+Shan+Zheng&text=%E6%83%85%E6%84%BF%E6%83%A7%E6%A2%A6%E6%80%A7%E5%BF%83%E5%8F%B2%E7%A4%BC%E4%B9%A6%E9%AD%82%E7%BC%98',
     },
     herbal: {
         name: 'Травница',
-        fonts: 'family=Pacifico&family=Philosopher:ital,wght@0,400;0,700;1,400&family=Comfortaa:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500;1,600',
     },
     arcana: {
         name: 'Аркан',
-        fonts: 'family=Poiret+One&family=Forum&family=Jura:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,600;1,500;1,600',
     },
     nav: {
         name: 'Навь',
-        fonts: 'family=Ruslan+Display&family=Kurale&family=Andika:ital,wght@0,400;0,700;1,400',
     },
     seance: {
         name: 'Сеанс',
-        fonts: 'family=Spectral+SC:wght@400;500;600&family=Ledger&family=Cormorant+Garamond:ital,wght@0,600;1,500;1,600',
     },
     dossier: {
         name: 'Досье 90-х',
-        fonts: 'family=Rubik+Mono+One&family=IBM+Plex+Mono:wght@400;500;600;700',
     },
     logbook: {
         name: 'Бортовой журнал',
-        // как на сайте Stellar Fleet: Oswald — заголовки, Onest — текст, JetBrains Mono — служебное
-        fonts: 'family=Oswald:wght@400;500;600&family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500',
     },
     vk: {
         name: 'ВКонтакте',
-        fonts: 'family=Open+Sans:wght@400;600;700;800',
     },
     noir: {
         name: 'Полночь',
-        // Unbounded — заголовки, Jost — всё остальное
-        fonts: 'family=Unbounded:wght@600;800&family=Jost:wght@400;500;600;700',
     },
 };
 
@@ -801,10 +779,11 @@ const FACE_PATHS = {
 // Фон лица — переход двух цветов эмоции (--face-bg → --face-bg2); у одноцветных они совпадают.
 let faceSeq = 0;
 // Смайлик QIP (тема «Аська»): неподвижный, а при наведении — анимация (если анимации не выключены)
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const SMILE_BASE = new URL('../smiles/icq/', import.meta.url).href;
 export function smileHtml(file, cls = '', title = '') {
     const [w, h] = ICQ_SIZE[file] || [20, 20];
-    return `<span class="iw-smile ${cls}" style="--sw:${w};--sh:${h};--s:url('${SMILE_BASE}${file}.png');--a:url('${SMILE_BASE}${file}.gif')"${title ? ` title="${title}"` : ''} aria-hidden="true"></span>`;
+    return `<span class="iw-smile ${cls}" style="--sw:${w};--sh:${h};--s:url('${SMILE_BASE}${file}.png');--a:url('${SMILE_BASE}${file}.gif')"${title ? ` title="${esc(title)}"` : ''} aria-hidden="true"></span>`;
 }
 
 // plain = нарисованный значок даже в «Аське»: смайлики настроений — только у бота и персоны, у НПС смайлик уже на значке

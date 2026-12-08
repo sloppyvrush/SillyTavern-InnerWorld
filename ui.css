@@ -25903,3 +25903,107 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
         font-size: 8.5px;
     }
 }
+
+/* ---------- Редактор своего календаря (месяцы и дни недели) ---------- */
+.iw-panel .iw-clock-caledit {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1px dashed color-mix(in srgb, var(--iw-ink, currentColor) 32%, transparent);
+    background: color-mix(in srgb, var(--iw-block-bg, transparent) 88%, var(--iw-ink, currentColor) 4%);
+    color: var(--iw-ink, inherit);
+}
+
+.iw-panel .iw-clock-caledit .iw-clock-calhead,
+.iw-panel .iw-clock-caledit .iw-clock-calsec,
+.iw-panel .iw-clock-caledit .iw-clock-calacts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.iw-panel .iw-clock-caledit .iw-clock-calname {
+    flex: 1 1 150px;
+    min-width: 0;
+}
+
+.iw-panel .iw-clock-caledit .iw-clock-calera {
+    flex: 0 1 130px;
+    min-width: 90px;
+}
+
+.iw-panel .iw-clock-caledit .iw-clock-calmonths {
+    max-height: 190px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-right: 2px;
+}
+
+.iw-panel .iw-clock-caledit .iw-clock-calrow {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.iw-panel .iw-clock-caledit .iw-clock-calidx {
+    min-width: 18px;
+    text-align: right;
+    color: var(--iw-muted, inherit);
+    font-size: 12px;
+}
+
+.iw-panel .iw-clock-caledit .iw-clock-calrow > input[type="text"] {
+    flex: 1 1 110px;
+    min-width: 0;
+}
+
+.iw-panel .iw-clock-caledit .iw-clock-calrow > input[type="number"] {
+    width: 60px;
+    flex: none;
+}
+
+.iw-panel .iw-clock-caledit .iw-clock-calwds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.iw-panel .iw-clock-caledit .iw-clock-calwd {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    flex: 1 1 125px;
+    min-width: 110px;
+}
+
+.iw-panel .iw-clock-caledit .iw-clock-calwd > input[type="text"] {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.iw-panel .iw-clock-caledit .iw-clock-calreset {
+    margin-left: auto;
+    color: var(--iw-label-color, var(--iw-ink, inherit));
+}
+
+@media (max-width: 760px) {
+    .iw-panel .iw-clock-caledit .iw-clock-calhead,
+    .iw-panel .iw-clock-caledit .iw-clock-calacts {
+        gap: 5px;
+    }
+
+    .iw-panel .iw-clock-caledit .iw-clock-calwd {
+        flex: 1 1 100%;
+    }
+
+    .iw-panel .iw-clock-caledit .iw-clock-calreset {
+        margin-left: 0;
+    }
+}

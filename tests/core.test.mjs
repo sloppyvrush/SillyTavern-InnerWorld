@@ -776,10 +776,15 @@ test('что привлекает: модель заполняет один ра
     assert.ok(h.includes('iw-b-attraction') && h.includes('Симпатии') && h.includes('Темноволосые') && h.includes('data-iw-attr="toggle:likes:рыжие"'));
 });
 
-test('совместимость: первая не меняется, «сейчас» живёт по чату; давно знакомые; «что привлекает» — только из лорбука', () => {
+test('совместимость: первая не меняется, «сейчас» двигается плавно (±1, ±2 с changed+why); давно знакомые; «что привлекает» — только из лорбука', () => {
     let st = applyAnalysis(emptyState(), one({ name: 'Марк', mood: 'спокоен', impression: { label: 'жена', score: 2, why: 'родная', known: 'супруги' }, chem: { level: 'good', why: 'x' } }), all).state;
     assert.equal(st.characters['Марк'].chemNow.score, 2);
-    st = applyAnalysis(st, one({ name: 'Марк', chem: { level: 'awful' }, chem_now: { score: -1, why: 'поссорились' } }), all).state;
+    // без changed: true скачок 2 -> -1 за один ход зажимается до шага ±1 (2 -> 1)
+    st = applyAnalysis(st, one({ name: 'Марк', chem: { level: 'awful' }, chem_now: { score: -1, why: 'напряглись' } }), all).state;
+    assert.equal(st.characters['Марк'].chem.level, 'good');
+    assert.equal(st.characters['Марк'].chemNow.score, 1);
+    // при changed: true и why разрешён шаг ±2 (1 -> -1)
+    st = applyAnalysis(st, one({ name: 'Марк', chem_now: { score: -2, changed: true, why: 'поссорились' } }), all).state;
     const m = st.characters['Марк'];
     assert.equal(m.chem.level, 'good');
     assert.equal(m.chemNow.score, -1);

@@ -1,5 +1,5 @@
 // Разметка дневника и всплывашек. Только строки — без обращений к таверне.
-import { buyBlock, dedupeSteps, settleMood, cleanKnown, purseOf, isHearsay, isDead, npcWeight, loveFor, loveToAttitude, moodletLeftLabel, WEIGHT_NAMES, WEIGHT_TURNS, eventTitle, eventText, signed, shownAliases, SHOWN_MOODLETS, FACE_NAMES, guessFace, moodFaces, plural, genderOf, gw, PTYPES, PTYPE_GROUPS, ptypeGroup, TEMPERS, ZODIAC, bornText, CHEM_NAMES, ATTRACT_CATALOG, CHEM_SCORE, CHEM_NOW_NAMES, chemLevelOf, CONTEXT_OPTIONS, CATCHUP_OPTIONS, catchUpTokens, BUDGET_CAP_OPTIONS, RESPONSE_LENGTH_OPTIONS, MODULES, MODULE_NAMES, LIFE_FIELDS, COUNT_WORDS, relStatus, friendLevel, romanceLevel, seedRel, ORIENTS, orientName, MEME_PIC, rumorPlain as rumorPlainIb, EXTRA_MODULES, cleanArt, safeFace } from './core.js';
+import { buyBlock, dedupeSteps, settleMood, cleanKnown, purseOf, isHearsay, isDead, npcWeight, loveFor, loveToAttitude, moodletLeftLabel, WEIGHT_NAMES, WEIGHT_TURNS, eventTitle, eventText, signed, shownAliases, SHOWN_MOODLETS, FACE_NAMES, guessFace, moodFaces, plural, genderOf, gw, PTYPES, PTYPE_GROUPS, ptypeGroup, TEMPERS, ZODIAC, bornText, CHEM_NAMES, ATTRACT_CATALOG, CHEM_SCORE, CHEM_NOW_NAMES, chemLevelOf, CONTEXT_OPTIONS, CATCHUP_OPTIONS, catchUpTokens, BUDGET_CAP_OPTIONS, RESPONSE_LENGTH_OPTIONS, MODULES, MODULE_NAMES, LIFE_FIELDS, COUNT_WORDS, relStatus, friendLevel, romanceLevel, seedRel, ORIENTS, orientName, MEME_PIC, rumorPlain as rumorPlainIb, EXTRA_MODULES, cleanArt, safeFace, shouldSkipLife, isKinPlatonically } from './core.js';
 import { ageNow, annivText } from './clock.js';
 import { themeLabels, EVENT_ICONS, BLOCK_ICONS, toastKicker, errorKicker, icon, pictIcon, smileHtml, faceIcon, currencyIcon, bimboNicks, setIconTheme, iconStyle } from './themes.js';
 import { npcBadge } from './npc-icons.js';
@@ -15,8 +15,20 @@ function cap(v) {
 const ce = v => esc(cap(v));
 const safeTone = t => (t === 'good' || t === 'bad' || t === 'mid' ? t : 'mid');
 const safeWeight = w => (w === 'light' || w === 'medium' || w === 'deep' ? w : 'medium');
-const safeNum = (v, def = 0) => { const n = Number(v); return Number.isFinite(n) ? n : def; };
+const safeNum = (v, def = 0) => {
+    if (v === '' || v === null || v === undefined || typeof v === 'boolean') return def;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : def;
+};
 const safeCls = (v, def = '') => String(v ?? '').replace(/[^a-z0-9_-]/gi, '') || def;
+function safeBgUrl(url) {
+    const raw = String(url ?? '').trim();
+    if (!raw || raw.startsWith('//')) return '';
+    if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) {
+        if (!/^https?:\/\//i.test(raw) && !/^data:image\/(?:png|jpe?g|gif|webp|avif)[;,]/i.test(raw)) return '';
+    }
+    return raw.replace(/[\r\n]/g, '').replace(/[\\'"()]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+}
 // Длинное слово в заголовке карточки (ориентация, знак) — чуть мельче, чтобы не залезало под кнопку
 const pnLong = t => { const w = Math.max(...String(t || '').split(/\s+/).map(x => x.length)); return w >= 17 ? ' iw-pn-xlong' : (w >= 13 ? ' iw-pn-long' : ''); };
 
@@ -276,9 +288,9 @@ function analyzeButtons(busyKind, labels = {}, books = [], picked = [], linked =
 }
 
 function photoHtml(c, avatarFor) {
-    const url = avatarFor ? avatarFor(c.name) : '';
-    return url
-        ? `<span class="iw-photo" style="background-image:url('${esc(url)}')"></span>`
+    const bg = safeBgUrl(avatarFor ? avatarFor(c.name) : '');
+    return bg
+        ? `<span class="iw-photo" style="background-image:url('${esc(bg)}')"></span>`
         : `<span class="iw-photo iw-photo-letter">${esc((c.name || '?').slice(0, 1).toUpperCase())}</span>`;
 }
 
@@ -362,8 +374,9 @@ export function renderTabs({ state, mains, view, avatarFor, npc, busyKind = '', 
     if (persona) {
         const pc = (persona.key && state.characters[persona.key]) || { name: persona.name };
         const on = view.startsWith('me:');
-        const photo = persona.avatar
-            ? `<span class="iw-photo" style="background-image:url('${esc(persona.avatar)}')"></span>`
+        const personaBg = persona.avatar ? safeBgUrl(persona.avatar) : '';
+        const photo = personaBg
+            ? `<span class="iw-photo" style="background-image:url('${esc(personaBg)}')"></span>`
             : `<span class="iw-photo iw-photo-letter">${esc((pc.name || '?').slice(0, 1).toUpperCase())}</span>`;
         me = `<button type="button" class="iw-tab iw-tab-persona${on ? ' on' : ''}" data-iw-view="me:${esc(persona.key || '')}" aria-pressed="${on}" title="Дневник твоего героя: только для тебя, на ответы бота не влияет">${persona.key ? tabTint(pc) : ''}<span class="iw-tape"></span><span class="iw-photo-wrap">${photo}${persona.key ? faceBadge(pc) : ''}</span><span class="iw-tab-name${nameFit(shortName(pc.name))}" title="${esc(pc.name)}">${esc(shortName(pc.name))}</span>${pc.mood ? `<span class="iw-tab-mood">${ce(pc.mood)}</span>` : ''}${persona.key ? tabBorn(pc, clock, persona.key) : ''}</button>`;
     }
@@ -1086,6 +1099,7 @@ function relPlate(c) {
     const th = REL_THEMED[REL_THEME];
     const doodle = th ? `${th.link}<g transform="translate(104 2) scale(.9)">${th.m[grp]}</g>` : REL_DOODLE[grp];
     const art = th ? `${th.acc}<g transform="translate(64 10) scale(1.5)">${th.m[grp]}</g>` : REL_ART[grp];
+    const hideRomance = st.key === 'kin' && isKinPlatonically({ rel });
     return `
       <div class="iw-rel iw-rel-${esc(st.key)}">
         <div class="iw-rel-head">
@@ -1096,7 +1110,7 @@ function relPlate(c) {
         </div>
         <div class="iw-rel-bars">
           ${bar('iw-rel-fr', 'handshake', 'Дружба', fl[1], f, tone(f, 20), `Дружба: ${signed(f)} — ${fl[1]}. Как в «Симс»: ноль посередине, вправо — теплее, влево — хуже`)}
-          ${bar('iw-rel-ro', 'heart', 'Романтика', rl[1], r, tone(r, 10), `Романтика: ${signed(r)} — ${rl[1]}. Ноль — романтики нет; вправо — симпатия и любовь, влево — неловкость и отвращение`)}
+          ${hideRomance ? '' : bar('iw-rel-ro', 'heart', 'Романтика', rl[1], r, tone(r, 10), `Романтика: ${signed(r)} — ${rl[1]}. Ноль — романтики нет; вправо — симпатия и любовь, влево — неловкость и отвращение`)}
         </div>
         <div class="iw-rel-art${th ? ' iw-rel-th' : ''}" aria-hidden="true"><svg class="iw-rel-main" viewBox="0 0 200 92" preserveAspectRatio="xMidYMid meet" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${art}</svg></div>
       </div>`;
@@ -1762,7 +1776,7 @@ export function renderCharacter(c, modules, theme, opts = {}) {
         if (modules.traits) blocks.push(renderTraits(c, L));
         if (modules.ptype !== false) blocks.push(renderPersona(c, L, opts));
         if (modules.attraction) blocks.push(renderAttraction(c, L, opts));
-        if (modules.life !== false && !opts.persona && !opts.npc) blocks.push(renderLife(c, L, opts));
+        if (modules.life !== false && !shouldSkipLife(c, opts)) blocks.push(renderLife(c, L, opts));
         if (modules.chronicle) blocks.push(renderChronicle(c, L));
         if (opts.nights && !opts.npc) blocks.push(renderNights(c, !!opts.persona, L));
         if (Array.isArray(opts.rumors) && !opts.npc) blocks.push(renderRumors(opts.rumors, c.name, !!opts.persona, L));
@@ -1954,17 +1968,11 @@ const pad2 = n => String(n).padStart(2, '0');
 
 export function renderClock(clock) {
     if (!clock) return '';
-    if (!clock.t && !clock.cal) {
-        return `<div class="iw-clock iw-clock-empty">
-  <span class="iw-clock-ico">${icon('clock')}</span>
-  <span class="iw-muted">${clock.busy ? 'Определяю календарь и время по истории…' : 'Дата и время сцены встанут сами при разборе.'}</span>
-  <button type="button" class="iw-btn iw-mini-btn iw-clock-redo${clock.busy ? ' busy' : ''}" data-iw-clock="detect"${clock.busy ? ' disabled' : ''}>${icon(clock.busy ? 'rotate' : 'dice')}<span>${clock.busy ? 'Определяю…' : 'Определить'}</span></button>
-</div>`;
-    }
     const unset = !clock.t;
-    const cal = clock.cal;
-    const d = clock.draft;
-    const today = unset ? '' : (clock.today || []).map(e => `<span class="iw-clock-tag iw-clock-${e.kind}">${calIcon(e.kind)}<span>${esc(clockEventText(e))}</span></span>`).join('');
+    const cal = clock.cal || { type: 'greg', name: '' };
+    const nowDef = new Date();
+    const d = clock.draft || (cal.type === 'days' ? { d: 1, h: 12, mi: 0 } : { y: nowDef.getFullYear(), m: nowDef.getMonth() + 1, d: nowDef.getDate(), h: 12, mi: 0 });
+    const today = unset ? '' : (clock.today || []).map(e => `<span class="iw-clock-tag iw-clock-${safeCls(e.kind, 'holiday')}">${calIcon(e.kind)}<span>${esc(clockEventText(e))}</span></span>`).join('');
     let grid = '';
     if (clock.grid) {
         const g = clock.grid;
@@ -1999,21 +2007,78 @@ export function renderClock(clock) {
       ${unset ? '' : '<div class="iw-cal-legend"><span class="iw-lg iw-lg-hol">праздник</span><span class="iw-lg iw-lg-canon">личная дата</span><span class="iw-lg iw-lg-bday">день рождения</span><span class="iw-lg iw-lg-today">сейчас в истории</span></div>'}
       <div class="iw-cal-doodles" aria-hidden="true"><i class="iw-dd iw-dd-a"></i><i class="iw-dd iw-dd-b"></i><i class="iw-dd iw-dd-c"></i></div>
     </div>`;
-    } else {
+    } else if (cal.type === 'days') {
         grid = `<div class="iw-cal iw-cal-days">
       <div class="iw-clock-sub">День истории</div>
       <span class="iw-cal-year iw-cal-dayno">
         <button type="button" class="iw-cal-ystep" data-iw-clock="dday:-1" aria-label="День назад">${icon('chevron', 'iw-rot90')}</button>
-        <input type="number" class="iw-cal-yin" data-iw-clock-in="dd" value="${d.d}" min="1" aria-label="День истории">
+        <input type="number" class="iw-cal-yin" data-iw-clock-in="dd" value="${safeNum(d.d, 1)}" min="1" aria-label="День истории">
         <button type="button" class="iw-cal-ystep" data-iw-clock="dday:1" aria-label="День вперёд">${icon('chevron', 'iw-rot-90')}</button>
       </span>
     </div>`;
+    } else {
+        grid = `<div class="iw-cal">
+      <div class="iw-cal-nav">
+        <div class="iw-cal-head">
+          <span class="iw-cal-year">
+            <button type="button" class="iw-cal-ystep" data-iw-clock="year:-1" aria-label="Год назад">${icon('chevron', 'iw-rot90')}</button>
+            <input type="number" class="iw-cal-yin" data-iw-clock-in="vy" value="${safeNum(d.y, nowDef.getFullYear())}" aria-label="Год">
+            <button type="button" class="iw-cal-ystep" data-iw-clock="year:1" aria-label="Год вперёд">${icon('chevron', 'iw-rot-90')}</button>
+          </span>
+        </div>
+      </div>
+    </div>`;
     }
-    const hours = Array.from({ length: 24 }, (_, h) => [h, pad2(h), h === d.h]);
-    const mins = Array.from({ length: 12 }, (_, i) => [i * 5, pad2(i * 5), i * 5 === d.mi - (d.mi % 5)]);
+    const dh = safeNum(d.h, 12);
+    const dmi = safeNum(d.mi, 0);
+    const hours = Array.from({ length: 24 }, (_, h) => [h, pad2(h), h === dh]);
+    const mins = Array.from({ length: 12 }, (_, i) => [i * 5, pad2(i * 5), i * 5 === dmi - (dmi % 5)]);
     const changed = unset || clock.draftChanged;
+    const typeToggle = `<div class="iw-clock-row iw-clock-types"><button type="button" class="iw-qopt${clock.calOpen || cal.type === 'custom' ? ' on' : ''}" data-iw-clock="cal-open" aria-expanded="${!!clock.calOpen}">Настроить календарь</button>${cal.type === 'custom' && (clock.calName || clock.typeName) ? `<span class="iw-muted">${esc(clock.calName || clock.typeName)}</span>` : ''}</div>`;
+    let calEdit = '';
+    if (clock.calOpen && clock.calDraft) {
+        const cd = clock.calDraft;
+        const months = Array.isArray(cd.months) ? cd.months : [];
+        const weekdays = Array.isArray(cd.weekdays) ? cd.weekdays : [];
+        calEdit = `
+    <div class="iw-clock-add iw-clock-caledit">
+      <div class="iw-clock-row iw-clock-calhead">
+        <input type="text" class="iw-input iw-clock-calname" data-iw-clock-in="cname" maxlength="80" value="${esc(cd.name || '')}" placeholder="Название календаря" aria-label="Название календаря">
+        <input type="text" class="iw-input iw-clock-calera" data-iw-clock-in="cera" maxlength="40" value="${esc(cd.era || '')}" placeholder="Эра (напр. от н.э.)" aria-label="Эра">
+      </div>
+      <div class="iw-clock-row iw-clock-calsec">
+        <span class="iw-clock-sub">Месяцы (${safeNum(months.length, 0)})</span>
+        <button type="button" class="iw-btn iw-mini-btn" data-iw-clock="cal-madd"${months.length >= 24 ? ' disabled' : ''}>${icon('plus')}<span>Месяц</span></button>
+      </div>
+      <div class="iw-clock-calmonths">
+        ${months.map((m, i) => `
+        <div class="iw-clock-row iw-clock-calrow">
+          <span class="iw-muted iw-clock-calidx">${i + 1}.</span>
+          <input type="text" class="iw-input" data-iw-clock-in="cm-name-${i}" maxlength="40" value="${esc(m && m.name ? m.name : '')}" placeholder="Месяц ${i + 1}" aria-label="Название месяца ${i + 1}">
+          <input type="number" class="iw-input iw-clock-add-d" data-iw-clock-in="cm-days-${i}" min="1" max="99" value="${safeNum(m && m.days, 30)}" aria-label="Дней в месяце ${i + 1}" title="Дней в месяце">
+          <button type="button" class="iw-mini iw-clock-x" data-iw-clock="cal-mdel:${i}"${months.length <= 1 ? ' disabled' : ''} title="Убрать месяц" aria-label="Убрать месяц">${icon('x')}</button>
+        </div>`).join('')}
+      </div>
+      <div class="iw-clock-row iw-clock-calsec">
+        <span class="iw-clock-sub">Дни недели (${safeNum(weekdays.length, 0)})</span>
+        <button type="button" class="iw-btn iw-mini-btn" data-iw-clock="cal-wdadd"${weekdays.length >= 14 ? ' disabled' : ''}>${icon('plus')}<span>День</span></button>
+      </div>
+      <div class="iw-clock-calwds">
+        ${weekdays.length ? weekdays.map((w, i) => `
+        <div class="iw-clock-row iw-clock-calwd">
+          <input type="text" class="iw-input" data-iw-clock-in="cwd-${i}" maxlength="30" value="${esc(w || '')}" placeholder="День ${i + 1}" aria-label="День недели ${i + 1}">
+          <button type="button" class="iw-mini iw-clock-x" data-iw-clock="cal-wddel:${i}" title="Убрать день недели" aria-label="Убрать день недели">${icon('x')}</button>
+        </div>`).join('') : '<span class="iw-muted">Без дней недели</span>'}
+      </div>
+      <div class="iw-clock-row iw-clock-calacts">
+        <button type="button" class="iw-btn iw-mini-btn" data-iw-clock="cal-save">${icon('tick')}<span>Сохранить</span></button>
+        <button type="button" class="iw-btn iw-mini-btn" data-iw-clock="cal-cancel">${icon('x')}<span>Отмена</span></button>
+        <button type="button" class="iw-btn iw-mini-btn iw-clock-calreset" data-iw-clock="cal-reset" title="Отменить ручные правки календаря (время сцены сохранится)">${icon('back')}<span>Сбросить календарь</span></button>
+      </div>
+    </div>`;
+    }
     // ближайшие праздники и личные даты: первые четыре видны сразу, остальные — «ещё»
-    const evRow = e => `<li class="iw-clock-ev iw-ev2 iw-clock-${e.kind}${e.inDays === 0 ? ' iw-ev-now' : ''}" title="${esc([e.dateText, e.about].filter(Boolean).join(' — '))}">${evDateBox(e)}<span class="iw-ev-body"><span class="iw-ev-name"><span class="iw-ev-title">${esc(clockEventText(e))}</span></span>${e.about ? `<small>${esc(e.about)}</small>` : ''}</span><em class="iw-ev-in">${esc(clockWhen(e))}</em>${e.key ? `<button type="button" class="iw-mini iw-clock-x iw-ev-del" data-iw-clock="ev-del:${esc(encodeURIComponent(e.key))}" title="Убрать эту дату" aria-label="Убрать">${icon('x')}</button>` : ''}</li>`;
+    const evRow = e => `<li class="iw-clock-ev iw-ev2 iw-clock-${safeCls(e.kind, 'holiday')}${e.inDays === 0 ? ' iw-ev-now' : ''}" title="${esc([e.dateText, e.about].filter(Boolean).join(' — '))}">${evDateBox(e)}<span class="iw-ev-body"><span class="iw-ev-name"><span class="iw-ev-title">${esc(clockEventText(e))}</span></span>${e.about ? `<small>${esc(e.about)}</small>` : ''}</span><em class="iw-ev-in">${esc(clockWhen(e))}</em>${e.key ? `<button type="button" class="iw-mini iw-clock-x iw-ev-del" data-iw-clock="ev-del:${esc(encodeURIComponent(e.key))}" title="Убрать эту дату" aria-label="Убрать">${icon('x')}</button>` : ''}</li>`;
     const evAll = clock.upcoming || [];
     // справа — ближайшие; «ещё» раскрывается под календарём и часами двумя столбиками: правый продолжает список, слева добавляется
     const SHOWN = 3;
@@ -2038,16 +2103,18 @@ export function renderClock(clock) {
   <summary class="iw-clock-bar" title="${unset ? 'Задать дату и время сцены вручную или определить по истории' : 'Часы и календарь сцены'}">${barContent}
   </summary>
   <div class="iw-clock-pop">
+    ${typeToggle}
+    ${calEdit}
     <div class="iw-clock-cols">
       ${grid}
       <div class="iw-clock-side">
         <div class="iw-clock-sub">${unset ? 'Выставить время в истории' : 'Время в истории'}</div>
         ${clock.draftDate ? `<div class="iw-clock-chosen${changed ? ' iw-changed' : ''}">${esc(clock.draftDate)}</div>` : ''}
         <div class="iw-clock-row iw-clock-hm">
-          ${clockPick('h', pad2(d.h), hours, 'iw-pick-grid iw-pick-h')}
+          ${clockPick('h', pad2(dh), hours, 'iw-pick-grid iw-pick-h')}
           <b class="iw-clock-colon">:</b>
-          ${clockPick('mi', pad2(d.mi), mins, 'iw-pick-grid iw-pick-mi')}
-          <span class="iw-muted iw-clock-partof">${esc(clock.draftPart)}</span>
+          ${clockPick('mi', pad2(dmi), mins, 'iw-pick-grid iw-pick-mi')}
+          <span class="iw-muted iw-clock-partof">${esc(clock.draftPart || '')}</span>
           <span class="iw-clock-applyrow">
             <button type="button" class="iw-btn iw-mini-btn iw-clock-apply" data-iw-clock="set"${changed ? '' : ' disabled'} title="Поставить это время и дату в истории" aria-label="Поставить">${icon('tick')}<span>Поставить</span></button>
             ${!unset && changed ? `<button type="button" class="iw-btn iw-mini-btn iw-clock-reset" data-iw-clock="reset" title="Вернуть как сейчас в истории" aria-label="Как было">${icon('back')}<span>Как было</span></button>` : ''}
@@ -2107,7 +2174,7 @@ export function renderPanel({ state, settings, theme, view, busy, busyKind = '',
   ${footHtml()}
 </div>`;
     }
-    const opts = { manualTurns: settings.moodMode === 'manual' ? settings.moodTurns : null, dreamBusy, points: settings.points !== false, attrMode, attrOpen, attrMore, collapsed: settings.collapsed || {}, blockOrder: settings.blockOrder || null, noteBusy };
+    const opts = { manualTurns: settings.moodMode === 'manual' ? settings.moodTurns : null, dreamBusy, points: settings.points !== false, attrMode, attrOpen, attrMore, collapsed: settings.collapsed || {}, blockOrder: settings.blockOrder || null, noteBusy, clock, now: clock && clock.t ? clock.t : null };
     const showNpc = settings.showNpc !== false;
     let body;
     let current = null;
@@ -2492,7 +2559,7 @@ export function renderGroupToast(items, theme) {
     const label = `подробнее · ещё ${more}`;
     const pts = items.reduce((n, ev) => n + (Number(ev.points) || 0), 0);
     return `
-<div class="iw-toast-card iw-ev-${esc(items[0].type)} iw-toast-group" role="status">
+<div class="iw-toast-card iw-ev-${safeCls(items[0].type, 'mood')} iw-toast-group" role="status">
   <span class="iw-tape" aria-hidden="true"></span>
   <span class="iw-toast-icon">${pictIcon(items[0].icon || EVENT_ICONS[items[0].type] || 'star')}</span>
   <div class="iw-toast-body">
@@ -2632,7 +2699,7 @@ function renderWaiting(name, s, theme, roster) {
       <div class="iw-quick-body">
         <div class="iw-quick-title">Какая модель пишет дневник</div>
         <div class="iw-qrow">${quickOpt('source', 'main', 'та же, что в чате', s.source !== 'custom')}${quickOpt('source', 'custom', 'отдельная — настроить', s.source === 'custom')}</div>
-        <div class="iw-qrow iw-qrow-sub"><span class="iw-qlabel">Сколько ей думать:</span>${quickOpt('thinking', 'low', 'коротко', s.thinking === 'low' || !s.thinking)}${quickOpt('thinking', 'medium', 'средне', s.thinking === 'medium')}${quickOpt('thinking', 'chat', 'как в чате', s.thinking === 'chat')}</div>
+        <div class="iw-qrow iw-qrow-sub"><span class="iw-qlabel">Сколько ей думать:</span>${quickOpt('thinking', 'low', 'коротко', s.thinking === 'low' || !s.thinking)}${quickOpt('thinking', 'medium', 'средне', s.thinking === 'medium')}${quickOpt('thinking', 'high', 'подольше', s.thinking === 'high')}${quickOpt('thinking', 'chat', 'как в чате', s.thinking === 'chat')}</div>
         <div class="iw-quick-hint"><span>Разбор — выписка из готового текста, долгие размышления ему не нужны. Думающие модели (Gemini 3 и 4 и похожие) иначе съедают весь запас, и запись обрывается.</span></div>
       </div>
     </div>
