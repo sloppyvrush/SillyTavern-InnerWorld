@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
 import { memeBody, memePost, rumorBody, renderPanel, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop } from '../src/render.js';
@@ -1628,6 +1628,130 @@ test('аудит Phase 2: renderClock cm-days пустое -> 30, safeCls на e
     const styleCss = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
     assert.ok(uiCss.includes('.iw-panel .iw-clock-caledit'), '.iw-clock-caledit должен быть в ui.css');
     assert.ok(!styleCss.includes('.iw-clock-caledit'), '.iw-clock-caledit не должен оставаться в style.css');
+});
+
+// Phase 2 fixes (#65, #66): насыщенность генерации, мемы, loreText, regex-ключи в loreSectionsFor, мобильный CSS и z-index
+test('богатая генерация (#65): mergeTraits minBase: 4, mergeDream добор шагов, mergeCharacter добор wants/fears, промпты и memeRule', () => {
+    // 1. mergeTraits с minBase: 4 добирает недостающие kind: 'base' без паузы и без traitChangedAt, не меняя поведение minBase: 0
+    const oldTraits = {
+        traits: [{ name: 'упрямый', kind: 'base', about: 'из семьи' }],
+        traitChangedAt: 5,
+    };
+    const freshTraits = {
+        traits: [
+            { name: 'упрямый', kind: 'base' },
+            { name: 'скрытный', kind: 'base', about: 'молчит о прошлом' },
+            { name: 'верный', kind: 'base', about: 'держит слово' },
+            { name: 'наблюдательный', kind: 'base', about: 'замечает детали' },
+            { name: 'лишний', kind: 'base' },
+            { name: 'озлобленный', kind: 'new', why: 'ссорa' },
+        ],
+    };
+    const r0 = mergeTraits(oldTraits, freshTraits, 6, { minBase: 0 });
+    assert.equal(r0.traits.length, 1, 'при minBase: 0 в кулдаун новые черты не добавляются');
+    const r4 = mergeTraits(oldTraits, freshTraits, 6, { minBase: 4 });
+    assert.equal(r4.traits.length, 4, 'при minBase: 4 добирает до 4 базовых черт даже внутри TRAIT_COOLDOWN');
+    assert.equal(r4.changedAt, 5, 'traitChangedAt не сдвигается при базовом доборе');
+    assert.ok(r4.traits.every(t => t.kind === 'base'));
+
+    // 2. mergeDream добирает этапы пока out.steps.length < 3 даже внутри DREAM_COOLDOWN
+    const oldDream = {
+        dream: { title: 'Открыть мастерскую', steps: [{ text: 'Найти помещение', done: false }], plus: '' },
+        dreamChangedAt: 4,
+    };
+    const nextDream = mergeDream(oldDream, {
+        title: 'Открыть мастерскую',
+        steps: [{ text: 'Найти помещение', done: false }, { text: 'Купить инструменты', done: false }, { text: 'Набрать учеников', done: false }],
+    }, 5);
+    assert.equal(nextDream.steps.length, 3, 'при < 3 шагов мечта добирает этапы даже внутри DREAM_COOLDOWN');
+
+    // 3. mergeCharacter разрешает добрать wants и fears (maxNew: MAX_GOALS), когда oldActive < 2
+    const oldSparse = {
+        name: 'Гена',
+        mood: 'собран',
+        wants: [{ text: 'выпить кофе', status: 'active' }],
+        fears: [{ text: 'опоздать', status: 'active', strength: 1 }],
+    };
+    const freshGoals = cleanCharacter({
+        name: 'Гена',
+        mood: 'собран',
+        wants: [{ text: 'выпить кофе', status: 'active' }, { text: 'найти работу', status: 'active' }, { text: 'помириться с братом', status: 'active' }],
+        fears: [{ text: 'опоздать', status: 'active' }, { text: 'потерять дом', status: 'active' }, { text: 'остаться одному', status: 'active' }],
+    });
+    const merged = mergeCharacter(oldSparse, freshGoals, DEFAULT_SETTINGS.modules, {});
+    assert.equal(merged.wants.filter(w => w.status === 'active').length, 3);
+    assert.equal(merged.fears.filter(f => f.status === 'active').length, 3);
+
+    // 4. buildUserPrompt отмечает недозаполненные traits (< 4), wants (< 2), fears (< 2), dream (< 3 этапов)
+    const sparseState = {
+        order: ['Гена'],
+        characters: {
+            'Гена': {
+                name: 'Гена', mood: 'устал', ptype: 'ISTP', temper: 'phlegmatic', ageSaid: 26, orient: 'hetero',
+                bornChecked: true, orientChecked: true, life: { marry: 'no', kids: 'neutral', own: 'no' },
+                traits: [{ name: 'упрямый', kind: 'base', about: 'x' }],
+                wants: [{ text: 'выспаться', status: 'active' }],
+                fears: [{ text: 'сорваться', status: 'active' }],
+                dream: { title: 'Уехать', steps: [{ text: 'Собрать вещи', done: false }] },
+                rel: { friend: 10, romance: 0 },
+            },
+        },
+    };
+    const up = buildUserPrompt({ botName: 'Гена', userName: 'Ева', mainNames: ['Гена'], kind: 'chat' }, sparseState, DEFAULT_SETTINGS.modules);
+    assert.ok(up.includes('[Нужно дописать в этом ответе'));
+    assert.ok(up.includes('traits (добрать до 4–5)'));
+    assert.ok(up.includes('wants (добрать до 2–3)'));
+    assert.ok(up.includes('fears (добрать до 2–3)'));
+    assert.ok(up.includes('dream (с 3–5 этапами)'));
+
+    // 5. buildSystemPrompt (firstRun) и memeRule при memeDue не поощряют пропуск в обычных сценах
+    const sysFirst = buildSystemPrompt(DEFAULT_SETTINGS, { botName: 'Гена', userName: 'Ева', mainNames: ['Гена'], firstRun: true, memeDue: true, memeEvery: 6, memeOffer: ['macro'] });
+    assert.ok(sysFirst.includes('заполни всю основу личности целиком') && sysFirst.includes('4–7 черт'));
+    assert.ok(!sysFirst.includes('Если смешного повода совсем нет — не пиши.'));
+    const mr = memeRule({ memeOffer: ['macro'], forced: false });
+    assert.ok(!mr.includes('Если смешного повода совсем нет — не пиши.') && mr.includes('подбери живой юмористический'));
+});
+
+test('loreText, regex-ключи в loreSectionsFor (#65) и мобильный/Phone-ST CSS (#66)', () => {
+    // 1. loreText: constant: true вперёд, вырезает /.../ regex-ключи из заголовка, continue при слишком длинной записи
+    const entries = [
+        { comment: 'Гигант', key: ['Гигант'], order: 200, constant: false, content: 'Г'.repeat(1800) },
+        { comment: 'Мелкая запись', key: ['Мелкая'], order: 10, constant: false, content: 'Короткая важная деталь.' },
+        { comment: 'Сеттинг', key: ['/^\\bsetting\\b/i', 'Мир'], order: 1, constant: true, content: 'Описание мира и эпохи.' },
+    ];
+    const lt = loreText(entries, 1200);
+    assert.ok(lt.startsWith('• Сеттинг — Мир: Описание мира и эпохи.'), 'constant-запись должна идти первой без regex-ключей');
+    assert.ok(lt.includes('Мелкая запись'), 'после слишком длинной записи цикл должен continue, чтобы уместились более короткие');
+    assert.ok(!lt.includes('/^\\bsetting\\b/i'), 'regex-ключи не должны засорять title');
+
+    // 2. loreSectionsFor: regex-ключи /\bGleb\b/i матчатся чисто без «bgleb b i»
+    const glebSec = loreSectionsFor([
+        { comment: 'Инцел', key: ['/\\bGleb\\b/i', 'Глеб'], content: 'Age: 22. Сидит дома.' },
+    ], { name: 'Глеб', aliases: ['Gleb'] }, []);
+    assert.ok(glebSec.includes('Age: 22'), 'regex-ключ /\\bGleb\\b/i должен матчиться чисто');
+
+    // 3. CSS проверки: мобильный grid для кнопок шапки, mobile/coarse perf-блок и высокий z-index #iw_host
+    const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    const styleCss = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+    assert.ok(/@media\s*\(max-width:\s*760px\)[\s\S]*?\.iw-panel\s+\.iw-head-acts\s+\.iw-acts[\s\S]*?grid-template-columns:\s*auto minmax\(0,\s*1\.3fr\)\s*minmax\(0,\s*1\.05fr\)/.test(uiCss), 'в ui.css должен быть мобильный grid-template-columns для .iw-acts');
+    assert.ok(/@media\s*\(max-width:\s*760px\)\s*,\s*\(pointer:\s*coarse\)[\s\S]*?\.iw-panel\s+\.iw-npc-ico[\s\S]*?filter:\s*none\s*!important/.test(uiCss), 'в ui.css должен быть мобильный perf-блок с filter: none');
+    const zMatch = styleCss.match(/#iw_host\[data-iw-open="1"\]\s*\{[^}]*z-index:\s*(\d+)/);
+    assert.ok(zMatch && Number(zMatch[1]) >= 2147483150, 'открытый #iw_host должен быть выше #gp-overlay (2147483050)');
+});
+
+test('ageFromText (#71): отсекает ложные числа («в 18 лет», «с 18 лет», «18 лет назад», «at age 18») и берёт реальный возраст', () => {
+    assert.equal(ageFromText('В 18 лет уехала из дома.'), null);
+    assert.equal(ageFromText('С 18 лет работает в архиве.'), null);
+    assert.equal(ageFromText('Это случилось 18 лет назад.'), null);
+    assert.equal(ageFromText('18 лет спустя они снова встретились.'), null);
+    assert.equal(ageFromText('Живёт там 18 лет.'), null);
+    assert.equal(ageFromText('Он старше на 18 лет.'), null);
+    assert.equal(ageFromText('Left home at age 18.'), null);
+    assert.equal(ageFromText('Moved away 18 years ago.'), null);
+    assert.equal(ageFromText('В 18 лет уехала, сейчас ей 26 лет.'), 26);
+    assert.equal(ageFromText('Возраст: 27'), 27);
+    assert.equal(ageFromText('Ева, 24 года'), 24);
+    assert.equal(ageFromText('21 years old'), 21);
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

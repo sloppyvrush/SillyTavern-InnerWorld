@@ -3,6 +3,9 @@
 #iw_host {
     all: initial;
 }
+#iw_host[data-iw-open="1"] {
+    z-index: 2147483150 !important;
+}
 
 .iw-settings label {
     display: flex;

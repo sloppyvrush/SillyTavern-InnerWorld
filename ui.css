@@ -12955,7 +12955,8 @@ ol {
         background-color: var(--iw-bg);
         /* снизу — тонкая линия-рамочка во всю ширину листа вместо тени */
         --iw-head-line: color-mix(in srgb, var(--iw-label-color, var(--iw-ink)) 35%, var(--iw-bg));
-        box-shadow: -48px 0 0 var(--iw-bg), 48px 0 0 var(--iw-bg), -48px 2px 0 var(--iw-head-line), 48px 2px 0 var(--iw-head-line), 0 2px 0 var(--iw-head-line);
+        box-shadow: none;
+        border-bottom: 2px solid var(--iw-head-line);
     }
 
     .iw-panel .iw-head > .iw-titlebox {
@@ -13148,12 +13149,12 @@ ol {
 
     .iw-panel.iw-theme-diary .iw-book,
     .iw-panel.iw-theme-dark .iw-book {
-        padding-left: 26px;
+        padding-left: 16px;
     }
 
     .iw-panel.iw-theme-diary .iw-margin,
     .iw-panel.iw-theme-dark .iw-margin {
-        left: 18px;
+        left: 10px;
     }
 }
 
@@ -25553,14 +25554,52 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
         overflow: visible;
     }
 
+    /* Кнопки разбора на мобильных (360..760px): сетка auto / 1.3fr / 1.05fr и единый размер, чтобы «Лорбук» не резался */
+    .iw-panel .iw-head-acts .iw-acts,
+    .iw-panel .iw-head-acts .iw-acts:has(> .iw-act-split) {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1.3fr) minmax(0, 1.05fr);
+        width: 100%;
+        gap: 6px;
+    }
+
+    .iw-panel .iw-head-acts .iw-acts > * {
+        flex: none;
+        min-width: 0;
+    }
+
+    .iw-panel .iw-head-acts .iw-act,
+    .iw-panel .iw-head-acts .iw-act-split {
+        transform: none;
+    }
+
+    .iw-panel .iw-head-acts .iw-act {
+        justify-content: center;
+        white-space: nowrap;
+        gap: 4px;
+        padding: 6px 8px;
+        font-size: clamp(11.5px, 3.2vw, 13.5px);
+        letter-spacing: 0;
+    }
+
+    .iw-panel .iw-head-acts .iw-act .iw-ico {
+        width: 14px;
+        height: 14px;
+        font-size: 14px;
+        flex-shrink: 0;
+    }
+
     /* Ровная стрелочка в кнопке «Лорбук» */
     .iw-panel .iw-head-acts .iw-act-split > .iw-act {
-        padding-right: 28px;
+        width: 100%;
+        padding-left: 8px;
+        padding-right: 26px;
+        box-sizing: border-box;
     }
 
     .iw-panel:is(.iw-theme-diary, .iw-theme-dark, .iw-theme-bimbo) .iw-head-acts .iw-act-split > .iw-act {
         border-top-right-radius: 10px;
-        border-bottom-right-radius: 14px;
+        border-bottom-right-radius: 10px;
     }
 
     .iw-panel .iw-head-acts .iw-books {
@@ -25709,37 +25748,28 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
         letter-spacing: -.02em;
     }
 
-    /* Кнопки разбора: текст «Лорбук» и «Всё сразу» не режутся на 320px */
-    .iw-panel .iw-head-acts .iw-acts {
+    /* Кнопки разбора: текст «Лорбук» и «Всё сразу» не режутся на 320..380px */
+    .iw-panel .iw-head-acts .iw-acts,
+    .iw-panel .iw-head-acts .iw-acts:has(> .iw-act-split) {
         gap: 4px;
     }
 
-    .iw-panel .iw-head-acts .iw-acts > .iw-act:first-child {
-        flex-grow: .85;
-    }
-
-    .iw-panel .iw-head-acts .iw-acts > .iw-act-split {
-        flex-grow: 1.38;
-    }
-
-    .iw-panel .iw-head-acts .iw-acts > .iw-act-all {
-        flex-grow: 1.25;
-    }
-
     .iw-panel .iw-head-acts .iw-act {
-        font-size: 12px;
+        font-size: clamp(11px, 3.2vw, 12.5px);
         gap: 3px;
-        padding: 5px 3px;
+        padding: 5px 6px;
     }
 
     .iw-panel .iw-head-acts .iw-act .iw-ico {
         width: 13px;
         height: 13px;
+        font-size: 13px;
         flex-shrink: 0;
     }
 
     .iw-panel .iw-head-acts .iw-act-split > .iw-act {
-        padding-right: 24px;
+        padding-left: 6px;
+        padding-right: 23px;
     }
 
     .iw-panel .iw-head-acts .iw-books-btn {
@@ -26005,5 +26035,32 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 
     .iw-panel .iw-clock-caledit .iw-clock-calreset {
         margin-left: 0;
+    }
+}
+
+/* Плавная прокрутка на телефонах и сенсорных экранах: отключаем тяжёлые SVG-фильтры, тройные тени и размытие */
+@media (max-width: 760px), (pointer: coarse) {
+    .iw-panel .iw-npc-ico,
+    .iw-panel .iw-arrow-long {
+        filter: none !important;
+    }
+
+    .iw-panel .iw-face,
+    .iw-dark .iw-panel .iw-face,
+    .iw-panel.iw-dark .iw-face {
+        filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .32));
+    }
+
+    .iw-panel .iw-car-arrow,
+    .iw-panel,
+    .iw-panel .iw-book,
+    .iw-panel .iw-head {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    .iw-panel .iw-head {
+        box-shadow: none;
+        border-bottom: 2px solid var(--iw-head-line, color-mix(in srgb, var(--iw-label-color, var(--iw-ink)) 35%, transparent));
     }
 }

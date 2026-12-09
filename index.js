@@ -32,8 +32,8 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.15';
-const UPDATED = '08.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
+const VERSION = '1.0.16';
+const UPDATED = '09.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
 
@@ -344,7 +344,7 @@ function historySeen() {
     const candidates = (ros.npc || []).filter(e => !mn.some(m => namesMatch(m, e.name)));
     const lastAt = {};
     chat.forEach((m, i) => {
-        if (!m || m.is_system || !m.mes) return;
+        if (isIgnoredChatMessage(m)) return;
         const prepared = prepText(m.mes);
         for (const e of candidates) {
             if (rosterNames(e).some(n => mentionedIn(n, prepared))) lastAt[e.name] = i;
@@ -375,8 +375,16 @@ function excerptAround(text, names, radius = 350) {
 
 // onlyBook — разобрать только одну выбранную книгу (доп. лорбук, книгу памяти).
 // Весь текст чата — чтобы понять, какие тайны из лорбука уже прозвучали
+const PHONE_ST_MARKER_RE = /<!--\s*tel:(?:silent|log|sms:[^>]*)\s*-->/i;
+function isIgnoredChatMessage(m) {
+    if (!m || m.is_system || !m.mes) return true;
+    const raw = String(m.mes);
+    if (PHONE_ST_MARKER_RE.test(raw)) return true;
+    return !raw.replace(/<!--\s*tel:[^>]*-->/gi, '').trim();
+}
+
 function chatTextAll() {
-    return (ctx().chat || []).filter(m => m && !m.is_system && m.mes).map(m => m.mes).join('\n');
+    return (ctx().chat || []).filter(m => !isIgnoredChatMessage(m)).map(m => m.mes).join('\n');
 }
 
 async function collectLoreSources(onlyBook = '') {
@@ -418,17 +426,30 @@ async function collectLoreSources(onlyBook = '') {
     for (const b of off) books.delete(b);
     // лорбуки, отмеченные галочками для этого чата
     for (const b of pickedBooks()) books.add(b);
-    const per = Math.max(3000, Math.floor(14000 / Math.max(1, books.size)));
+    const loaded = [];
     for (const name of books) {
         try {
             const data = await c.loadWorldInfo(name);
-            const text = loreText(data && data.entries, per, { chatText, names });
-            const isPB = !!(personaBookName && name === personaBookName);
-            if (text) out.push({ title: `${isPB ? 'Лорбук персоны игрока' : 'Лорбук'}: ${name}`, text, srcKind: isPB ? 'personaBook' : 'book', bookName: name });
+            const entries = data && data.entries;
+            const list = Array.isArray(entries) ? entries : (entries && typeof entries === 'object' ? Object.values(entries) : []);
+            const rawSize = list.reduce((sum, e) => sum + (e && !e.disable ? String(e.content || '').length : 0), 0);
+            loaded.push({ name, entries, rawSize, isPB: !!(personaBookName && name === personaBookName) });
         } catch (e) {
             console.warn('[Внутренний мир] лорбук не прочитан', name, e);
             logWarn('lore', 'Не удалось прочитать лорбук', { book: name, err: e });
         }
+    }
+    // маленькие/пустые книги отдают неиспользованный бюджет крупным лорбукам
+    loaded.sort((a, b) => a.rawSize - b.rawSize);
+    let remaining = Math.max(18000, loaded.length * 4000);
+    const maxPerBook = loaded.length === 1 ? 14000 : 12000;
+    for (let i = 0; i < loaded.length; i++) {
+        const item = loaded[i];
+        const left = loaded.length - i;
+        const per = Math.min(maxPerBook, Math.max(3000, Math.floor(remaining / left)));
+        const text = loreText(item.entries, per, { chatText, names });
+        remaining = Math.max(0, remaining - text.length);
+        if (text) out.push({ title: `${item.isPB ? 'Лорбук персоны игрока' : 'Лорбук'}: ${item.name}`, text, srcKind: item.isPB ? 'personaBook' : 'book', bookName: item.name });
     }
     return out;
 }
@@ -545,11 +566,13 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false, fillGaps 
                 old && old.multi ? { multi: true, pickedMain: old.pickedMain, picked: old.picked } : {});
             saveChatRoster(nextRoster);
             rememberKnowledge(sources);
+            invalidateCardFillCache();
             status = `Знаю персонажей мира: ${merged.npc.length}`;
             historyCache.key = '';
             logInfo('lore', 'Ростер обновлён', { main: merged.main, npcCount: merged.npc.length, ms: Date.now() - t0 });
         } else {
             rememberKnowledge(sources);
+            invalidateCardFillCache();
         }
     } catch (err) {
         if ((err && err.cancelled) || my !== runId || (loreChatId && ctx().getCurrentChatId?.() !== loreChatId)) return;
@@ -616,6 +639,7 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false, fillGaps 
     }
     if (my !== runId || (loreChatId && ctx().getCurrentChatId?.() !== loreChatId)) return;
     chatMeta().fp = Object.assign({}, chatMeta().fp, { lore: loreFp });
+    invalidateCardFillCache();
     ctx().saveMetadataDebounced?.();
     if (!keepLive) setLive(null);
     busyKind = '';
@@ -709,7 +733,7 @@ function botRepliesBetween(holderIndex, upTo) {
     let n = 0;
     for (let i = holderIndex + 1; i <= Math.min(upTo, chat.length - 1); i++) {
         const m = chat[i];
-        if (m && !m.is_user && !m.is_system) n++;
+        if (m && !m.is_user && !isIgnoredChatMessage(m)) n++;
     }
     return n;
 }
@@ -802,6 +826,7 @@ function holderAnchor() {
 }
 
 async function saveEditedState(state, anchor = null) {
+    invalidateCardFillCache();
     const h = findHolder();
     if (anchor) {
         const cur = holderAnchor();
@@ -1153,6 +1178,7 @@ async function detectCalendar({ manual = false, onlyCalendar = false } = {}) {
             meta.timeSet = true;
         }
         clockMonth = null;
+        invalidateCardFillCache();
         ctx().saveMetadataDebounced?.();
         await c.saveChat?.();
         logInfo('clock', 'Календарь определён', { type: ans.calendar && ans.calendar.type, hasNow: !!ans.now, timeSet: !!meta.timeSet });
@@ -1364,6 +1390,7 @@ function setClockManual(t, why = 'manual') {
         clockOpen = false;
         notice(`Время сцены: ${cal.type === 'days' ? fmtDate(cal, nt) : fmtDate(cal, nt)}, ${fmtTime(nt)}`);
     }
+    invalidateCardFillCache();
     ctx().saveMetadataDebounced?.();
     saveChatSoon();
     updateInjection();
@@ -1603,7 +1630,7 @@ function recentText(beforeId, n = 4) {
     const out = [];
     for (let i = Math.min(beforeId ?? chat.length, chat.length) - 1; i >= 0 && out.length < n; i--) {
         const m = chat[i];
-        if (!m || m.is_system || !m.mes) continue;
+        if (isIgnoredChatMessage(m)) continue;
         out.unshift(plainForClock(m.mes));
     }
     return out.join('\n');
@@ -1820,7 +1847,7 @@ function lastBotMessageId() {
     const chat = ctx().chat || [];
     for (let i = chat.length - 1; i >= 0; i--) {
         const m = chat[i];
-        if (m && !m.is_user && !m.is_system && m.mes) return i;
+        if (m && !m.is_user && !isIgnoredChatMessage(m)) return i;
     }
     return -1;
 }
@@ -1829,8 +1856,8 @@ function isFreshReply(messageId, type) {
     if (SKIP_TYPES.includes(type)) return false;
     const chat = ctx().chat || [];
     const mes = chat[messageId];
-    if (!mes || mes.is_user || mes.is_system || !mes.mes) return false;
-    return chat.slice(0, messageId).some(m => m && m.is_user);
+    if (!mes || mes.is_user || isIgnoredChatMessage(mes)) return false;
+    return chat.slice(0, messageId).some(m => m && m.is_user && !isIgnoredChatMessage(m));
 }
 
 // Из карточки дневник читает только описание персонажа, резюме личности и заметку о персонаже
@@ -2423,6 +2450,13 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         if (manual) notice('Все блоки выключены — анализировать нечего.');
         return;
     }
+    if (kind === 'chat' && fromLore === null && !loreScope && !fillGaps && messageId >= 0) {
+        const targetMes = (c.chat || [])[messageId];
+        if (targetMes && isIgnoredChatMessage(targetMes)) {
+            if (manual) notice('Служебное сообщение телефона (Phone-ST) — пропускаю.');
+            return;
+        }
+    }
     if (busy) {
         const curSid = (messageId >= 0 && c.chat && c.chat[messageId] && typeof c.chat[messageId].swipe_id === 'number') ? c.chat[messageId].swipe_id : 0;
         pending = { messageId, manual, sid: curSid, force: !!force };
@@ -2501,7 +2535,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         // их читают «Чат» и «Всё сразу». При смене режима (fillGaps) читаем последние сообщения как контекст для дозаполнения.
         for (let i = messageId; (kind !== 'lore' || isFillGaps) && i >= 0 && msgs.length < count; i--) {
             const m = chat[i];
-            if (!m || m.is_system || !m.mes) continue;
+            if (isIgnoredChatMessage(m)) continue;
             // самое свежее сообщение — почти целиком: в середине длинного ответа бывают новые лица (раньше видели только начало и конец)
             msgs.unshift(`#${i} ${m.name}: ${cleanMessageText(m.mes, catchUp ? CATCHUP_MSG_CHARS : (i === messageId ? 5000 : 1500))}`);
             firstInWindow = i;
@@ -2515,7 +2549,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
                 const hits = [];
                 for (let i = 0; i <= messageId && hits.length < 2; i++) {
                     const m = chat[i];
-                    if (!m || m.is_system || !m.mes || !names.some(n => mentioned(n, m.mes))) continue;
+                    if (isIgnoredChatMessage(m) || !names.some(n => mentioned(n, m.mes))) continue;
                     if (i < firstInWindow || cleanMessageText(m.mes, 100000).length > CATCHUP_MSG_CHARS) hits.push(i);
                 }
                 // одного отрывка на персонажа хватает, чтобы понять, был ли он в сцене
@@ -2555,7 +2589,9 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             fillGaps: isFillGaps,
             fillMains: [],
             kind,
-            loreMain: fromLore && fromLore.length ? fromLore.map(t => cleanMessageText(t, 6000)).slice(0, 6) : [],
+            loreMain: fromLore && fromLore.length
+                ? fromLore.map(t => cleanMessageText(t, 12000)).slice(0, 6)
+                : ((kind === 'chat' && !(base.order && base.order.length)) ? knowledgeEntries(6).map(t => cleanMessageText(t, 12000)) : []),
             history,
             knownNames: (s.showNpc === false || (selectiveLore && !loreScope.hasBooks)) ? [] : [...(ros.main || []), ...(ros.npc || []).map(e => e.name).filter(n => !isIgnored(n))].slice(0, 40),
             ignored: ignoredNames(),
@@ -2592,7 +2628,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         const recent = [];
         for (let i = messageId; i >= 0 && recent.length < 2; i--) {
             const m = chat[i];
-            if (m && !m.is_system && m.mes) recent.push(m);
+            if (!isIgnoredChatMessage(m)) recent.push(m);
         }
         const recentText = recent.map(m => m.mes).join('\n');
         const speakers = recent.filter(m => !m.is_user).map(m => m.name);
@@ -2731,6 +2767,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
                 // мемов ещё нет — первый пишется сразу (в том числе при самом первом разборе), дальше — раз в выбранное число сообщений
                 const fromCap = meta.memeFrom !== undefined && Number(meta.memeFrom) <= messageId ? Number(meta.memeFrom) : undefined;
                 const since = lastM < 0 ? (fromCap === undefined ? Infinity : messageId - fromCap) : messageId - lastM;
+                info.memeEvery = every;
                 info.memeDue = s.memes !== false && since >= every && !!(msgs && msgs.length);
                 info.memeFirst = info.memeDue && lastM < 0;
                 info.memeRecent = seen.slice(-24).map(x => x.f);
@@ -2899,15 +2936,12 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         if (!isLoreOnly && info.hasGifts) try { takeGifts(raw, state); } catch (e) { console.warn('[Внутренний мир] подарок', e); }
         if (!isLoreOnly) try { takeAchievement(raw, messageId); } catch (e) { console.warn('[Внутренний мир] достижение', e); }
         if (!isLoreOnly) try { takeExtras(raw, state, messageId); } catch (e) { console.warn('[Внутренний мир] погода, сны, слухи', e); }
-        if (!isLoreOnly && info.memeFirst && !(chatMeta().memes || []).some(x => x && x.mes === messageId)) {
-            chatMeta().memeFrom = messageId;
-            ctx().saveMetadataDebounced?.();
-        }
         const targetMesId = isFillGaps ? holder.index : messageId;
         const targetSid = isFillGaps ? (holder.index >= 0 ? holderSid : null) : startSid;
         try { pinAges(state, targetMesId); } catch (e) { console.warn('[Внутренний мир] возраст', e); }
         try { pinMeetings(state, targetMesId); } catch (e) { console.warn('[Внутренний мир] знакомство', e); }
         writeRecord(targetMesId, state, targetSid);
+        invalidateCardFillCache();
         if (isLoreOnly && targetMesId === 0 && (chat || []).length <= 1) {
             chatMeta().base = clone(state);
             ctx().saveMetadataDebounced?.();
@@ -3216,7 +3250,7 @@ function stepUserClock(messageId) {
     if (s.clock === false || !hasChat()) return false;
     const chat = ctx().chat || [];
     const mes = chat[messageId];
-    if (!mes || !mes.is_user || !mes.mes || clockRecOf(mes)) return false;
+    if (!mes || !mes.is_user || isIgnoredChatMessage(mes) || clockRecOf(mes)) return false;
     const prev = findClock(messageId);
     const cal = chatMeta().calendar || prev.cal || null;
     if (!cal) return false;
@@ -3235,7 +3269,7 @@ function onGenerationStarted(type, _options, dryRun) {
         try {
             const chat = ctx().chat || [];
             const lastId = chat.length - 1;
-            if (chat[lastId] && chat[lastId].is_user && stepUserClock(lastId)) saveChatSoon();
+            if (chat[lastId] && chat[lastId].is_user && !isIgnoredChatMessage(chat[lastId]) && stepUserClock(lastId)) saveChatSoon();
         } catch (e) { console.warn('[Внутренний мир] часы по сообщению игрока', e); }
     }
     // При свайпе и перегенерации прячем то, что было посчитано по заменяемому ответу,
@@ -3262,7 +3296,7 @@ function onGenerationStarted(type, _options, dryRun) {
     const chat = ctx().chat || [];
     const lastId = chat.length - 1;
     const last = chat[lastId];
-    if (!last || !last.is_user || recordOf(last)) return;
+    if (!last || !last.is_user || isIgnoredChatMessage(last) || recordOf(last)) return;
     const every = Number(s.every) || 0;
     if (every <= 0) return;
     const meta = chatMeta();
@@ -3369,7 +3403,7 @@ function panelEl() {
         }, true);
         window.addEventListener('resize', masonrySoon);
         try { document.fonts && document.fonts.ready.then(masonrySoon); } catch { /* без шрифтов */ }
-        new MutationObserver(() => { if (!el.hidden) masonrySoon(); }).observe(el, { attributes: true, attributeFilter: ['hidden'] });
+        new MutationObserver(() => { if (!el.hidden && Date.now() - lastMasonryAt > 120) masonrySoon(); }).observe(el, { attributes: true, attributeFilter: ['hidden'] });
     }
     return el;
 }
@@ -3467,6 +3501,52 @@ function onBlockDragStart(e) {
     grip.addEventListener('pointercancel', up);
 }
 
+let cardAutoFillCache = { fp: '', patches: null };
+function invalidateCardFillCache() { cardAutoFillCache = { fp: '', patches: null }; }
+function applyCardAutoFills(state) {
+    if (!state || !state.characters) return;
+    const msgId = lastBotMessageId();
+    const meta = chatMeta();
+    const clk = clockNow();
+    const t = clk && clk.t ? `${clk.t.y || 0}-${clk.t.m || 0}-${clk.t.d || 0}` : '';
+    const fp = `${ctx().getCurrentChatId?.() || ''}|${msgId}|${t}|${(meta.knowledge && meta.knowledge.at) || 0}|${(meta.fp && meta.fp.lore) || ''}|${(meta.fp && meta.fp.chat) || ''}|${pickedBooks().join(',')}|${offBooks().join(',')}|${(state.order || []).join(',')}`;
+    if (cardAutoFillCache.fp === fp && cardAutoFillCache.patches) {
+        for (const [k, patch] of Object.entries(cardAutoFillCache.patches)) {
+            const ch = state.characters[k];
+            if (ch && patch) Object.assign(ch, patch);
+        }
+        return;
+    }
+    const before = {};
+    for (const k of state.order || []) {
+        const ch = state.characters[k];
+        if (!ch) continue;
+        const snap = {};
+        for (const key of Object.keys(ch)) {
+            const v = ch[key];
+            if (v === null || v === undefined || typeof v !== 'object') snap[key] = v;
+        }
+        before[k] = snap;
+    }
+    fillBornFromCards(state);
+    pinAges(state, msgId);
+    fillOrientFromCards(state);
+    fixZodiacs(state);
+    const patches = {};
+    for (const k of state.order || []) {
+        const ch = state.characters[k];
+        const b = before[k];
+        if (!ch || !b) continue;
+        const p = {};
+        for (const key of Object.keys(ch)) {
+            const v = ch[key];
+            if ((v === null || v === undefined || typeof v !== 'object') && v !== b[key]) p[key] = v;
+        }
+        if (Object.keys(p).length) patches[k] = p;
+    }
+    cardAutoFillCache = { fp, patches };
+}
+
 function renderPanelNow() {
     const el = panelEl();
     if (el.hidden) return;
@@ -3482,7 +3562,7 @@ function renderPanelNow() {
     }
     const state = (live && live.preview) || liveState();
     // дата рождения, возраст и ориентация из карточки видны сразу, даже до следующего разбора (запишутся при нём)
-    if (!(live && live.preview)) { fillBornFromCards(state); pinAges(state, lastBotMessageId()); fillOrientFromCards(state); fixZodiacs(state); }
+    if (!(live && live.preview)) applyCardAutoFills(state);
     const { mains, npcKeys, personaKey } = splitCast(state);
     const showNpc = s.showNpc !== false;
     const personaOn = s.persona !== false && hasChat();
@@ -3537,8 +3617,10 @@ const MASONRY_ROW = 4;
 const MASONRY_GAP = 16;
 // Эти блоки всегда стоят рядом, в одном ряду (вторым вытягивается по высоте первого)
 const MASONRY_PAIRS = [['mood', 'impression'], ['wants', 'fears']];
+let lastMasonryAt = 0;
 function masonry(el) {
     if (!el) return;
+    lastMasonryAt = Date.now();
     for (const grid of el.querySelectorAll('.iw-grid')) {
         const kids = [...grid.children].filter(k => k.classList.contains('iw-block'));
         const reset = () => { grid.classList.remove('iw-masonry'); for (const k of kids) { k.style.gridRowStart = ''; k.style.gridRowEnd = ''; k.style.gridColumn = ''; k.style.minHeight = ''; } };
@@ -4120,6 +4202,33 @@ function openDiaryAt(key) {
     openPanel();
 }
 
+let sharedUiSheet = null;
+let sharedUiSheetPromise = null;
+const pendingInfobarRoots = new Set();
+function getSharedUiSheet() {
+    if (sharedUiSheet) return sharedUiSheet;
+    if (sharedUiSheetPromise || typeof CSSStyleSheet === 'undefined' || !('replace' in CSSStyleSheet.prototype)) return null;
+    sharedUiSheetPromise = fetch(`${UI_CSS}?v=${VERSION}`).then(r => (r.ok ? r.text() : '')).then(css => {
+        if (!css) return null;
+        const sheet = new CSSStyleSheet();
+        return sheet.replace(css).then(() => {
+            sharedUiSheet = sheet;
+            for (const root of pendingInfobarRoots) {
+                try {
+                    if (!root.host || !root.host.isConnected) continue;
+                    if ('adoptedStyleSheets' in root) {
+                        root.adoptedStyleSheets = [sheet];
+                        root.querySelector('link[rel="stylesheet"]')?.remove();
+                    }
+                } catch { /* оставляем link */ }
+            }
+            pendingInfobarRoots.clear();
+            return sheet;
+        });
+    }).catch(() => { sharedUiSheetPromise = null; return null; });
+    return null;
+}
+
 const ibSigs = new WeakMap();
 function renderInfobar() {
     const s = settings();
@@ -4142,18 +4251,30 @@ function renderInfobar() {
         const id = Number(el.getAttribute('mesid'));
         const mes = chat[id];
         let host = el.querySelector(':scope .iw-ib-host');
-        const want = mes && !mes.is_user && !mes.is_system && (s.infobarWhere !== 'last' || id === lastBot);
-        if (!want) { if (host) host.remove(); continue; }
+        const want = mes && !mes.is_user && !isIgnoredChatMessage(mes) && (s.infobarWhere !== 'last' || id === lastBot);
+        if (!want) {
+            if (host) {
+                if (host.shadowRoot) pendingInfobarRoots.delete(host.shadowRoot);
+                host.remove();
+            }
+            continue;
+        }
         const anchor = el.querySelector('.mes_text');
         if (!anchor) continue;
         if (!host) {
             host = document.createElement('div');
             host.className = 'iw-ib-host';
             const root = host.attachShadow({ mode: 'open' });
-            const link = document.createElement('link');
-            link.rel = 'stylesheet';
-            link.href = `${UI_CSS}?v=${VERSION}`;
-            root.appendChild(link);
+            const sheet = getSharedUiSheet();
+            if (sheet && 'adoptedStyleSheets' in root) {
+                root.adoptedStyleSheets = [sheet];
+            } else {
+                const link = document.createElement('link');
+                link.rel = 'stylesheet';
+                link.href = `${UI_CSS}?v=${VERSION}`;
+                root.appendChild(link);
+                if ('adoptedStyleSheets' in root) pendingInfobarRoots.add(root);
+            }
             const wrap = document.createElement('div');
             wrap.className = 'iw-ib-wrap';
             root.appendChild(wrap);
@@ -4437,7 +4558,10 @@ async function pickMainsDialog(r) {
 
 function raiseLayer(on) {
     const host = document.getElementById('iw_host');
-    if (host) host.style.setProperty('z-index', on ? '2147483000' : '3050', 'important');
+    if (host) {
+        host.style.setProperty('z-index', on ? '2147483150' : '3050', 'important');
+        host.dataset.iwOpen = on ? '1' : '0';
+    }
 }
 
 function togglePanel() {
@@ -5232,11 +5356,11 @@ function resetChatBornOrientChecks() {
 
 function rememberKnowledge(sources) {
     if (!hasChat() || !sources || !sources.length) return;
-    const lore = sources.map(x => `[${x.title}]\n${cleanMessageText(x.text, 4000)}`).slice(0, 6);
+    const lore = sources.map(x => `[${x.title}]\n${cleanMessageText(x.text, 10000)}`).slice(0, 6);
     const prev = chatMeta().knowledge && chatMeta().knowledge.lore;
     const changed = !prev || JSON.stringify(prev) !== JSON.stringify(lore);
     chatMeta().knowledge = { at: Date.now(), lore };
-    if (changed) resetChatBornOrientChecks();
+    if (changed) { resetChatBornOrientChecks(); invalidateCardFillCache(); }
     ctx().saveMetadataDebounced?.();
 }
 
@@ -6164,6 +6288,7 @@ function togglePickedBook(name) {
     if (list.has(name)) list.delete(name);
     else { list.add(name); resetChatBornOrientChecks(); }
     meta.books = [...list];
+    invalidateCardFillCache();
     ctx().saveMetadataDebounced?.();
     return list.has(name);
 }
@@ -6201,6 +6326,7 @@ function toggleOffBook(key) {
     if (list.has(key)) { list.delete(key); resetChatBornOrientChecks(); }
     else list.add(key);
     meta.off = [...list];
+    invalidateCardFillCache();
     ctx().saveMetadataDebounced?.();
     logInfo('books', `Переключён источник: ${key}`, { enabled: !list.has(key), off: meta.off });
     return !list.has(key); // true — снова отмечено
@@ -6283,7 +6409,6 @@ function openSettingsAt(section) {
     if (section === 'connect') sectionOpen.diary['connect-g0'] = true;
     view = 'settings';
     openPanel();
-    renderPanelNow();
 }
 
 // Общий обработчик изменений — и для таверны, и для дневника.
@@ -6475,6 +6600,7 @@ async function resetChat() {
     } else {
         c.chatMetadata[META_KEY] = { base: null, counter: 0, calendar: (c.chatMetadata[META_KEY] || {}).calendar };
     }
+    invalidateCardFillCache();
     await c.saveChat();
     c.saveMetadataDebounced?.();
     view = '';
@@ -6540,6 +6666,7 @@ async function onChatChanged() {
     attrFilling = false;
     setLive(null);
     historyCache.key = '';
+    invalidateCardFillCache();
     view = '';
     status = '';
     clockMonth = null;
