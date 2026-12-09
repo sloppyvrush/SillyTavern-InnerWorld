@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
 import { memeBody, memePost, rumorBody, renderPanel, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop } from '../src/render.js';
@@ -1733,7 +1733,9 @@ test('loreText, regex-ключи в loreSectionsFor (#65) и мобильный/
     // 3. CSS проверки: мобильный grid для кнопок шапки, mobile/coarse perf-блок и высокий z-index #iw_host
     const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
     const styleCss = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
-    assert.ok(/@media\s*\(max-width:\s*760px\)[\s\S]*?\.iw-panel\s+\.iw-head-acts\s+\.iw-acts[\s\S]*?grid-template-columns:\s*auto minmax\(0,\s*1\.3fr\)\s*minmax\(0,\s*1\.05fr\)/.test(uiCss), 'в ui.css должен быть мобильный grid-template-columns для .iw-acts');
+    assert.ok(!/@media\s*\(max-width:\s*760px\)[\s\S]*?\.iw-panel\s+\.iw-head-acts\s+\.iw-acts[^}]*grid-template-columns:\s*auto/.test(uiCss), 'в @media (max-width: 760px) .iw-acts не должен сжимать «Чат» до auto');
+    assert.ok(/@media\s*\(max-width:\s*760px\)[\s\S]*?\.iw-panel\s+\.iw-head-acts\s+\.iw-acts[\s\S]*?grid-template-columns:\s*minmax\(0,\s*\.92fr\)\s*minmax\(0,\s*1\.18fr\)\s*minmax\(0,\s*1\.05fr\)/.test(uiCss), 'в ui.css должен быть мобильный grid-template-columns (.92fr / 1.18fr / 1.05fr) для .iw-acts');
+    assert.ok(/@media\s*\(max-width:\s*380px\)[\s\S]*?\.iw-panel\s+\.iw-head-acts\s+\.iw-acts[\s\S]*?grid-template-columns:\s*minmax\(0,\s*\.86fr\)\s*minmax\(0,\s*1\.2fr\)\s*minmax\(0,\s*1\.04fr\)/.test(uiCss), 'в @media (max-width: 380px) должен быть grid-template-columns (.86fr / 1.2fr / 1.04fr) для .iw-acts');
     assert.ok(/@media\s*\(max-width:\s*760px\)\s*,\s*\(pointer:\s*coarse\)[\s\S]*?\.iw-panel\s+\.iw-npc-ico[\s\S]*?filter:\s*none\s*!important/.test(uiCss), 'в ui.css должен быть мобильный perf-блок с filter: none');
     const zMatch = styleCss.match(/#iw_host\[data-iw-open="1"\]\s*\{[^}]*z-index:\s*(\d+)/);
     assert.ok(zMatch && Number(zMatch[1]) >= 2147483150, 'открытый #iw_host должен быть выше #gp-overlay (2147483050)');
@@ -1752,6 +1754,82 @@ test('ageFromText (#71): отсекает ложные числа («в 18 ле�
     assert.equal(ageFromText('Возраст: 27'), 27);
     assert.equal(ageFromText('Ева, 24 года'), 24);
     assert.equal(ageFromText('21 years old'), 21);
+});
+
+// #85 & #86: застой желаний/страхов, глубина разбора бота, бюджет, Phone-ST смешанные сообщения и стриминг-лаги
+test('цели, глубина бота и стриминг/Phone-ST (#85 & #86): mergeGoals pinned headroom, промпты, responseBudget, PHONE_ST_SYS_RE, livePreview', () => {
+    // 1. mergeGoals: 2 закреплённых + 1 незакреплённое -> cap = MAX_GOALS + 2 (новое желание влезает), а 3 незакреплённых упираются в MAX_GOALS = 3
+    const withPinned = mergeGoals(
+        [
+            { text: 'Найти брата', status: 'active', pinned: true },
+            { text: 'Сохранить архив', status: 'active', pinned: true },
+            { text: 'Выпить кофе', status: 'active' },
+        ],
+        [
+            { text: 'Найти брата', status: 'active' },
+            { text: 'Сохранить архив', status: 'active' },
+            { text: 'Выпить кофе', status: 'active' },
+            { text: 'Поговорить с Евой', status: 'active' },
+        ],
+        { done: 'done', dropped: 'dropped', cycle: 4, maxNew: 3 },
+    );
+    assert.equal(withPinned.filter(w => w.status === 'active').length, 4, 'при 2 закреплённых должен оставаться запас под новое желание (cap = 4)');
+
+    const unpinnedFull = mergeGoals(
+        [
+            { text: 'Цель 1', status: 'active' },
+            { text: 'Цель 2', status: 'active' },
+            { text: 'Цель 3', status: 'active' },
+        ],
+        [
+            { text: 'Цель 1', status: 'active' },
+            { text: 'Цель 2', status: 'active' },
+            { text: 'Цель 3', status: 'active' },
+            { text: 'Цель 4', status: 'active' },
+        ],
+        { done: 'done', dropped: 'dropped', cycle: 4, maxNew: 3 },
+    );
+    assert.equal(unpinnedFull.filter(w => w.status === 'active').length, 3, 'без закреплённых активных желаний не больше MAX_GOALS = 3');
+
+    // 2. buildSystemPrompt и buildWishesPrompt: сценические желания + ротация dropped/gone, chem_now без подавления, buildWishesPrompt 2–3
+    const sys = buildSystemPrompt(DEFAULT_SETTINGS, { botName: 'Виктор', userName: 'Ева', mainNames: ['Виктор'] });
+    assert.ok(sys.includes('желания по текущей сцене') && sys.includes('"dropped"'), 'в wants должна быть ротация с dropped');
+    assert.ok(sys.includes('"gone"') && sys.includes('освободить место новому'), 'в fears должна быть ротация с gone');
+    assert.ok(!sys.includes('chem_now не пиши вовсе'), 'в chem_now не должно быть запрета писать при отсутствии сдвига');
+
+    const wishes = buildWishesPrompt({ botName: 'Виктор', userName: 'Ева' }, { name: 'Виктор', mood: 'спокоен' });
+    assert.ok(wishes.system.includes('wants — 2–3 желания') && wishes.system.includes('fears — 2–3 страха'));
+
+    // 3. responseBudget: расширенный бюджет >= 1200 на 1 главного героя (600 + 1200 = 1800)
+    const plainBudget = responseBudget(mergeSettings({ budgetCap: 16000 }), { kind: 'chat', mains: 1, npcs: 0, model: 'plain-model' });
+    assert.ok(plainBudget >= 1800, `ожидался бюджет >= 1800 для 1 ГГ, получено ${plainBudget}`);
+
+    // 4. index.js: PHONE_ST_SYS_RE пропускает только silent|log, а livePreview при скрытой панели пропускает тяжёлый разбор и рендерит через renderPanelNow
+    const idxSrc = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+    assert.ok(/const PHONE_ST_SYS_RE\s*=\s*\/<!--\\s\*tel:\(\?:silent\|log\)\\s\*-->\/i/.test(idxSrc));
+    assert.ok(!idxSrc.includes('PHONE_ST_MARKER_RE'));
+    const liveBlock = idxSrc.slice(idxSrc.indexOf('function livePreview('), idxSrc.indexOf('async function analyze('));
+    assert.ok(liveBlock.includes('if (!el || el.hidden || live.hidden) return;'));
+    assert.ok(liveBlock.includes('renderPanelNow();') && !liveBlock.includes('renderAll();'));
+});
+
+test('мобильная кнопка «Лорбук» (#91): углы не режутся, скобки ui.css сходятся, .iw-books/.iw-books-menu выровнены', () => {
+    const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    const cleanCss = uiCss.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '');
+    const opens = (cleanCss.match(/\{/g) || []).length;
+    const closes = (cleanCss.match(/\}/g) || []).length;
+    assert.equal(opens, closes, `дисбаланс скобок в ui.css: {=${opens}, }=${closes}`);
+
+    const splitBlocks = [...uiCss.matchAll(/[^\n}]*\.iw-act-split\s*>\s*\.iw-act\s*\{[^}]*\}/g)].map(m => m[0]);
+    assert.ok(splitBlocks.length > 0);
+    for (const blk of splitBlocks) {
+        assert.ok(!/border-(?:top|bottom)-right-radius\s*:\s*10px/i.test(blk), `лепестковые углы не должны перебиваться 10px: ${blk}`);
+    }
+
+    const mobIdx = uiCss.indexOf('@media (max-width: 760px)');
+    const mobBlock = uiCss.slice(mobIdx);
+    assert.ok(/\.iw-panel\s+\.iw-head-acts\s+\.iw-books\s*\{[^}]*align-items:\s*stretch/.test(mobBlock));
+    assert.ok(/\.iw-panel\s+\.iw-head-acts\s+\.iw-books-menu\s*\{[^}]*right:\s*-96px/.test(mobBlock));
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

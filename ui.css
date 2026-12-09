@@ -25554,11 +25554,11 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
         overflow: visible;
     }
 
-    /* Кнопки разбора на мобильных (360..760px): сетка auto / 1.3fr / 1.05fr и единый размер, чтобы «Лорбук» не резался */
+    /* Кнопки разбора на мобильных (360..760px): соразмерные доли (.92fr / 1.18fr / 1.05fr) для «Чат», «Лорбук» и «Всё сразу» */
     .iw-panel .iw-head-acts .iw-acts,
     .iw-panel .iw-head-acts .iw-acts:has(> .iw-act-split) {
         display: grid;
-        grid-template-columns: auto minmax(0, 1.3fr) minmax(0, 1.05fr);
+        grid-template-columns: minmax(0, .92fr) minmax(0, 1.18fr) minmax(0, 1.05fr);
         width: 100%;
         gap: 6px;
     }
@@ -25593,24 +25593,27 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     .iw-panel .iw-head-acts .iw-act-split > .iw-act {
         width: 100%;
         padding-left: 8px;
-        padding-right: 26px;
+        padding-right: 28px;
         box-sizing: border-box;
     }
 
-    .iw-panel:is(.iw-theme-diary, .iw-theme-dark, .iw-theme-bimbo) .iw-head-acts .iw-act-split > .iw-act {
-        border-top-right-radius: 10px;
-        border-bottom-right-radius: 10px;
+    .iw-panel:is(.iw-theme-diary, .iw-theme-dark, .iw-theme-bimbo, .iw-theme-grid, .iw-theme-herbal, .iw-theme-arcana, .iw-theme-seance, .iw-theme-nav) .iw-head-acts .iw-act-split > .iw-act {
+        padding-right: 30px;
     }
 
     .iw-panel .iw-head-acts .iw-books {
         top: 0;
-        right: 2px;
+        right: 3px;
         bottom: 0;
         align-items: stretch;
     }
 
+    .iw-panel:is(.iw-theme-diary, .iw-theme-dark, .iw-theme-bimbo, .iw-theme-grid, .iw-theme-herbal, .iw-theme-arcana, .iw-theme-seance, .iw-theme-nav) .iw-head-acts .iw-books {
+        right: 6px;
+    }
+
     .iw-panel .iw-head-acts .iw-books-btn {
-        width: 24px;
+        width: 22px;
         height: calc(100% - 8px);
         margin: 4px 0;
         padding: 0;
@@ -25629,7 +25632,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 
     /* Выпадающие меню (валюта, звук, лорбуки, пикеры часов) остаются в пределах экрана и книги */
     .iw-panel .iw-head-acts .iw-books-menu {
-        right: 0;
+        right: -96px;
         left: auto;
         width: min(290px, calc(100vw - 24px));
         max-width: calc(100vw - 24px);
@@ -25751,6 +25754,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     /* Кнопки разбора: текст «Лорбук» и «Всё сразу» не режутся на 320..380px */
     .iw-panel .iw-head-acts .iw-acts,
     .iw-panel .iw-head-acts .iw-acts:has(> .iw-act-split) {
+        grid-template-columns: minmax(0, .86fr) minmax(0, 1.2fr) minmax(0, 1.04fr);
         gap: 4px;
     }
 
@@ -25769,13 +25773,29 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 
     .iw-panel .iw-head-acts .iw-act-split > .iw-act {
         padding-left: 6px;
-        padding-right: 23px;
+        padding-right: 25px;
+    }
+
+    .iw-panel:is(.iw-theme-diary, .iw-theme-dark, .iw-theme-bimbo, .iw-theme-grid, .iw-theme-herbal, .iw-theme-arcana, .iw-theme-seance, .iw-theme-nav) .iw-head-acts .iw-act-split > .iw-act {
+        padding-right: 27px;
+    }
+
+    .iw-panel .iw-head-acts .iw-books {
+        right: 2px;
+    }
+
+    .iw-panel:is(.iw-theme-diary, .iw-theme-dark, .iw-theme-bimbo, .iw-theme-grid, .iw-theme-herbal, .iw-theme-arcana, .iw-theme-seance, .iw-theme-nav) .iw-head-acts .iw-books {
+        right: 5px;
     }
 
     .iw-panel .iw-head-acts .iw-books-btn {
-        width: 21px;
+        width: 20px;
         height: calc(100% - 6px);
         margin: 3px 0;
+    }
+
+    .iw-panel .iw-head-acts .iw-books-menu {
+        right: -86px;
     }
 
     /* Карточки героев, НПС и персоны всегда в одну строку и не вылезают вправо на 320..380px */

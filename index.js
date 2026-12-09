@@ -32,8 +32,8 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.16';
-const UPDATED = '09.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
+const VERSION = '1.0.17';
+const UPDATED = '10.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
 
@@ -375,11 +375,11 @@ function excerptAround(text, names, radius = 350) {
 
 // onlyBook — разобрать только одну выбранную книгу (доп. лорбук, книгу памяти).
 // Весь текст чата — чтобы понять, какие тайны из лорбука уже прозвучали
-const PHONE_ST_MARKER_RE = /<!--\s*tel:(?:silent|log|sms:[^>]*)\s*-->/i;
+const PHONE_ST_SYS_RE = /<!--\s*tel:(?:silent|log)\s*-->/i;
 function isIgnoredChatMessage(m) {
     if (!m || m.is_system || !m.mes) return true;
     const raw = String(m.mes);
-    if (PHONE_ST_MARKER_RE.test(raw)) return true;
+    if (PHONE_ST_SYS_RE.test(raw)) return true;
     return !raw.replace(/<!--\s*tel:[^>]*-->/gi, '').trim();
 }
 
@@ -1752,17 +1752,28 @@ function diagChanges(base, state, events, extra) {
     return out.filter(x => { const k = x.who + '|' + x.text; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 30);
 }
 
+const diagSigs = new WeakMap();
 function renderDiagAll() {
     const on = settings().diag === true && hasChat();
     const chatEl = document.getElementById('chat');
     if (!chatEl) return;
     if (!on) { chatEl.querySelectorAll('.iw-diag').forEach(el => el.remove()); return; }
     const chat = ctx().chat || [];
+    const cal = calendarOf();
     for (const el of chatEl.querySelectorAll('.mes[mesid]')) {
         const id = Number(el.getAttribute('mesid'));
         const mes = chat[id];
-        const html = mes ? diagHtml(mes, id) : '';
         let box = el.querySelector(':scope .iw-diag');
+        const d = mes ? diagOf(mes) : null;
+        const rec = mes ? clockRecOf(mes) : null;
+        if (!mes || (!d && !(rec && rec.t))) { if (box) box.remove(); continue; }
+        const sid = typeof mes.swipe_id === 'number' ? mes.swipe_id : 0;
+        const sig = [currentTheme, id, sid, d, d && d.sent, d && d.after, d && d.after ? d.after.length : 0, rec, rec && rec.t, rec && rec.why, rec && rec.size, rec && rec.t ? cal : null];
+        if (box) {
+            const prev = diagSigs.get(box);
+            if (prev && prev.length === sig.length && prev.every((v, i) => v === sig[i])) continue;
+        }
+        const html = diagHtml(mes, id);
         if (!html) { if (box) box.remove(); continue; }
         if (!box) {
             box = document.createElement('div');
@@ -1772,6 +1783,7 @@ function renderDiagAll() {
             anchor.after(box);
         }
         box.className = `iw-diag iw-diag-${currentTheme}`;
+        diagSigs.set(box, sig);
         if (box.dataset.sig !== html.length + ':' + id) {
             const open = box.querySelector('details[open]');
             box.innerHTML = html;
@@ -2375,13 +2387,15 @@ function setLive(next) {
     // секунды на листке тикают сами, без перерисовки всего дневника
     if (live) {
         liveTimer = setInterval(() => {
-            const el = panelEl().querySelector('.iw-live-secs');
-            if (el && live) el.textContent = String(Math.round((Date.now() - live.t0) / 1000));
+            const panel = panelEl();
+            if (!panel || panel.hidden || !live) return;
+            const el = panel.querySelector('.iw-live-secs');
+            if (el) el.textContent = String(Math.round((Date.now() - live.t0) / 1000));
             // Симс: подсказка на листке сменяется сама
-            const tip = live && panelEl().querySelector('.iw-sims-tip');
+            const tip = panel.querySelector('.iw-sims-tip');
             if (tip) {
-                const next = simsTipAt(live.t0);
-                if (tip.textContent !== next) { tip.textContent = next; tip.classList.remove('iw-tip-in'); void tip.offsetWidth; tip.classList.add('iw-tip-in'); }
+                const nextTip = simsTipAt(live.t0);
+                if (tip.textContent !== nextTip) { tip.textContent = nextTip; tip.classList.remove('iw-tip-in'); void tip.offsetWidth; tip.classList.add('iw-tip-in'); }
             }
         }, 1000);
     }
@@ -2390,25 +2404,12 @@ function setLive(next) {
 function liveStage(stage, extra = {}) {
     if (!live) return;
     Object.assign(live, { stage }, extra);
-    renderAll();
+    renderPanelNow();
 }
 
-// Что уже написано: по черновому ответу собираем строки «кто — что готово» и черновое состояние.
-function livePreview(raw, base, s, opts) {
-    if (!live) return;
-    live.len = raw.length;
-    live.raw = raw;
-    if (live.previewAt && Date.now() - live.previewAt < 900) {
-        if (!live.previewPending) {
-            live.previewPending = setTimeout(() => {
-                if (!live) return;
-                live.previewPending = null;
-                live.previewAt = 0;
-                livePreview(live.raw, base, s, opts);
-            }, 900);
-        }
-        return;
-    }
+function parseLivePreview(raw, base, s, opts) {
+    if (!live) return false;
+    live.parsedLen = raw.length;
     live.previewAt = Date.now();
     try {
         const fresh = parseAnalysis(raw, { manualTurns: s.moodMode === 'manual' ? s.moodTurns : null });
@@ -2439,8 +2440,40 @@ function livePreview(raw, base, s, opts) {
             ].filter(Boolean),
         }));
         if (fresh.length) live.preview = applyAnalysis(base, fresh, s.modules, opts).state;
+        return true;
     } catch { /* ответ ещё слишком короткий */ }
-    renderAll();
+    return false;
+}
+
+function flushLivePreview() {
+    if (!live || !live.raw || live.hidden || !live.previewArgs) return;
+    const el = panelEl();
+    if (!el || el.hidden || live.parsedLen === live.raw.length) return;
+    const { base, s, opts } = live.previewArgs;
+    parseLivePreview(live.raw, base, s, opts);
+}
+
+// Что уже написано: по черновому ответу собираем строки «кто — что готово» и черновое состояние.
+function livePreview(raw, base, s, opts) {
+    if (!live) return;
+    live.len = raw.length;
+    live.raw = raw;
+    live.previewArgs = { base, s, opts };
+    const el = panelEl();
+    if (!el || el.hidden || live.hidden) return;
+    if (live.previewAt && Date.now() - live.previewAt < 900) {
+        if (!live.previewPending) {
+            live.previewPending = setTimeout(() => {
+                if (!live) return;
+                live.previewPending = null;
+                live.previewAt = 0;
+                if (!panelEl()?.hidden && !live.hidden) livePreview(live.raw, base, s, opts);
+            }, 900);
+        }
+        return;
+    }
+    parseLivePreview(raw, base, s, opts);
+    renderPanelNow();
 }
 
 async function analyze(messageId, { manual = false, catchUp = null, fromLore = null, loreScope = null, kind = 'chat', keepLive = false, study = null, force = false, fillGaps = false } = {}) {
@@ -2632,9 +2665,13 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         }
         const recentText = recent.map(m => m.mes).join('\n');
         const speakers = recent.filter(m => !m.is_user).map(m => m.name);
+        const soleMain = !(ros && ros.multi) && !c.groupId && speakers.length > 0 && mn.length <= 1;
         const inScene = k => {
             const entry = ros.find(k);
-            return mentioned(k, recentText) || speakers.some(n => sameName(n, k)) || (entry && rosterMentioned(entry, recentText));
+            if (mentioned(k, recentText) || (entry && rosterMentioned(entry, recentText))) return true;
+            if (speakers.some(n => sameName(n, k) || namesMatch(n, k) || cardMatchesChar(n, k))) return true;
+            if (soleMain && (mn.some(m => sameName(m, k) || namesMatch(m, k)) || (c.name2 && cardMatchesChar(k, c.name2)))) return true;
+            return false;
         };
         let present = null;
         if (s.onlyPresent && base.order.length) present = base.order.filter(inScene);
@@ -2798,7 +2835,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
                 livePreview(text, base, s, previewOpts);
             } else if (think && live.stage === 'think' && !live.thinking) {
                 live.thinking = true;
-                renderAll();
+                renderPanelNow();
             }
         });
         liveStage('done');
@@ -4247,11 +4284,72 @@ function renderInfobar() {
     const spSig = s.spoilers ? JSON.stringify(meta.spoilersOpen || {}) : '';
     const common = `${currentTheme}|${currentDark ? 1 : 0}|${ibSet}|${modSig}|${spSig}|${mainNames().join(',')}|${ctx().name1 || ''}`;
     const cal = calendarOf();
-    for (const el of chatEl.querySelectorAll('.mes[mesid]')) {
+    const lastOnly = s.infobarWhere === 'last';
+    let targets;
+    if (lastOnly) {
+        for (const oldHost of chatEl.querySelectorAll('.iw-ib-host')) {
+            const mEl = oldHost.closest('.mes');
+            const mid = mEl ? Number(mEl.getAttribute('mesid')) : -1;
+            if (mid !== lastBot || !chat[mid] || chat[mid].is_user || isIgnoredChatMessage(chat[mid])) {
+                if (oldHost.shadowRoot) pendingInfobarRoots.delete(oldHost.shadowRoot);
+                oldHost.remove();
+            }
+        }
+        const lastEl = lastBot >= 0 ? chatEl.querySelector(`.mes[mesid="${lastBot}"]`) : null;
+        targets = lastEl ? [lastEl] : [];
+    } else {
+        targets = [...chatEl.querySelectorAll('.mes[mesid]')];
+    }
+    if (!targets.length) return;
+    let batchHolders = null;
+    let batchClocks = null;
+    let batchWx = null;
+    if (targets.length > 1) {
+        batchHolders = new Array(chat.length + 1);
+        let curH = { index: -1, state: ensureSafeState(meta.base) || null };
+        batchHolders[0] = curH;
+        const clockOn = s.clock !== false;
+        batchClocks = clockOn ? new Array(chat.length + 1) : null;
+        batchWx = clockOn ? new Array(chat.length) : null;
+        let curC = meta.clockBase ? { index: -1, t: meta.clockBase, rec: null } : null;
+        if (batchClocks) batchClocks[0] = curC;
+        let curWx = null;
+        let curWxIdx = -1;
+        const baseWx = meta.weather || null;
+        for (let i = 0; i < chat.length; i++) {
+            const m = chat[i];
+            const rec = recordOf(m);
+            if (rec) curH = { index: i, state: rec.state };
+            batchHolders[i + 1] = curH;
+            if (clockOn) {
+                const crec = clockRecOf(m);
+                if (crec) curC = { index: i, t: crec.t, rec: crec };
+                batchClocks[i + 1] = curC;
+                const w = m && m.extra && m.extra[WX_KEY];
+                if (w) { curWx = w; curWxIdx = i; }
+                batchWx[i] = (curWx && i - curWxIdx < 60) ? curWx : baseWx;
+            }
+        }
+    }
+    const rumorByMes = new Map();
+    for (const r of meta.rumors || []) {
+        if (!r || r.mes === undefined) continue;
+        const list = rumorByMes.get(r.mes) || [];
+        list.push(r.at || r.text);
+        rumorByMes.set(r.mes, list);
+    }
+    const memeByMes = new Map();
+    for (const m of meta.memes || []) {
+        if (!m || m.mes === undefined) continue;
+        const list = memeByMes.get(m.mes) || [];
+        list.push(m.at || m.format);
+        memeByMes.set(m.mes, list);
+    }
+    for (const el of targets) {
         const id = Number(el.getAttribute('mesid'));
         const mes = chat[id];
         let host = el.querySelector(':scope .iw-ib-host');
-        const want = mes && !mes.is_user && !isIgnoredChatMessage(mes) && (s.infobarWhere !== 'last' || id === lastBot);
+        const want = mes && !mes.is_user && !isIgnoredChatMessage(mes) && (!lastOnly || id === lastBot);
         if (!want) {
             if (host) {
                 if (host.shadowRoot) pendingInfobarRoots.delete(host.shadowRoot);
@@ -4307,11 +4405,14 @@ function renderInfobar() {
             wrap.addEventListener('keydown', toggle);
         }
         if (host.nextElementSibling !== anchor) anchor.before(host);
-        const ck = s.clock !== false ? findClock(id + 1) : null;
-        const rumorSig = (meta.rumors || []).filter(r => r && r.mes === id).map(r => r.at || r.text).join(',');
-        const memeSig = (meta.memes || []).filter(m => m && m.mes === id).map(m => m.at || m.format).join(',');
-        const sig = [common, ibOpen.has(id), ibTab.get(id) || '', findHolder(id + 1).state, findHolder(id).state,
-            ck && (ck.rec || JSON.stringify(ck.t)), cal, weatherAt(id), rumorSig, memeSig];
+        const ck = s.clock !== false ? ((batchClocks && batchClocks[id + 1]) || findClock(id + 1)) : null;
+        const hNext = (batchHolders && batchHolders[id + 1]) || findHolder(id + 1);
+        const hCur = (batchHolders && batchHolders[id]) || findHolder(id);
+        const wx = s.clock !== false ? (batchWx ? batchWx[id] : weatherAt(id)) : null;
+        const rumorSig = (rumorByMes.get(id) || []).join(',');
+        const memeSig = (memeByMes.get(id) || []).join(',');
+        const sig = [common, ibOpen.has(id), ibTab.get(id) || '', hNext.state, hCur.state,
+            ck && (ck.rec || JSON.stringify(ck.t)), cal, wx, rumorSig, memeSig];
         const old = ibSigs.get(host);
         if (old && old.length === sig.length && old.every((v, i) => v === sig[i])) continue;
         ibSigs.set(host, sig);
@@ -4384,6 +4485,7 @@ async function openPanel() {
     markFab(false);
     panelEl().hidden = false;
     raiseLayer(true);
+    flushLivePreview();
     renderPanelNow();
     fitPanel();
 }
@@ -4706,11 +4808,11 @@ async function onPanelClick(e) {
     if (t.dataset.iwNpcStudy) return studyNpc(t.dataset.iwNpcStudy);
     if (t.dataset.iwLiveHide !== undefined) {
         if (live) live.hidden = true;
-        return renderAll();
+        return renderPanelNow();
     }
     if (t.dataset.iwLiveShow !== undefined) {
-        if (live) live.hidden = false;
-        return renderAll();
+        if (live) { live.hidden = false; flushLivePreview(); }
+        return renderPanelNow();
     }
     if (t.dataset.iwSkipBook) {
         if (!hasChat()) return notice('Сначала открой чат с персонажем.');
@@ -5653,8 +5755,8 @@ async function regenWishes() {
         if (!c2) return;
         const keep = (c2.wants || []).filter(w => (w.pinned && w.status === 'active') || (w.status === 'done' && w.unclaimed));
         const same = (a, b) => String(a).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') === String(b).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-        c2.wants = keep.concat(fresh.wants.filter(w => !keep.some(k => same(k.text, w.text)))).slice(0, 6);
-        if (fresh.fears.length) c2.fears = fresh.fears.slice(0, 6);
+        c2.wants = keep.concat(fresh.wants.filter(w => !keep.some(k => same(k.text, w.text)))).slice(0, 3);
+        if (fresh.fears.length) c2.fears = fresh.fears.slice(0, 3);
         c2.log = [{ type: 'note', text: 'желания и страхи придуманы заново', m: null }].concat(c2.log || []).slice(0, 40);
         if (await saveEditedState(st, anchor)) updateInjection();
     } catch (err) {
