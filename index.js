@@ -3263,13 +3263,20 @@ async function onMessageReceived(messageId, type) {
         }
     }
     const my = runId;
-    await analyze(id, { force: type === 'swipe' || type === 'regenerate' });
-    // лавка с автообновлением подбирается заново вместе с разбором, когда подошёл её срок
-    if (my === runId && settings().shopAuto && needsRewards()) {
-        await autoRewards();
-        if (live && !busy && !rosterBusy && !shopBusy) setLive(null);
-        renderAll();
-    }
+    // Запускаем авто-разбор в фоне, чтобы не блокировать очередь MESSAGE_RECEIVED (например, автогенерацию картинок).
+    void (async () => {
+        try {
+            await analyze(id, { force: type === 'swipe' || type === 'regenerate' });
+            // лавка с автообновлением подбирается заново вместе с разбором, когда подошёл её срок
+            if (my === runId && settings().shopAuto && needsRewards()) {
+                await autoRewards();
+                if (live && !busy && !rosterBusy && !shopBusy) setLive(null);
+                renderAll();
+            }
+        } catch (e) {
+            console.warn('[Внутренний мир] авто-разбор', e);
+        }
+    })();
 }
 
 // Через сколько ответов будет следующий автоматический разбор (0 — не показываем: каждый ответ или только по кнопке)
