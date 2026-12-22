@@ -802,12 +802,108 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'story') { const sc = m.score != null ? m.score : 300 + (Math.abs(Number(m.at) || 7) % 1500); return `<div class="iw-meme-story"><div class="iw-msy-rate" aria-hidden="true"><i>▲</i><b>${shortNum(sc)}</b><i>▼</i></div><div class="iw-msy-main">${m.title ? `<div class="iw-msy-title">${ce(m.title)}</div>` : ''}<div class="iw-msy-text">${ce(m.text || '')}</div>${L.length ? `<div class="iw-msy-tags">${L.slice(0, 4).map(l => `<span>${esc(l.text)}</span>`).join('')}</div>` : ''}</div></div>`; }
     if (f === 'saywithout') return `<div class="iw-meme-say"><div class="iw-msw-q"><span class="iw-rp-ava" aria-hidden="true">?</span><span>${ce(m.title || m.top || '')}</span></div><div class="iw-msw-a"><span class="iw-rp-ava" aria-hidden="true">${esc(String(m.who || '!').charAt(0).toUpperCase())}</span><div>${m.who ? `<b>${esc(m.who)}</b>` : ''}<span>${ce(m.text || m.bottom || '')}</span></div></div></div>`;
     if (f === 'fact') return `<div class="iw-meme-fact"><div class="iw-mft-head"><span aria-hidden="true">${esc(m.emoji || '🧐')}</span><b>${ce(m.title || 'Интересный факт')}</b></div><div class="iw-mft-text">${ce(m.text || m.top || '')}</div></div>`;
+    if (f === 'voice') {
+        const seed = Math.abs(Number(m.at) || 7);
+        const bars = Array.from({ length: 18 }, (_, i) => {
+            const h = 24 + ((seed * 13 + i * 29) % 72);
+            return `<i class="${i < 7 ? 'on' : ''}" style="height:${h}%"></i>`;
+        }).join('');
+        return `<div class="iw-meme-voice"><div class="iw-mvc-head"><b>${esc(m.who || 'Голосовое сообщение')}</b><i class="iw-mvc-spd" aria-hidden="true">2×</i></div><div class="iw-mvc-play"><span class="iw-mvc-btn" aria-hidden="true">▶</span><div class="iw-mvc-wave" aria-hidden="true">${bars}</div><span class="iw-mvc-dur">${esc(m.top || '04:38')}</span><span class="iw-mvc-aa" aria-hidden="true">Аа</span></div><div class="iw-mvc-tr"><small>Расшифровка</small><p>${ce(m.text || m.title || (L[0] && L[0].text) || '')}</p></div><div class="iw-mvc-foot">${esc(m.bottom || '03:54 ✓✓')}</div></div>`;
+    }
+    if (f === 'call') return `<div class="iw-meme-call"><small class="iw-mcl-sub">${esc(m.top || 'Входящий вызов…')}</small><div class="iw-mcl-ava" aria-hidden="true">${esc(m.emoji || '📞')}</div><b class="iw-mcl-who">${ce(m.who || m.title || 'Неизвестный')}</b>${m.text ? `<span class="iw-mcl-note">${ce(m.text)}</span>` : ''}<div class="iw-mcl-btns"><span class="iw-mcl-btn iw-mcl-no"><i aria-hidden="true">✕</i><span>${ce((L[0] && L[0].text) || 'Сбросить')}</span></span><span class="iw-mcl-btn iw-mcl-yes"><i aria-hidden="true">✆</i><span>${ce((L[1] && L[1].text) || m.bottom || 'Ответить')}</span></span></div></div>`;
+    if (f === 'mailru') return `<div class="iw-meme-mailru"><div class="iw-mmr-bar"><b>Ответы</b><span>@mail</span><small>Голосование</small></div><div class="iw-mmr-q"><div class="iw-mmr-meta"><span class="iw-mmr-ava" aria-hidden="true">?</span><b>${esc(m.who || 'Ученик (98)')}</b></div><div class="iw-mmr-title">${ce(m.title || m.top || '')}</div></div><div class="iw-mmr-best"><div class="iw-mmr-badge">★ Лучший ответ</div><div class="iw-mmr-src"><b>${esc(m.source || 'Мудрец (14 820)')}</b></div><div class="iw-mmr-ans">${ce(m.text || m.bottom || (L[0] && L[0].text) || '')}</div></div></div>`;
+    if (f === 'wiki') return `<div class="iw-meme-wiki"><div class="iw-mwk2-title">${ce(m.title || m.who || 'Википедия')}</div><div class="iw-mwk2-sub">Материал из свободной энциклопедии</div>${m.top ? `<div class="iw-mwk2-hat"><i aria-hidden="true">ⓘ</i><span>${ce(m.top)}</span></div>` : ''}<div class="iw-mwk2-body">${L.length ? `<div class="iw-mwk2-box"><div class="iw-mwk2-bhead">${ce(m.title || m.who || 'Справка')}</div>${L.slice(0, 4).map(l => `<div class="iw-mwk2-row"><small>${esc(l.who || 'Поле')}</small><span>${ce(l.text)}</span></div>`).join('')}</div>` : ''}<p class="iw-mwk2-txt">${ce(m.text || m.bottom || '')} <sup class="iw-mwk2-cite">[источник не указан]</sup></p></div></div>`;
+    if (f === 'notes') return `<div class="iw-meme-notes"><div class="iw-mnt-bar"><span>‹ Заметки</span><i aria-hidden="true">⋯</i></div><div class="iw-mnt-time">${esc(m.top || 'Сегодня, 04:12')}</div>${m.title ? `<div class="iw-mnt-title">${ce(m.title)}</div>` : ''}${m.text ? `<div class="iw-mnt-text">${ce(m.text)}</div>` : ''}${L.length ? `<ul class="iw-mnt-list">${L.slice(0, 5).map(l => `<li><i aria-hidden="true">${l.val ? '☑' : '○'}</i><span>${ce(l.text)}</span></li>`).join('')}</ul>` : ''}</div>`;
+    if (f === 'rx') {
+        const items = L.length ? L.slice(0, 4) : (m.text ? [{ text: m.text }] : []);
+        return `<div class="iw-meme-rx"><div class="iw-mrx-head"><span class="iw-mrx-sym" aria-hidden="true">℞</span><div><b>РЕЦЕПТУРНЫЙ БЛАНК</b><small>Пациент: ${esc(m.who || '—')}</small></div></div><div class="iw-mrx-diag"><b>Диагноз:</b> <span>${ce(m.title || m.top || 'Острая нехватка здравого смысла')}</span></div><div class="iw-mrx-body"><b>Rp.:</b><ul>${items.map(l => `<li>${ce(l.text)}</li>`).join('')}</ul></div><div class="iw-mrx-foot">${m.bottom ? `<small>${ce(m.bottom)}</small>` : '<span></span>'}<span class="iw-mrx-stamp">${esc(m.source || 'ЛЕКАРЬ · ПЕЧАТЬ')}</span></div></div>`;
+    }
+    if (f === 'bestiary') return `<div class="iw-meme-bestiary"><div class="iw-mbs-head"><span class="iw-mbs-ico" aria-hidden="true">${esc(m.emoji || '🐺')}</span><div><small>БЕСТИАРИЙ</small><b>${ce(m.title || m.who || 'Неизвестная тварь')}</b>${m.top ? `<i>${ce(m.top)}</i>` : ''}</div></div>${L.length ? `<div class="iw-mbs-rows">${L.slice(0, 4).map(l => `<div class="iw-mbs-row"><b>${esc(l.who || 'Особенность')}:</b> <span>${ce(l.text)}</span></div>`).join('')}</div>` : ''}${m.text || m.bottom ? `<div class="iw-mbs-tac"><b>Тактика выживания:</b> <span>${ce(m.text || m.bottom)}</span></div>` : ''}</div>`;
+    if (f === 'bank') return `<div class="iw-meme-bank"><div class="iw-mbnk-head"><span aria-hidden="true">🏦</span><b>${esc(m.source || 'Банк')}</b><small>только что</small></div><div class="iw-mbnk-sum">${ce(m.title || m.text || '−100% достоинства')}</div>${m.top ? `<div class="iw-mbnk-cat">${ce(m.top)}</div>` : ''}${m.bottom ? `<div class="iw-mbnk-bal">${ce(m.bottom)}</div>` : ''}</div>`;
+    if (f === 'polygraph') {
+        const rows = L.length ? L.slice(0, 3) : [{ text: m.text || m.title || 'Всё нормально.' }];
+        return `<div class="iw-meme-polygraph"><div class="iw-mply-head"><b>ДЕТЕКТОР ЛЖИ</b>${m.who ? `<small>${esc(m.who)}</small>` : ''}</div>${rows.map((l, i) => {
+            const isLie = l.val === 1 || (i === rows.length - 1 && rows.length > 1 && l.val !== 0);
+            const path = isLie
+                ? 'M0 16 L14 15 L24 3 L34 26 L44 2 L56 27 L68 4 L80 25 L92 6 L104 22 L120 14'
+                : 'M0 14 Q15 11 30 14 T60 14 T90 14 T120 14';
+            return `<div class="iw-mply-row${isLie ? ' iw-mply-lie' : ''}"><span class="iw-mply-say">«${ce(l.text)}»</span><div class="iw-mply-line"><svg viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="${isLie ? '2.4' : '1.8'}" stroke-linejoin="round"/></svg><b>${isLie ? 'ЛОЖЬ' : 'ПРАВДА'}</b></div></div>`;
+        }).join('')}</div>`;
+    }
+    if (f === 'taxi') {
+        const stars = Math.max(1, Math.min(5, Math.round(Number(m.score) || 5)));
+        return `<div class="iw-meme-taxi"><div class="iw-mtxi-top"><b>${esc(m.top || 'Подача через 3 мин')}</b><i aria-hidden="true"></i></div><div class="iw-mtxi-drv"><span class="iw-mtxi-ava" aria-hidden="true">${esc(m.emoji || '🚕')}</span><div><b>${esc(m.who || 'Водитель')}</b><small>★ ${stars}.0</small></div></div>${m.title || m.text ? `<div class="iw-mtxi-route">${ce(m.title || m.text)}</div>` : ''}${m.bottom ? `<div class="iw-mtxi-note">Пожелание: <span>${ce(m.bottom)}</span></div>` : ''}</div>`;
+    }
+    if (f === 'wasted') return `<div class="iw-meme-wasted">${m.top ? `<div class="iw-mwst-pre">${ce(m.top)}</div>` : ''}<div class="iw-mwst-band"><b>${esc(m.title || m.text || 'ПОТРАЧЕНО')}</b></div>${m.bottom || (m.title && m.text) ? `<div class="iw-mwst-sub">${ce(m.bottom || m.text)}</div>` : ''}</div>`;
+    if (f === 'simsqueue') {
+        const items = L.length ? L.slice(0, 4) : [{ text: m.title || 'Сохранять спокойствие' }, { text: m.text || 'Устроить драму' }];
+        return `<div class="iw-meme-simsqueue"><div class="iw-msmq-head"><svg viewBox="0 0 18 28" aria-hidden="true"><polygon points="9,1 17,14 9,27 1,14" fill="#4cd964" stroke="#1b5e20" stroke-width="1.6"/></svg><b>${esc(m.who || 'Очередь действий')}</b></div><div class="iw-msmq-list">${items.map((l, i) => `<div class="iw-msmq-row${i === 0 && items.length > 1 ? ' iw-msmq-cancel' : (i === 1 || items.length === 1 ? ' iw-msmq-now' : '')}"><i aria-hidden="true">${i === 0 && items.length > 1 ? '✕' : (i === 1 || items.length === 1 ? '▶' : '•')}</i><span>${ce(l.text)}</span></div>`).join('')}</div>${m.bottom || m.text ? `<div class="iw-msmq-fx">${ce(m.bottom || m.text)}</div>` : ''}</div>`;
+    }
+    if (f === 'blackbox') {
+        const rows = L.length ? L.slice(0, 4) : [{ who: '21:04:01', text: m.text || 'Всё под контролем.' }];
+        return `<div class="iw-meme-blackbox"><div class="iw-mbbx-head"><span class="iw-mbbx-rec" aria-hidden="true">● REC</span><b>${esc(m.title || 'БОРТОВОЙ САМОПИСЕЦ')}</b></div><div class="iw-mbbx-list">${rows.map((l, i) => `<div class="iw-mbbx-row"><i>[${esc(l.who || `00:0${i + 1}`)}]</i><span>${ce(l.text)}</span></div>`).join('')}</div><div class="iw-mbbx-end">${esc(m.bottom || '[СИГНАЛ ПОТЕРЯН]')}</div></div>`;
+    }
+    if (f === 'owl') return `<div class="iw-meme-owl"><span class="iw-mowl-ava" aria-hidden="true">${esc(m.emoji || '🦉')}</span><div class="iw-mowl-body"><div class="iw-mowl-head"><b>${esc(m.who || 'Уроки здравого смысла')}</b><i>🔥 ${esc(m.top || '5 дн.')}</i></div><div class="iw-mowl-txt">${ce(m.text || m.title || 'Мы уже под дверью.')}</div></div></div>`;
+    if (f === 'haggle') return `<div class="iw-meme-haggle"><div class="iw-mhgl-lot"><span aria-hidden="true">🏷️</span><b>${ce(m.title || 'Объявление')}</b><i>${esc(m.top || '500 ₽')}</i></div><div class="iw-mhgl-msgs">${L.slice(0, 4).map((l, i) => `<div class="iw-mhgl-msg ${i % 2 ? 'iw-mhgl-b' : 'iw-mhgl-a'}">${l.who ? `<small>${esc(l.who)}</small>` : ''}<span>${ce(l.text)}</span></div>`).join('')}</div></div>`;
+    if (f === 'fine') return `<div class="iw-meme-fine"><div class="iw-mfin-bar"><b>ПОСТАНОВЛЕНИЕ</b><span>${esc(m.top || '№ 404')}</span></div><div class="iw-mfin-who">Нарушитель: <b>${esc(m.who || '—')}</b></div><div class="iw-mfin-txt">${ce(m.title || m.text || 'Превышение допустимого уровня драмы')}</div><div class="iw-mfin-pay">К оплате: <b>${ce(m.bottom || 'извинения')}</b></div></div>`;
+    if (f === 'credits') return `<div class="iw-meme-credits">${m.top ? `<div class="iw-mcrd-pre">${ce(m.top)}</div>` : ''}<div class="iw-mcrd-screen"><small>DIRECTED BY</small><b>${esc(m.who || m.title || 'КАРМА')}</b>${m.bottom || m.text ? `<span>${ce(m.bottom || m.text)}</span>` : ''}</div></div>`;
+    if (f === 'tarot') {
+        const cards = L.length ? L.slice(0, 3) : [{ who: m.who || 'Аркан', text: m.text || '' }];
+        const names = ['I · Прошлое', 'II · Настоящее', 'III · Итог'];
+        const glyphs = ['☽', '★', '☀'];
+        return `<div class="iw-meme-tarot">${m.title ? `<div class="iw-mtrt-title">${ce(m.title)}</div>` : ''}<div class="iw-mtrt-grid">${cards.map((l, i) => `<div class="iw-mtrt-card"><small>${names[i] || 'Карта'}</small><i aria-hidden="true">${esc(m.emoji || glyphs[i] || '✦')}</i><b>${ce(l.who || 'Аркан')}</b><span>${ce(l.text)}</span></div>`).join('')}</div></div>`;
+    }
+    if (f === 'complaint') return `<div class="iw-meme-complaint"><div class="iw-mcmp2-head">КНИГА ЖАЛОБ И ПРЕДЛОЖЕНИЙ</div><div class="iw-mcmp2-body"><p>${ce(m.text || m.title || (L[0] && L[0].text) || '')}</p>${m.who ? `<small>— ${esc(m.who)}</small>` : ''}</div><div class="iw-mcmp2-ans"><b>${esc(m.source || 'Администрация')}:</b> <span>${ce(m.bottom || (L[1] && L[1].text) || 'Принято к сведению.')}</span></div></div>`;
+    if (f === 'delivery') {
+        const steps = L.length ? L.slice(0, 4) : [{ who: 'В пути', text: m.text || 'Отправление потерялось.' }];
+        return `<div class="iw-meme-delivery"><div class="iw-mdlv-head"><span aria-hidden="true">📦</span><b>${ce(m.title || 'Отправление')}</b><i>${esc(m.top || 'В пути')}</i></div><div class="iw-mdlv-steps">${steps.map((l, i, arr) => `<div class="iw-mdlv-step${i === arr.length - 1 ? ' iw-mdlv-stuck' : ''}"><i aria-hidden="true"></i><div><b>${esc(l.who || `Шаг ${i + 1}`)}</b><span>${ce(l.text)}</span></div></div>`).join('')}</div></div>`;
+    }
+    if (f === 'rating') return `<div class="iw-meme-rating"><div class="iw-mrat-row"><b class="iw-mrat-age">${esc(m.top || '18+')}</b><div>${m.title ? `<div class="iw-mrat-title">${ce(m.title)}</div>` : ''}<div class="iw-mrat-list">${ce(L.length ? L.map(l => l.text).join(', ') : (m.text || 'сцены сомнительных решений'))}</div></div></div></div>`;
+    if (f === 'gmaps') {
+        const stars = Math.max(1, Math.min(5, Math.round(Number(m.score) || 1)));
+        return `<div class="iw-meme-gmaps"><div class="iw-mgmp-map" aria-hidden="true"><svg viewBox="0 0 260 88" preserveAspectRatio="xMidYMid slice"><rect width="260" height="88" fill="#e8efe5"/><path d="M-10 68 L270 18" stroke="#fff" stroke-width="11"/><path d="M50 -6 L112 96" stroke="#fff" stroke-width="7"/><path d="M180 -6 L145 96" stroke="#fff" stroke-width="5"/><rect x="18" y="10" width="44" height="32" rx="4" fill="#d3e6cb"/><rect x="195" y="42" width="52" height="34" rx="4" fill="#cfe2f3"/><path d="M130 56c-9-11-14-19-14-27a14 14 0 1 1 28 0c0 8-5 16-14 27Z" fill="#ea4335" stroke="#fff" stroke-width="2.5"/><circle cx="130" cy="29" r="5" fill="#fff"/></svg></div><div class="iw-mgmp-info"><b>${ce(m.title || 'Место, где всё пошло не по плану')}</b><div class="iw-mgmp-meta"><span class="iw-mgmp-stars">${'★'.repeat(stars)}<s>${'★'.repeat(5 - stars)}</s> ${stars}.0</span><span class="iw-mgmp-st">${esc(m.top || 'Закрыто навсегда')}</span></div>${m.text ? `<p>${ce(m.text)}</p>` : ''}<span class="iw-mgmp-btn">${esc(m.bottom || 'Проложить маршрут подальше')}</span></div></div>`;
+    }
+    if (f === 'queue') return `<div class="iw-meme-queue"><div class="iw-mque-kicker">ЭЛЕКТРОННАЯ ОЧЕРЕДЬ</div><div class="iw-mque-num">${esc(m.top || 'Д-404')}</div><div class="iw-mque-srv">${ce(m.title || m.text || 'Поговорить без драмы')}</div><div class="iw-mque-meta"><span>Перед вами: <b>${esc(m.who || '87 человек')}</b></span><span>Ожидание: <b>${esc(m.bottom || 'вечность')}</b></span></div></div>`;
+    if (f === 'screentime') {
+        const cols = ['#5c7cfa', '#ff6b6b', '#f59f00', '#20c997'];
+        const rows = L.length ? L.slice(0, 4) : [{ who: 'Накручивание себя', text: '6 ч', val: 65 }, { who: 'Отрицание', text: '3 ч', val: 35 }];
+        const tot = rows.reduce((a, l) => a + (Number.isFinite(l.val) && l.val > 0 ? l.val : 25), 0) || 100;
+        return `<div class="iw-meme-screentime"><div class="iw-mscr-kicker">ЭКРАННОЕ ВРЕМЯ · ЗА НЕДЕЛЮ</div><div class="iw-mscr-head"><b>${esc(m.title || '9 ч 48 мин')}</b><span>${esc(m.top || '+340% за неделю')}</span></div><div class="iw-mscr-bars" aria-hidden="true">${rows.map((l, i) => `<i style="flex:${Math.max(5, Math.round(((Number.isFinite(l.val) && l.val > 0 ? l.val : 25) / tot) * 100))};background:${cols[i % cols.length]}"></i>`).join('')}</div><div class="iw-mscr-rows">${rows.map((l, i) => `<div class="iw-mscr-row"><i style="background:${cols[i % cols.length]}" aria-hidden="true"></i><span>${ce(l.who || 'Дела')}</span><b>${esc(l.text || '')}</b></div>`).join('')}</div></div>`;
+    }
+    if (f === 'wizard') {
+        const btns = L.length ? L.slice(0, 3) : [{ text: '< Назад' }, { text: 'Далее >' }, { text: 'Отмена' }];
+        return `<div class="iw-meme-wizard"><div class="iw-mwiz-bar"><span>${esc(m.title || 'Мастер установки')}</span><i aria-hidden="true">✕</i></div><div class="iw-mwiz-main"><span class="iw-mwiz-side" aria-hidden="true">💿</span><div class="iw-mwiz-body"><p>${ce(m.text || 'Недостаточно свободного места для спокойного разговора.')}</p>${m.bottom ? `<small>${ce(m.bottom)}</small>` : ''}</div></div><div class="iw-mwiz-btns">${btns.map(b => `<span>${esc(b.text)}</span>`).join('')}</div></div>`;
+    }
+    if (f === 'ingredients') {
+        const rows = L.length ? L.slice(0, 5) : [{ who: 'Сарказм', text: '78%' }, { who: 'Сон', text: '0 г' }];
+        return `<div class="iw-meme-ingredients"><div class="iw-ming-title">СОСТАВ · ${ce(m.title || 'На 100 г')}</div><div class="iw-ming-rows">${rows.map(l => `<div class="iw-ming-row"><span>${ce(l.who || 'Компонент')}</span><b>${esc(l.text || '')}</b></div>`).join('')}</div>${m.bottom || m.text ? `<div class="iw-ming-warn">${ce(m.bottom || m.text)}</div>` : ''}<div class="iw-ming-code" aria-hidden="true"></div></div>`;
+    }
+    if (f === 'departures') {
+        const rows = L.length ? L.slice(0, 4) : [{ who: 'Кукуха героя', text: 'УЛЕТЕЛА' }, { who: 'План А', text: 'ОТМЕНЁН' }];
+        return `<div class="iw-meme-departures"><div class="iw-mdep-head"><span aria-hidden="true">✈</span><b>${esc(m.title || 'ТАБЛО ОТПРАВЛЕНИЯ')}</b></div><div class="iw-mdep-list">${rows.map(l => {
+            const bad = /отмен|улет|потеря|нет|пропал|закрыт|опозд|задерж/i.test(String(l.text || ''));
+            return `<div class="iw-mdep-row"><span>${esc(l.who || 'Рейс')}</span><b class="${bad ? 'iw-mdep-bad' : 'iw-mdep-ok'}">${esc(l.text || 'ПОСАДКА')}</b></div>`;
+        }).join('')}</div></div>`;
+    }
+    if (f === 'subtitles') {
+        const ccTxt = String(m.text || m.bottom || m.title || 'неловкое молчание').replace(/^\[|\]$/g, '');
+        return `<div class="iw-meme-subtitles"><div class="iw-msub-frame"><span class="iw-msub-badge" aria-hidden="true">CC</span>${m.top ? `<div class="iw-msub-top">${ce(m.top)}</div>` : ''}<div class="iw-msub-stage" aria-hidden="true">${doodle(memeSceneOf(m).pose, 'iw-msub-fig')}</div><div class="iw-msub-cc">[${esc(ccTxt)}]</div></div></div>`;
+    }
+    if (f === 'unlock') {
+        const stars = Math.max(1, Math.min(5, Math.round(Number(m.score) || 1)));
+        return `<div class="iw-meme-unlock"><div class="iw-munl-tag">${esc(m.top || 'НОВЫЙ ПЕРСОНАЖ')}</div><div class="iw-munl-ava" aria-hidden="true">${esc(m.emoji || '✨')}</div><div class="iw-munl-stars" aria-label="${stars} из 5">${'★'.repeat(stars)}<s>${'★'.repeat(5 - stars)}</s></div><b class="iw-munl-name">${ce(m.title || m.who || 'Герой')}</b>${m.text || m.bottom || (L[0] && L[0].text) ? `<div class="iw-munl-pas">Пассивка: <span>${ce(m.text || m.bottom || L[0].text)}</span></div>` : ''}</div>`;
+    }
+    if (f === 'shazam') return `<div class="iw-meme-shazam"><div class="iw-mshz-rings" aria-hidden="true"><span>S</span></div><small class="iw-mshz-st">${esc(m.top || 'Совпадений не найдено · Похоже на:')}</small><b class="iw-mshz-title">${ce(m.title || m.text || 'Тяжёлое молчание')}</b>${m.who || m.bottom ? `<span class="iw-mshz-who">${esc(m.who || m.bottom)}</span>` : ''}</div>`;
+    if (f === 'dsmsg') {
+        const likes = m.score != null && Number.isFinite(Number(m.score)) ? Math.max(0, Math.round(Number(m.score))) : 412 + (Math.abs(Number(m.at) || 7) % 900);
+        return `<div class="iw-meme-dsmsg"><div class="iw-mdsm-rune" aria-hidden="true"><svg viewBox="0 0 180 18"><path d="M10 9 H170 M40 3 L48 9 L40 15 M90 2 L96 9 L90 16 L84 9 Z M140 3 L132 9 L140 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></div><div class="iw-mdsm-txt">«${ce(m.text || m.title || m.top || 'Впереди неловкость, поэтому попробуй бегство')}»</div><div class="iw-mdsm-foot">Оценили хорошо: <b>${likes}</b></div></div>`;
+    }
     if (L.length) return memeList(m, L, 'top', '•');
     return `<div class="iw-meme-lines">${ce([m.title, m.top, m.text, m.bottom].filter(Boolean).join(' — '))}</div>`;
 }
 // Мем как пост в паблике: шапка с названием паблика, сам мем, лайки и репосты
-const NO_POST = ['tweet', 'tiktok', 'status'];
-const POSTLIKE = ['story', 'saywithout', 'likeif'];
+const NO_POST = ['tweet', 'tiktok', 'status', 'call', 'notes', 'bank', 'taxi', 'owl', 'haggle', 'gmaps', 'screentime', 'unlock', 'shazam'];
+const POSTLIKE = ['story', 'saywithout', 'likeif', 'mailru'];
 // Пост — только когда модель назвала паблик: так выглядит лишь часть мемов, как репост из группы
 export function memePost(m, body) {
     if (!m.public || NO_POST.includes(m.format) || POSTLIKE.includes(m.format)) return body;
@@ -924,8 +1020,11 @@ function renderLife(c, L = {}, opts = {}) {
         return `<label class="iw-life-row${locked ? ' iw-life-locked' : ''}"><span class="iw-life-cap">${esc(cap)}</span><select class="iw-life-sel${cur ? '' : ' iw-unk'}" data-iw-life="${f}"><option value=""${cur ? '' : ' selected'}>не ясно</option>${list}</select>${locked ? `<button type="button" class="iw-life-lock" data-iw-life-unlock="${f}" title="Ты поменяла это сама — модель этот пункт не трогает. Нажми, чтобы снова отдать его истории" aria-label="Снять замок">${icon('lock')}</button>` : ''}</label>`;
     };
     const counts = Object.fromEntries(COUNT_WORDS.slice(1).map((w, i) => [String(i + 1), w]));
-    // не хочет своих детей — «когда» и «сколько» не к месту
-    const ownOff = life.own === 'no';
+    const infertile = life.can === 'no';
+    // не хочет своих детей или не может их иметь — «когда» и «сколько» не к месту
+    const ownOff = life.own === 'no' || infertile;
+    const ownCap = infertile ? gw(genderOf(c.g, c.name, c.who), 'Хотел бы своих', 'Хотела бы своих', 'Хотел(а) бы своих') : 'Свои дети';
+    const infertileNote = infertile ? `<div class="iw-life-infertile">${icon('lock')}<span>Не может иметь биологических детей (бесплодие)</span></div>` : '';
     const log = (c.lifeLog || []).slice().reverse();
     const pinned = !!c.lifeSet;
     const pin = `<button type="button" class="iw-life-pin${pinned ? ' on' : ''}" data-iw-life-pin="1" aria-pressed="${pinned}" title="${pinned ? 'Весь блок закреплён: модель не меняет ни один пункт. Нажми, чтобы открепить' : 'Закрепить весь блок: модель не будет менять ни один пункт. Отдельный пункт закрепляется сам, когда меняешь его руками'}" aria-label="${pinned ? 'Открепить' : 'Закрепить'}">${icon('pin')}</button>`;
@@ -939,10 +1038,12 @@ function renderLife(c, L = {}, opts = {}) {
         ${sel('marry', LIFE_FIELDS.marry.opts, 'Хочет ли в брак')}
         <div class="iw-life-sec">${icon('users')}<span>Дети</span></div>
         ${sel('kids', LIFE_FIELDS.kids.opts, 'Как относится')}
-        ${sel('own', LIFE_FIELDS.own.opts, 'Свои дети')}
+        ${sel('can', LIFE_FIELDS.can.opts, 'Может ли иметь')}
+        ${sel('own', LIFE_FIELDS.own.opts, ownCap)}
         ${ownOff ? '' : sel('when', LIFE_FIELDS.when.opts, 'Когда')}
         ${ownOff ? '' : sel('count', counts, 'Сколько')}
       </div>
+      ${infertileNote}
       ${whyHtml}
       ${log.length ? `<details class="iw-more"><summary>Как менялись · ${log.length}</summary><ul class="iw-life-log">${log.map(e => `<li><b>${esc(e.from || 'не ясно')} → ${esc(e.to)}</b>${e.why ? ` — ${ce(e.why)}` : ''}</li>`).join('')}</ul></details>` : ''}
     </section>`;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildInjection, buildAttrInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
 import { memeBody, memePost, rumorBody, renderPanel, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop } from '../src/render.js';
@@ -1830,6 +1830,271 @@ test('мобильная кнопка «Лорбук» (#91): углы не ре
     const mobBlock = uiCss.slice(mobIdx);
     assert.ok(/\.iw-panel\s+\.iw-head-acts\s+\.iw-books\s*\{[^}]*align-items:\s*stretch/.test(mobBlock));
     assert.ok(/\.iw-panel\s+\.iw-head-acts\s+\.iw-books-menu\s*\{[^}]*right:\s*-96px/.test(mobBlock));
+});
+
+test('баг-репорт #Б-7, эльфийский возраст и анти-помогатор: bornFromText, ageFromText, loreSectionsFor strictTarget, score 0', () => {
+    // 1. #Б-7: Фаина, Алира, София, Андрей, Марина
+    assert.deepEqual(bornFromText('Female, Russian, 25 years old (March 13, 2001; Pisces).'), { d: 13, m: 3, y: 2001 });
+    assert.equal(ageFromText('Alira Irene Laura Ver (Veronskaya), Алира, 22, female, 172 cm, Russian-Spanish'), 22);
+    assert.equal(ageFromText('Sofia Andreyevna Volnova. Female, 3, born April 7, 2023'), 3);
+    assert.equal(ageFromText('## Andrey Viktorovich Volnov\n54, 182 cm, design engineer.'), 54);
+    assert.equal(ageFromText('## Marina Olegovna Volnova\n51, 169 cm, art teacher.'), 51);
+    const lore = [
+        { comment: 'Родители Фаины', keys: ['Волнов', 'Волнова', 'Andrey', 'Marina'], content: '## Andrey Viktorovich Volnov\n54, 182 cm, design engineer.\n## Marina Olegovna Volnova\n51, 169 cm, art teacher.' },
+        { comment: 'София', keys: ['Sofia', 'София', 'Volnova'], content: 'Sofia Andreyevna Volnova. Female, 3, born April 7, 2023' },
+    ];
+    assert.equal(loreSectionsFor(lore, ['Faina', 'Фаина'], ['Andrey', 'Marina', 'Sofia', 'Alira'], { strictTarget: true }), '');
+    assert.ok(loreSectionsFor(lore, ['Andrey Viktorovich Volnov', 'Андрей Волнов'], ['Faina', 'Marina', 'Sofia', 'Alira'], { strictTarget: true }).includes('54, 182 cm'));
+    assert.ok(loreSectionsFor(lore, ['Marina Olegovna Volnova', 'Марина Волнова'], ['Faina', 'Andrey', 'Sofia', 'Alira'], { strictTarget: true }).includes('51, 169 cm'));
+    assert.ok(!loreSectionsFor(lore, ['Andrey Viktorovich Volnov'], ['Marina Olegovna Volnova'], { strictTarget: true }).includes('Marina'));
+
+    // 2. Буллит с внутренними ##-подзаголовками тоже режется чисто
+    const bulletLore = '• Родители Фаины, Волнов, Волнова: ## Andrey Viktorovich Volnov\n54, 182 cm.\n## Marina Olegovna Volnova\n51, 169 cm.';
+    assert.equal(loreSectionsFor(bulletLore, ['Faina', 'Фаина'], ['Andrey', 'Marina'], { strictTarget: true }), '');
+    assert.ok(loreSectionsFor(bulletLore, ['Andrey Viktorovich Volnov'], ['Faina', 'Marina'], { strictTarget: true }).includes('54, 182 cm'));
+
+    // 3. Долгоживущие расы / markdown-возраст (**Age:** 73)
+    assert.equal(ageFromText('**Age:** 73 (young by elven standards — roughly equivalent to a human in her mid-twenties)'), 73);
+    assert.equal(ageFromText('Age: **42**'), 42);
+    assert.equal(ageFromText('Мы дружим 4 года.'), null);
+
+    // 4. Анти-помогатор: score: 0 / now_score: 0, директивы в system/inject/attr
+    const tpl = JSON.parse(responseTemplate(DEFAULT_SETTINGS.modules));
+    assert.equal(tpl.characters[0].impression.score, 0);
+    assert.equal(tpl.characters[0].impression.now_score, 0);
+    const sys = buildSystemPrompt(DEFAULT_SETTINGS, { botName: 'Эскель', userName: 'Илме', mainNames: ['Эскель'] });
+    assert.ok(sys.includes('режим «помогатора»'));
+    assert.ok(sys.includes('**Age:** 73'));
+    assert.ok(!sys.includes('хочется её защитить'));
+    assert.ok(!sys.includes('успел перехватить Эвелин'));
+    const st = { order: ['Эскель'], characters: { 'Эскель': { name: 'Эскель', g: 'm', mood: 'хмур', traits: [{ name: 'сдержанный', kind: 'base' }], likes: ['тишина'], chem: { level: 'neutral' } } } };
+    assert.ok(buildInjection(st, DEFAULT_SETTINGS.modules, 'Илме').includes('«помогаторов»'));
+    assert.ok(buildAttrInjection(st, 'Илме', 'medium', { mode: 'always' }).includes('искусственно доброжелательными'));
+});
+
+test('система бесплодия: infertileFromText, cleanLife, lifeText, no_family, renderPanel, взрослая персона', () => {
+    assert.equal(infertileFromText('Witcher mutations, Trial of the Grasses'), true);
+    assert.equal(infertileFromText('Он бесплоден после Испытания Травами.'), true);
+    assert.equal(infertileFromText('She is infertile and cannot have children.'), true);
+    assert.equal(infertileFromText('не бесплоден'), false);
+    assert.equal(infertileFromText('not infertile'), false);
+    assert.equal(infertileFromText('стерильная повязка на ране'), false);
+    assert.equal(infertileFromText('бесплодная пустыня на севере'), false);
+
+    // can: 'no' сбрасывает when/count, но сохраняет want_kids ('want' — «хочет, но не может»)
+    const life = cleanLife({ marry: 'yes', kids: 'love', can: 'no', own: 'want', when: 'now', count: 2 });
+    assert.equal(life.can, 'no');
+    assert.equal(life.own, 'want');
+    assert.equal(life.when, '');
+    assert.equal(life.count, 0);
+    assert.equal(lifeEmpty(life), false);
+    assert.equal(lifeText(life), 'брак: хочет; дети: любит; свои: хочет, но не может иметь детей (бесплодие)');
+    assert.equal(lifeText({ can: 'no', own: 'no' }), 'свои: не может иметь детей (бесплодие)');
+
+    // плоские поля от модели (can_kids / infertile)
+    const ch = cleanCharacter({ name: 'Эскель', g: 'm', can_kids: 'no', want_kids: 'want', kids_when: 'later', kids_count: 2 });
+    assert.equal(ch.life.can, 'no');
+    assert.equal(ch.life.own, 'want');
+    assert.equal(ch.life.when, '');
+    assert.equal(ch.life.count, 0);
+
+    // если заполнено только can: 'no' (автодетект из карточки), no_family всё равно запрашивается
+    const onlyCanState = { order: ['Эскель'], characters: { 'Эскель': { name: 'Эскель', g: 'm', life: { can: 'no' }, ageSaid: 80 } } };
+    const compact = JSON.parse(compactState(onlyCanState, DEFAULT_SETTINGS.modules, null, { mains: ['Эскель'] }));
+    assert.equal(compact.characters[0].no_family, true);
+    assert.equal(compact.characters[0].family.can, 'no');
+    const up = buildUserPrompt({ botName: 'Эскель', userName: 'Илме', mainNames: ['Эскель'] }, onlyCanState, DEFAULT_SETTINGS.modules);
+    assert.ok(up.includes('can_kids'));
+
+    // взрослая персона разрешена в shouldSkipLife
+    assert.equal(shouldSkipLife({ name: 'Илме', persona: true, ageSaid: 73 }), false);
+    assert.equal(shouldSkipLife({ name: 'София', ageSaid: 3 }), true);
+
+    // renderPanel прячет «Когда»/«Сколько» и показывает заметку о бесплодии
+    const html = renderPanel({
+        state: onlyCanState,
+        settings: DEFAULT_SETTINGS,
+        theme: 'diary',
+        view: 'main:Эскель',
+        mains: ['Эскель'],
+        npcKeys: [],
+        roster: null,
+    });
+    assert.ok(html.includes('data-iw-life="can"'));
+    assert.ok(html.includes('iw-life-infertile'));
+    assert.ok(!html.includes('data-iw-life="when"'));
+    assert.ok(!html.includes('data-iw-life="count"'));
+});
+
+test('пресеты подключений API: mergeSettings, рендер без утечки ключа, редактирование зодиака в index.js', () => {
+    const s = mergeSettings({
+        source: 'custom',
+        apiKind: 'openai',
+        apiEndpoint: 'https://api.rout.my/v1',
+        apiKey: 'sk-SUPER-SECRET-KEY-123456',
+        apiModel: 'gemini-3.8-flash',
+        apiPresets: [
+            { id: 'p1', name: 'Роутер', apiKind: 'openai', apiEndpoint: 'https://api.rout.my/v1', apiKey: 'sk-SUPER-SECRET-KEY-123456', apiModel: 'gemini-3.8-flash', apiModels: ['gemini-3.8-flash'] },
+            { id: '', name: 'Битый' },
+        ],
+        apiPresetId: 'p1',
+    });
+    assert.equal(s.apiPresets.length, 1);
+    assert.equal(s.apiPresetId, 'p1');
+    const html = renderSettingsForm(s, { variant: 'diary', open: { connect: true, 'connect-g0': true } });
+    assert.ok(html.includes('data-iw-preset-pick="1"'));
+    assert.ok(html.includes('saveApiPresetNew') && html.includes('saveApiPresetCur') && html.includes('delApiPreset'));
+    assert.ok(html.includes('api.rout.my') && html.includes('gemini-3.8-flash'));
+    // ключ API НИКОГДА не попадает в option текста пресета
+    const selectPart = html.slice(html.indexOf('data-iw-preset-pick'), html.indexOf('</select>', html.indexOf('data-iw-preset-pick')));
+    assert.ok(!selectPart.includes('sk-SUPER-SECRET-KEY-123456'));
+
+    // логгер рекурсивно затирает apiPresets[].apiKey
+    const clean = sanitizeData({ apiPresets: s.apiPresets });
+    assert.equal(clean.apiPresets[0].apiKey, '[СКРЫТО]');
+
+    // ручная правка даты не привязывается насильно обратно к midZ
+    const idxSrc = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+    assert.ok(idxSrc.includes('isApprox && zTouched && midZ'));
+    assert.ok(idxSrc.includes('fillLifeFromCards(state)'));
+});
+
+test('новые интерфейсные и документные мемы: voice, call, mailru, wiki, notes, rx, bestiary (+ алиасы и XSS)', () => {
+    const xss = '<img src=x onerror=alert(1)>';
+    const cases = [
+        { format: 'voice', cls: 'iw-meme-voice', input: { format: 'voice', who: 'Ева', top: '04:38', text: 'Короче, слушай, вообще не то', bottom: '03:54' } },
+        { format: 'call', cls: 'iw-meme-call', input: { format: 'call', who: 'Здравый смысл', top: 'звонит 8-й раз', emoji: '📞', lines: [{ text: 'Сбросить' }, { text: 'Ответить' }] } },
+        { format: 'mailru', cls: 'iw-meme-mailru', input: { format: 'otvety', title: 'Зачем я опять это сказал?', who: 'Ученик', text: 'Поздно, теперь живи с этим', source: 'Мудрец (14820)' } },
+        { format: 'wiki', cls: 'iw-meme-wiki', input: { format: 'wikipedia', title: 'Ужин в 23:45', top: 'Эта статья — о катастрофе.', text: 'Событие произошло внезапно.', lines: [{ who: 'Причина', text: 'упрямство' }] } },
+        { format: 'notes', cls: 'iw-meme-notes', input: { format: 'applenotes', top: 'Сегодня, 04:12', title: 'Черновик извинений', text: 'Прости, но вообще-то…', lines: [{ text: 'переписать утром', val: 0 }] } },
+        { format: 'rx', cls: 'iw-meme-rx', input: { format: 'prescription', who: 'Геральт', title: 'Хронический пафос', lines: [{ text: 'Трогать траву 3 раза в день' }], source: 'Лекарь Оксенфурта' } },
+        { format: 'bestiary', cls: 'iw-meme-bestiary', input: { format: 'codex', title: 'Усталый ворчун', top: 'Опасность: средняя', emoji: '🐺', lines: [{ who: 'Слабости', text: 'тёплый чай' }], text: 'Не спорить до завтрака.' } },
+    ];
+    for (const c of cases) {
+        const cleaned = cleanMeme(c.input);
+        assert.ok(cleaned, `${c.format} не должен возвращать null`);
+        assert.equal(cleaned.format, c.format);
+        const html = memeBody(cleaned);
+        assert.ok(html.includes(c.cls), `${c.format}: ожидался класс ${c.cls}`);
+        assert.ok(!html.includes('undefined') && !html.includes('NaN'), `${c.format}: не должно быть undefined/NaN`);
+        // XSS-проверка по всем полям
+        const dirty = cleanMeme({
+            format: c.format,
+            who: xss,
+            top: xss,
+            bottom: xss,
+            title: xss,
+            text: xss,
+            source: xss,
+            emoji: xss,
+            lines: [{ who: xss, text: xss, val: 1 }, { who: xss, text: xss, val: 0 }],
+        });
+        const dirtyHtml = memeBody(dirty);
+        assert.ok(!/<img/i.test(dirtyHtml), `${c.format}: XSS в HTML не экранирован!`);
+        assert.ok(/&lt;img/i.test(dirtyHtml), `${c.format}: ожидался экранированный текст &lt;img`);
+    }
+    // Проверка алиасов
+    assert.equal(cleanMeme({ format: 'voicemsg', text: 'тест' }).format, 'voice');
+    assert.equal(cleanMeme({ format: 'phonecall', who: 'Совесть', top: 'звонит' }).format, 'call');
+    assert.equal(cleanMeme({ format: 'diagnosis', title: 'Усталость', lines: [{ text: 'Спать' }] }).format, 'rx');
+    assert.equal(cleanMeme({ format: 'monster', title: 'Драма', text: 'Бежать' }).format, 'bestiary');
+
+    // Проверка NO_POST / POSTLIKE и баланса новых CSS-классов
+    const renderSrc = fs.readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
+    assert.ok(renderSrc.includes("'call', 'notes'"));
+    assert.ok(renderSrc.includes("'likeif', 'mailru'"));
+});
+
+test('вторая волна CSS/SVG мемов: 14 форматов (bank..rating), алиасы, score у taxi и XSS-защита', () => {
+    const xss = '<img src=x onerror=alert(1)>';
+    const cases = [
+        { format: 'bank', cls: 'iw-meme-bank', input: { format: 'bankpush', source: 'Банк', title: '−100% достоинства', top: 'Сомнительные решения', bottom: 'Остаток: 0,42' } },
+        { format: 'polygraph', cls: 'iw-meme-polygraph', input: { format: 'liedetector', who: 'Геральт', lines: [{ text: 'Я спокоен' }, { text: 'Мне всё равно' }] } },
+        { format: 'taxi', cls: 'iw-meme-taxi', input: { format: 'uber', who: 'Плотва', score: 99, title: 'Повышенный спрос', top: 'через 3 мин', bottom: 'ехать молча' } },
+        { format: 'wasted', cls: 'iw-meme-wasted', input: { format: 'youdied', top: 'Хотел как лучше', title: 'ПОТРАЧЕНО', bottom: 'сказал не то' } },
+        { format: 'simsqueue', cls: 'iw-meme-simsqueue', input: { format: 'sims', who: 'Ева', lines: [{ text: 'Уйти спать' }, { text: 'Устроить драму' }], bottom: '− −' } },
+        { format: 'blackbox', cls: 'iw-meme-blackbox', input: { format: 'flightrecorder', title: 'Запись №1', lines: [{ who: '21:04:01', text: 'Всё ок' }, { who: '21:04:05', text: '*треск*' }], bottom: '[СИГНАЛ ПОТЕРЯН]' } },
+        { format: 'owl', cls: 'iw-meme-owl', input: { format: 'duolingo', who: 'Здравый смысл', top: '5 дн.', text: 'Мы под дверью', emoji: '🦉' } },
+        { format: 'haggle', cls: 'iw-meme-haggle', input: { format: 'avitochat', title: 'Гордость', top: '500 ₽', lines: [{ who: 'Покупатель', text: 'За шоколадку?' }, { who: 'Продавец', text: 'Нет' }] } },
+        { format: 'fine', cls: 'iw-meme-fine', input: { format: 'penalty', who: 'Виктор', top: '№ 404', title: 'Превышение пафоса', bottom: 'извинения' } },
+        { format: 'credits', cls: 'iw-meme-credits', input: { format: 'directedby', top: 'Что может пойти не так?', who: 'КАРМА', bottom: 'В ролях: мы' } },
+        { format: 'tarot', cls: 'iw-meme-tarot', input: { format: 'tarotcards', title: 'Что будет?', lines: [{ who: 'Туз Грабель', text: 'уже было' }, { who: 'Шут', text: 'сейчас' }, { who: 'Башня', text: 'финал' }] } },
+        { format: 'complaint', cls: 'iw-meme-complaint', input: { format: 'complaintbook', who: 'Гость', text: 'Шумно!', bottom: 'Принято.', source: 'Администрация' } },
+        { format: 'delivery', cls: 'iw-meme-delivery', input: { format: 'parcel', title: 'Здравый смысл', top: 'Задерживается', lines: [{ who: 'Склад', text: 'выбыл' }, { who: 'Утерян', text: 'не нашли' }] } },
+        { format: 'rating', cls: 'iw-meme-rating', input: { format: 'netflix', top: '18+', title: 'Серия 4', lines: [{ text: 'плохие решения' }, { text: 'неловкое молчание' }] } },
+    ];
+    for (const c of cases) {
+        const cleaned = cleanMeme(c.input);
+        assert.ok(cleaned, `${c.format} не должен возвращать null`);
+        assert.equal(cleaned.format, c.format);
+        if (c.format === 'taxi') assert.equal(cleaned.score, 5, 'score у taxi должен ограничиваться 1..5');
+        const html = memeBody(cleaned);
+        assert.ok(html.includes(c.cls), `${c.format}: ожидался класс ${c.cls}`);
+        assert.ok(!html.includes('undefined') && !html.includes('NaN'), `${c.format}: не должно быть undefined/NaN`);
+        const dirty = cleanMeme({
+            format: c.format,
+            who: xss,
+            top: xss,
+            bottom: xss,
+            title: xss,
+            text: xss,
+            source: xss,
+            emoji: xss,
+            score: 3,
+            lines: [{ who: xss, text: xss, val: 1 }, { who: xss, text: xss, val: 0 }, { who: xss, text: xss, val: 1 }],
+        });
+        const dirtyHtml = memeBody(dirty);
+        assert.ok(!/<img/i.test(dirtyHtml), `${c.format}: XSS в HTML не экранирован!`);
+        assert.ok(/&lt;img/i.test(dirtyHtml), `${c.format}: ожидался экранированный текст &lt;img`);
+    }
+    const renderSrc = fs.readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
+    assert.ok(renderSrc.includes("'bank', 'taxi', 'owl', 'haggle'"));
+});
+
+test('третья волна CSS/SVG мемов: 10 форматов (без ballot и triage), алиасы, score и XSS-защита', () => {
+    assert.equal(MEME_DEFS.ballot, undefined, 'ballot не должен добавляться');
+    assert.equal(MEME_DEFS.triage, undefined, 'triage не должен добавляться');
+    const xss = '<img src=x onerror=alert(1)>';
+    const cases = [
+        { format: 'gmaps', cls: 'iw-meme-gmaps', input: { format: 'googlemaps', title: 'Кухня', score: 0, top: 'Закрыто', text: 'Больше не зайду', bottom: 'Уйти' } },
+        { format: 'queue', cls: 'iw-meme-queue', input: { format: 'ticketqueue', top: 'Д-404', title: 'Без драмы', who: '87 человек', bottom: 'вечность' } },
+        { format: 'screentime', cls: 'iw-meme-screentime', input: { format: 'screentime', title: '9 ч 48 мин', top: '+340%', lines: [{ who: 'Отрицание', text: '6 ч', val: 60 }, { who: 'Ворчание', text: '3 ч', val: 40 }] } },
+        { format: 'wizard', cls: 'iw-meme-wizard', input: { format: 'win98', title: 'Установка', text: 'Мало места', bottom: 'Нужно 2 МБ', lines: [{ text: 'Далее' }] } },
+        { format: 'ingredients', cls: 'iw-meme-ingredients', input: { format: 'nutrition', title: 'Герой, 100 г', lines: [{ who: 'Сарказм', text: '78%' }], bottom: 'Следы травм' } },
+        { format: 'departures', cls: 'iw-meme-departures', input: { format: 'airport', title: 'Рейсы', lines: [{ who: 'План А', text: 'ОТМЕНЁН' }] } },
+        { format: 'subtitles', cls: 'iw-meme-subtitles', input: { format: 'cc', top: 'Герой', text: '[тяжёлый вздох]', pose: 'facepalm' } },
+        { format: 'unlock', cls: 'iw-meme-unlock', input: { format: 'gacha', title: 'Невыспавшийся герой', score: 9, top: 'ЛЕГЕНДА', emoji: '✨', text: 'ворчать' } },
+        { format: 'shazam', cls: 'iw-meme-shazam', input: { format: 'shazam', top: 'Не найдено', title: 'Тишина', who: 'Тараканы' } },
+        { format: 'dsmsg', cls: 'iw-meme-dsmsg', input: { format: 'darksouls', text: 'Попробуй бегство', score: -5 } },
+    ];
+    for (const c of cases) {
+        const cleaned = cleanMeme(c.input);
+        assert.ok(cleaned, `${c.format} не должен возвращать null`);
+        assert.equal(cleaned.format, c.format);
+        if (c.format === 'gmaps') assert.equal(cleaned.score, 1, 'score у gmaps должен зажиматься в 1..5');
+        if (c.format === 'unlock') assert.equal(cleaned.score, 5, 'score у unlock должен зажиматься в 1..5');
+        if (c.format === 'dsmsg') assert.equal(cleaned.score, 0, 'score у dsmsg должен быть >= 0');
+        const html = memeBody(cleaned);
+        assert.ok(html.includes(c.cls), `${c.format}: ожидался класс ${c.cls}`);
+        assert.ok(!html.includes('undefined') && !html.includes('NaN'), `${c.format}: не должно быть undefined/NaN`);
+        const dirty = cleanMeme({
+            format: c.format,
+            who: xss,
+            top: xss,
+            bottom: xss,
+            title: xss,
+            text: xss,
+            source: xss,
+            emoji: xss,
+            score: 3,
+            lines: [{ who: xss, text: xss, val: 50 }, { who: xss, text: xss, val: 50 }],
+        });
+        const dirtyHtml = memeBody(dirty);
+        assert.ok(!/<img/i.test(dirtyHtml), `${c.format}: XSS в HTML не экранирован!`);
+        assert.ok(/&lt;img/i.test(dirtyHtml), `${c.format}: ожидался экранированный текст &lt;img`);
+    }
+    const renderSrc = fs.readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
+    assert.ok(renderSrc.includes("'gmaps', 'screentime', 'unlock', 'shazam'"));
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

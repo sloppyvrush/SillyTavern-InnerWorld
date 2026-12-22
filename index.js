@@ -16,7 +16,7 @@ import {
     achGate, memePublicGate, pickMemeAngle, pickMemeTone, pickMemeHook, cleanArt, buildArtPrompt, ACH_RATE_NAMES, buildWishesPrompt, parseWishes, buildAttractionPrompt, parseAttraction,
     toastAllowed, rumorPlain, RUMOR_FORM_NAMES, buildBuyInjection, cleanMeme, memePlain, MEME_FORMAT_NAMES, buildMemePrompt, TOKENS_MIN, TOKENS_MAX,
     sanitizeLoadedState,
-    loreSectionsFor, resetBornOrientChecks, charAge, shouldSkipLife, shouldSkipAttraction,
+    loreSectionsFor, resetBornOrientChecks, charAge, shouldSkipLife, shouldSkipAttraction, infertileFromText,
 } from './src/core.js';
 import { cleanAchievement, addAchievement } from './src/showcase.js';
 import {
@@ -32,8 +32,8 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.17';
-const UPDATED = '10.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
+const VERSION = '1.0.18';
+const UPDATED = '22.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
 
@@ -1909,13 +1909,36 @@ function charCardLookup(chars, k, ros, c) {
     const ch = chars[k];
     const entry = ch && !ch.persona && ros && ros.find ? (ros.find(ch.name || k) || ros.find(k)) : null;
     const names = [ch && ch.name ? ch.name : k, k, ...((entry && entry.aliases) || [])].map(x => String(x || '').trim()).filter(Boolean);
-    const others = Object.keys(chars).filter(ok => ok !== k).flatMap(ok => {
+    const isTarget = n => names.some(t => sameName(t, n) || namesMatch(t, n));
+    const isBot = !!(ch && !ch.persona && c.name2 && (sameName(k, c.name2) || sameName(ch.name || '', c.name2) || cardMatchesChar(ch.name || k, c.name2)));
+    const otherSet = new Set();
+    const pushOther = v => {
+        if (!v) return;
+        if (typeof v === 'object') {
+            pushOther(v.name);
+            if (Array.isArray(v.aliases)) for (const a of v.aliases) pushOther(a);
+            return;
+        }
+        const s = String(v).trim();
+        if (s && !isTarget(s)) otherSet.add(s);
+    };
+    for (const ok of Object.keys(chars)) {
+        if (ok === k) continue;
         const oc = chars[ok];
         const oe = oc && !oc.persona && ros && ros.find ? (ros.find(oc.name || ok) || ros.find(ok)) : null;
-        return [oc && oc.name, ok, ...((oe && oe.aliases) || [])];
-    }).filter(Boolean);
-    const isBot = !!(ch && !ch.persona && c.name2 && (sameName(k, c.name2) || sameName(ch.name || '', c.name2) || cardMatchesChar(ch.name || k, c.name2)));
-    return { ch, entry, names, others, isBot };
+        pushOther(oc && oc.name);
+        pushOther(ok);
+        if (oe && Array.isArray(oe.aliases)) for (const a of oe.aliases) pushOther(a);
+    }
+    if (ros) {
+        for (const list of [ros.main, ros.npc]) {
+            if (!Array.isArray(list)) continue;
+            for (const item of list) pushOther(item);
+        }
+    }
+    if (!ch || !ch.persona) pushOther(c && c.name1);
+    if (!isBot) pushOther(c && c.name2);
+    return { ch, entry, names, others: [...otherSet], isBot };
 }
 
 function fillBornFromCards(state) {
@@ -1926,13 +1949,25 @@ function fillBornFromCards(state) {
         const card = cardDescription(c) || '';
         const personaDesc = (c.powerUserSettings && c.powerUserSettings.persona_description) || '';
         const lore = knowledgeEntries(6);
-        const fix = (ch, text) => {
+        const clk = clockNow();
+        const fix = (ch, text, { fromLore = false } = {}) => {
             if (!ch || !text) return;
             if (!ch.bornManual && !(ch.born && ch.born.d && ch.born.y)) {
                 const b = bornFromText(text);
                 if (b && !(ch.born && ch.born.d && !b.d)) {
-                    ch.born = b.y || !(ch.born && ch.born.y) ? b : { ...b, y: ch.born.y };
-                    delete ch.bornChecked;
+                    let skip = false;
+                    if (fromLore && b.y && ((ch.born && ch.born.y) || ch.ageAt || ch.ageSaid)) {
+                        const knownAge = charAge(ch, { clock: clk });
+                        const refY = clk && clk.t && clk.t.y ? Number(clk.t.y) : null;
+                        if (knownAge !== null && refY) {
+                            const loreAge = refY - Number(b.y);
+                            if (Math.abs(knownAge - loreAge) > 2) skip = true;
+                        }
+                    }
+                    if (!skip) {
+                        ch.born = b.y || !(ch.born && ch.born.y) ? b : { ...b, y: ch.born.y };
+                        delete ch.bornChecked;
+                    }
                 }
             }
             if (!ch.bornManual && !ch.born && !ch.ageAt && !ch.ageSaid) {
@@ -1945,14 +1980,14 @@ function fillBornFromCards(state) {
             if (!ch) continue;
             if (ch.persona) {
                 if (samePerson(ch.name || k, c.name1) && personaDesc) fix(ch, personaDesc);
-                if (lore.length) fix(ch, loreSectionsFor(lore, names, others));
+                if (lore.length) fix(ch, loreSectionsFor(lore, names, others, { strictTarget: true }), { fromLore: true });
                 continue;
             }
             if (card) {
-                fix(ch, loreSectionsFor(card, names, others));
+                fix(ch, loreSectionsFor(card, names, others, { strictTarget: true }));
                 if (isBot && !(ros && ros.multi)) fix(ch, card);
             }
-            if (lore.length) fix(ch, loreSectionsFor(lore, names, others));
+            if (lore.length) fix(ch, loreSectionsFor(lore, names, others, { strictTarget: true }), { fromLore: true });
         }
     } catch (e) { console.warn('[Внутренний мир] дата рождения из карточки', e); }
 }
@@ -1992,15 +2027,45 @@ function fillOrientFromCards(state) {
             if (!ch || ch.orient || ch.orientManual) continue;
             if (ch.persona) {
                 if (samePerson(ch.name || k, c.name1) && personaDesc) set(ch, personaDesc);
-                if (!ch.orient && lore.length) set(ch, loreSectionsFor(lore, names, others));
+                if (!ch.orient && lore.length) set(ch, loreSectionsFor(lore, names, others, { strictTarget: true }));
                 continue;
             }
             // одна карточка — один герой: читаем кусок о нём, и если это единственный бот — карточку целиком
-            if (card) set(ch, loreSectionsFor(card, names, others));
+            if (card) set(ch, loreSectionsFor(card, names, others, { strictTarget: true }));
             if (!ch.orient && isBot && !(ros && ros.multi) && card) set(ch, card);
-            if (!ch.orient && lore.length) set(ch, loreSectionsFor(lore, names, others));
+            if (!ch.orient && lore.length) set(ch, loreSectionsFor(lore, names, others, { strictTarget: true }));
         }
     } catch (e) { console.warn('[Внутренний мир] ориентация из карточки', e); }
+}
+
+// Бесплодие / невозможность иметь биологических детей из карточки, описания персоны или лорбука.
+function fillLifeFromCards(state) {
+    try {
+        const c = ctx();
+        const chars = state.characters || {};
+        const ros = roster();
+        const card = cardDescription(c) || '';
+        const personaDesc = (c.powerUserSettings && c.powerUserSettings.persona_description) || '';
+        const lore = knowledgeEntries(6);
+        const mark = (ch, text) => {
+            if (!ch || !text || ch.lifeSet || (ch.lifeLock && ch.lifeLock.can) || (ch.life && ch.life.can)) return false;
+            if (!infertileFromText(text)) return false;
+            ch.life = Object.assign({ marry: '', kids: '', can: '', own: '', when: '', count: 0, why: '' }, ch.life, { can: 'no', when: '', count: 0 });
+            return true;
+        };
+        for (const k of Object.keys(chars)) {
+            const { ch, names, others, isBot } = charCardLookup(chars, k, ros, c);
+            if (!ch || ch.lifeSet || (ch.lifeLock && ch.lifeLock.can) || (ch.life && ch.life.can)) continue;
+            if (ch.persona) {
+                if (samePerson(ch.name || k, c.name1) && personaDesc && mark(ch, personaDesc)) continue;
+                if (lore.length) mark(ch, loreSectionsFor(lore, names, others, { strictTarget: true }));
+                continue;
+            }
+            if (card && mark(ch, loreSectionsFor(card, names, others, { strictTarget: true }))) continue;
+            if (isBot && !(ros && ros.multi) && card && mark(ch, card)) continue;
+            if (lore.length) mark(ch, loreSectionsFor(lore, names, others, { strictTarget: true }));
+        }
+    } catch (e) { console.warn('[Внутренний мир] бесплодие из карточки', e); }
 }
 
 function cardText(c) {
@@ -3554,10 +3619,13 @@ function applyCardAutoFills(state) {
     const clk = clockNow();
     const t = clk && clk.t ? `${clk.t.y || 0}-${clk.t.m || 0}-${clk.t.d || 0}` : '';
     const fp = `${ctx().getCurrentChatId?.() || ''}|${msgId}|${t}|${(meta.knowledge && meta.knowledge.at) || 0}|${(meta.fp && meta.fp.lore) || ''}|${(meta.fp && meta.fp.chat) || ''}|${pickedBooks().join(',')}|${offBooks().join(',')}|${(state.order || []).join(',')}`;
+    const cloneObj = v => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v);
+    const OBJ_KEYS = ['born', 'ageAt', 'life'];
     if (cardAutoFillCache.fp === fp && cardAutoFillCache.patches) {
         for (const [k, patch] of Object.entries(cardAutoFillCache.patches)) {
             const ch = state.characters[k];
-            if (ch && patch) Object.assign(ch, patch);
+            if (!ch || !patch) continue;
+            for (const [pk, pv] of Object.entries(patch)) ch[pk] = cloneObj(pv);
         }
         return;
     }
@@ -3569,12 +3637,14 @@ function applyCardAutoFills(state) {
         for (const key of Object.keys(ch)) {
             const v = ch[key];
             if (v === null || v === undefined || typeof v !== 'object') snap[key] = v;
+            else if (OBJ_KEYS.includes(key)) snap[key] = JSON.stringify(v);
         }
         before[k] = snap;
     }
     fillBornFromCards(state);
     pinAges(state, msgId);
     fillOrientFromCards(state);
+    fillLifeFromCards(state);
     fixZodiacs(state);
     const patches = {};
     for (const k of state.order || []) {
@@ -3584,7 +3654,11 @@ function applyCardAutoFills(state) {
         const p = {};
         for (const key of Object.keys(ch)) {
             const v = ch[key];
-            if ((v === null || v === undefined || typeof v !== 'object') && v !== b[key]) p[key] = v;
+            if (v === null || v === undefined || typeof v !== 'object') {
+                if (v !== b[key]) p[key] = v;
+            } else if (OBJ_KEYS.includes(key) && JSON.stringify(v) !== b[key]) {
+                p[key] = cloneObj(v);
+            }
         }
         if (Object.keys(p).length) patches[k] = p;
     }
@@ -5207,27 +5281,57 @@ async function onPanelClick(e) {
         const zOf = (d, m) => zodiacOn(calNow, d, m);
         const zNow = ch.zodiac || (ch.born && ch.born.d && ch.born.m ? zOf(ch.born.d, ch.born.m) : '');
         const zSel = `<label class="iw-modal-field"><span class="iw-muted">Знак зодиака — если точной даты нет, дата встанет примерно, по середине знака</span><select class="iw-modal-input iw-modal-select" data-iw-dlg="zodiac"><option value="">— по дате —</option>${Object.entries(ZODIAC).map(([k, z]) => `<option value="${k}"${k === zNow ? ' selected' : ''}>${z.glyph} ${esc(z.name)}</option>`).join('')}</select></label>`;
+        const AGE_ONLY_RE = /^(\d{1,3})\s*(год|года|лет|г\.?)?$/i;
+        let zTouched = false;
+        let isApprox = !!(ch.born && ch.born.approx);
+        const hadDayMonth = !!(ch.born && ch.born.d && ch.born.m);
         const got = await iwDialog({ title: `День рождения: ${ch.name}`, text: 'Дата — 20.08.1969, просто 20.08 или только год рождения — 1969. Или возраст на сегодня по часам сцены — например 27, дальше он будет расти сам. Оставь пустым, чтобы убрать.', html: zSel, input: { label: 'Дата или возраст', value: cur, placeholder: '20.08.1969' }, buttons: [{ text: 'Сохранить', value: 'ok', kind: 'main' }, { text: 'Отмена', value: null }],
             onReady: (wrap, field) => {
-                // выбрала знак — дата подстраивается: середина знака, год сохраняется
                 const sel = wrap.querySelector('[data-iw-dlg="zodiac"]');
                 if (!sel || !field) return;
                 sel.addEventListener('change', () => {
+                    if (!sel.value) {
+                        zTouched = false;
+                        if (isApprox) {
+                            const b = parseBorn(field.value.trim());
+                            field.value = b && b.y ? String(b.y) : '';
+                        }
+                        isApprox = false;
+                        delete field.dataset.approx;
+                        return;
+                    }
+                    zTouched = true;
+                    const raw = field.value.trim();
+                    if (AGE_ONLY_RE.test(raw)) return;
                     const mid = zodiacMidOn(calNow, sel.value);
                     if (!mid) return;
-                    const b = parseBorn(field.value.trim()) || {};
+                    const b = parseBorn(raw) || {};
                     if (b.d && b.m && zOf(b.d, b.m) === sel.value) return;
-                    const y = b.y || (/^\d{3,4}$/.test(field.value.trim()) ? field.value.trim() : '');
+                    const y = b.y || (/^\d{4}$/.test(raw) ? raw : '');
                     field.value = `${p2(mid.d)}.${p2(mid.m)}${y ? '.' + y : ''}`;
+                    isApprox = true;
                     field.dataset.approx = '1';
                 });
-                field.addEventListener('input', () => { delete field.dataset.approx; });
+                field.addEventListener('input', () => {
+                    isApprox = false;
+                    delete field.dataset.approx;
+                    const raw = field.value.trim();
+                    if (AGE_ONLY_RE.test(raw)) {
+                        if (!zTouched && hadDayMonth) sel.value = '';
+                        return;
+                    }
+                    const b = parseBorn(raw);
+                    if (b && b.d && b.m) {
+                        sel.value = zOf(b.d, b.m) || '';
+                        zTouched = false;
+                    }
+                });
             } });
         const val = got ? got.input : null;
         const pickedZ = got && got.extra ? got.extra.zodiac : '';
         if (val === null || val === undefined || val === false) return;
         const txt = String(val).trim();
-        const ageOnly = txt.match(/^(\d{1,3})\s*(год|года|лет|г\.?)?$/i);
+        const ageOnly = txt.match(AGE_ONLY_RE);
         if (ageOnly) {
             // возраст вручную: привязываем к дате сцены, дальше он растёт по часам; год рождения из лорбука больше не главный
             const now = clockNow();
@@ -5240,7 +5344,16 @@ async function onPanelClick(e) {
                 delete ch.ageAt;
                 ch.ageSaid = age;
             }
-            if (ch.born && ch.born.y) { ch.born = Object.assign({}, ch.born); delete ch.born.y; }
+            if (pickedZ && (zTouched || !hadDayMonth)) {
+                ch.zodiac = pickedZ;
+                if (ch.born && ch.born.y) { ch.born = Object.assign({}, ch.born); delete ch.born.y; }
+            } else if (!zTouched && hadDayMonth) {
+                delete ch.born;
+                delete ch.zodiac;
+            } else if (ch.born && ch.born.y) {
+                ch.born = Object.assign({}, ch.born);
+                delete ch.born.y;
+            }
             ch.bornManual = true;
             await saveEditedState(state);
             updateInjection();
@@ -5249,21 +5362,33 @@ async function onPanelClick(e) {
         }
         if (!txt && pickedZ && zodiacMidOn(calNow, pickedZ)) {
             const mz = zodiacMidOn(calNow, pickedZ);
+            delete ch.ageAt;
+            delete ch.ageSaid;
             ch.born = { d: mz.d, m: mz.m, approx: true };
             ch.zodiac = pickedZ;
         } else if (!txt) {
             delete ch.born;
+            delete ch.zodiac;
             delete ch.ageAt;
+            delete ch.ageSaid;
         } else {
             let b = parseBorn(txt);
             if (!b) return notice('Не поняла дату. Пример: 20.08.1969, 20.08 или 1969');
-            // знак выбран, а даты нет или она из другого знака — ставим примерную дату по знаку
             const midZ = pickedZ ? zodiacMidOn(calNow, pickedZ) : null;
-            if (midZ && (!(b.d && b.m) || zOf(b.d, b.m) !== pickedZ)) {
+            if (b.d && b.m) {
+                if (isApprox && zTouched && midZ) {
+                    b = Object.assign({}, b, { d: midZ.d, m: midZ.m, approx: true });
+                }
+                ch.zodiac = zOf(b.d, b.m) || '';
+                if (!ch.zodiac) delete ch.zodiac;
+            } else if (midZ) {
                 b = Object.assign({}, b, { d: midZ.d, m: midZ.m, approx: true });
-            } else if (midZ && b.d === midZ.d && b.m === midZ.m) b.approx = true; // дата — подставленная по знаку
+                ch.zodiac = pickedZ;
+            } else if (!pickedZ) {
+                delete ch.zodiac;
+            }
+            if (b.y) { delete ch.ageAt; delete ch.ageSaid; }
             ch.born = b;
-            if (b.d && b.m) ch.zodiac = zOf(b.d, b.m) || ch.zodiac;
         }
         ch.bornManual = true;
         await saveEditedState(state);
@@ -5885,8 +6010,12 @@ async function onLifeEdit(field, value) {
         if (ch.lifeLock) { delete ch.lifeLock[f]; if (!Object.keys(ch.lifeLock).length) delete ch.lifeLock; }
     }
     else {
-        const life = Object.assign({ marry: '', kids: '', own: '', when: '', count: 0, why: '' }, ch.life);
+        const life = Object.assign({ marry: '', kids: '', can: '', own: '', when: '', count: 0, why: '' }, ch.life);
         life[field] = field === 'count' ? (Number(value) || 0) : String(value || '');
+        if (field === 'can' && life.can === 'no') {
+            life.when = '';
+            life.count = 0;
+        }
         ch.life = life;
         // закрепляется только то, что поменяли руками; «не ясно» — отдать пункт модели
         ch.lifeLock = Object.assign({}, ch.lifeLock);
@@ -5894,6 +6023,7 @@ async function onLifeEdit(field, value) {
         if (!Object.keys(ch.lifeLock).length) delete ch.lifeLock;
     }
     await saveEditedState(st);
+    updateInjection();
     renderAll();
 }
 
@@ -6179,6 +6309,7 @@ function setTokens(key, raw) {
 async function onPanelChange(e) {
     const el = e.target;
     if (el && el.matches && el.matches('[data-iw-life]')) return onLifeEdit(el.dataset.iwLife, el.value);
+    if (el && el.matches && el.matches('[data-iw-preset-pick]')) return applyApiPreset(el.value);
     if (el && el.matches && el.matches('[data-iw-orient]')) {
         const state = currentState();
         const ch = state.characters[el.dataset.iwOrient];
@@ -6544,8 +6675,95 @@ async function onSettingsChanged(el) {
     return true;
 }
 
+function applyApiPreset(id) {
+    const s = settings();
+    if (!id) {
+        s.apiPresetId = '';
+        saveSettings();
+        return refreshForms();
+    }
+    const p = (Array.isArray(s.apiPresets) ? s.apiPresets : []).find(x => x && x.id === id);
+    if (!p) return;
+    s.source = 'custom';
+    s.apiPresetId = p.id;
+    s.apiKind = p.apiKind || 'openai';
+    s.profileId = p.profileId || '';
+    s.apiEndpoint = p.apiEndpoint || '';
+    s.apiKey = p.apiKey || '';
+    s.apiModel = p.apiModel || '';
+    s.apiModels = Array.isArray(p.apiModels) ? p.apiModels.slice() : [];
+    apiStatus = '';
+    saveSettings();
+    refreshForms();
+    notice(`Подключение: «${p.name}»`);
+}
+
+function snapshotApiPreset(s, name, id) {
+    return {
+        id: id || ('p_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
+        name: String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Пресет',
+        apiKind: s.apiKind || 'openai',
+        profileId: String(s.profileId || ''),
+        apiEndpoint: String(s.apiEndpoint || '').trim().slice(0, 240),
+        apiKey: String(s.apiKey || ''),
+        apiModel: String(s.apiModel || '').trim().slice(0, 160),
+        apiModels: Array.isArray(s.apiModels) ? s.apiModels.slice(0, 300) : [],
+    };
+}
+
 async function onSettingsAction(action, el) {
     const s = settings();
+    if (action === 'saveApiPresetNew') {
+        const host = (() => { try { return s.apiEndpoint ? new URL(s.apiEndpoint).host : ''; } catch { return ''; } })();
+        const defName = [s.apiKind === 'openai' ? host : s.apiKind, s.apiModel].filter(Boolean).join(' · ').slice(0, 50) || 'Мой пресет';
+        const got = await iwDialog({
+            title: 'Новый пресет подключения',
+            text: 'Сохранит текущий тип подключения, адрес, ключ и модель. Ключ хранится локально в настройках таверны.',
+            input: { label: 'Название пресета', value: defName, placeholder: 'Например: Роутер основной' },
+            buttons: [{ text: 'Сохранить', value: 'ok', kind: 'main' }, { text: 'Отмена', value: null }],
+        });
+        if (!got) return;
+        const name = String(got.input || '').trim();
+        if (!name) return notice('Впиши название пресета');
+        const list = Array.isArray(s.apiPresets) ? s.apiPresets.slice() : [];
+        const preset = snapshotApiPreset(s, name);
+        list.push(preset);
+        s.apiPresets = list.slice(-30);
+        s.apiPresetId = preset.id;
+        saveSettings();
+        refreshForms();
+        notice(`Сохранён пресет «${preset.name}»`);
+        return;
+    }
+    if (action === 'saveApiPresetCur') {
+        const list = Array.isArray(s.apiPresets) ? s.apiPresets : [];
+        const idx = list.findIndex(p => p && p.id === s.apiPresetId);
+        if (idx < 0) return notice('Сначала выбери пресет или сохрани как новый');
+        const cur = list[idx];
+        list[idx] = snapshotApiPreset(s, cur.name, cur.id);
+        s.apiPresets = list;
+        saveSettings();
+        refreshForms();
+        notice(`Обновлён пресет «${cur.name}»`);
+        return;
+    }
+    if (action === 'delApiPreset') {
+        const list = Array.isArray(s.apiPresets) ? s.apiPresets : [];
+        const cur = list.find(p => p && p.id === s.apiPresetId);
+        if (!cur) return;
+        const ok = await iwDialog({
+            title: `Удалить пресет «${cur.name}»?`,
+            text: 'Текущие поля подключения останутся на месте, удалится только запись в списке пресетов.',
+            buttons: [{ text: 'Удалить', value: true, kind: 'danger' }, { text: 'Отмена', value: null }],
+        });
+        if (!ok) return;
+        s.apiPresets = list.filter(p => p && p.id !== cur.id);
+        s.apiPresetId = '';
+        saveSettings();
+        refreshForms();
+        notice(`Удалён пресет «${cur.name}»`);
+        return;
+    }
     if (action === 'loadModels') {
         apiStatus = 'Загружаю список моделей…';
         refreshForms();
@@ -6652,7 +6870,10 @@ function addSettings() {
         document.head.appendChild(link);
     }
     const root = host.querySelector('.iw-settings');
-    root.addEventListener('change', e => onSettingsChanged(e.target));
+    root.addEventListener('change', e => {
+        if (e.target && e.target.matches && e.target.matches('[data-iw-preset-pick]')) return applyApiPreset(e.target.value);
+        return onSettingsChanged(e.target);
+    });
     root.addEventListener('input', onPanelInput);
     root.addEventListener('toggle', e => rememberSection('st', e.target), true);
     root.addEventListener('click', e => {

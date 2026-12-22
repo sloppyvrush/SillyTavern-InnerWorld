@@ -88,6 +88,7 @@ export function settingsSchema(ctx = {}) {
             fields: [
                 { type: 'group', label: 'Модель дневника', hint: 'Та же модель, что в чате, или отдельное подключение.' },
                 { type: 'select', key: 'source', label: 'Какая модель пишет дневник', options: [['main', 'та же, что в чате'], ['custom', 'отдельное подключение']] },
+                { type: 'apiPresets', label: 'Сохранённые пресеты подключений', show: custom, hint: 'Сохрани несколько маршрутов или ключей и переключайся между ними в один клик.' },
                 { type: 'select', key: 'apiKind', label: 'Подключение', options: API_KINDS, show: custom },
                 { type: 'select', key: 'profileId', label: 'Профиль', options: [['', '— выбери профиль —'], ...(ctx.profiles || [])], show: s => custom(s) && s.apiKind === 'profile', hint: 'Профили создаются в таверне: «Подключение к API» → «Профили подключения».' },
                 { type: 'text', key: 'apiEndpoint', label: 'Адрес API', placeholder: 'https://…/v1', show: s => custom(s) && s.apiKind === 'openai', hint: 'Адрес OpenAI-совместимого API, обычно заканчивается на /v1.' },
@@ -234,6 +235,40 @@ export function renderSettingsForm(s, { variant = 'st', profiles = [], models = 
                     ? `<select class="${st ? 'text_pole' : 'iw-select'}" data-iw-set="${f.key}">${cur ? '' : '<option value="">— выбери модель —</option>'}${list.map(([v, label]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select>`
                     : `<input type="text" class="${st ? 'text_pole' : 'iw-input'}" data-iw-set="${f.key}" value="${esc(cur)}" placeholder="нажми «загрузить список» или впиши название" autocomplete="off" spellcheck="false">`;
                 return `<div class="iw-f"${hidden}><label class="iw-f-label">${esc(f.label)}${control}</label><div class="iw-f-row"><button type="button" class="${st ? 'menu_button' : 'iw-btn'}" data-iw-action="loadModels">загрузить список моделей</button></div>${hintHtml}</div>`;
+            }
+            if (f.type === 'apiPresets') {
+                const presets = Array.isArray(s.apiPresets) ? s.apiPresets : [];
+                const activeId = s.apiPresetId || '';
+                const active = presets.find(p => p.id === activeId) || null;
+                const kindLabel = { profile: 'профиль ST', openrouter: 'OpenRouter', openai: 'свой API', gemini: 'Gemini' };
+                const hostOf = u => { try { return u ? new URL(u).host : ''; } catch { return String(u || '').slice(0, 32); } };
+                const summary = p => {
+                    const parts = [kindLabel[p.apiKind] || p.apiKind];
+                    if (p.apiKind === 'openai' && p.apiEndpoint) parts.push(hostOf(p.apiEndpoint));
+                    if (p.apiModel && p.apiKind !== 'profile') parts.push(p.apiModel);
+                    return [p.name, parts.filter(Boolean).join(' · ')].filter(Boolean).join(' — ');
+                };
+                const dirty = active && (
+                    active.apiKind !== s.apiKind
+                    || String(active.profileId || '') !== String(s.profileId || '')
+                    || String(active.apiEndpoint || '') !== String(s.apiEndpoint || '')
+                    || String(active.apiKey || '') !== String(s.apiKey || '')
+                    || String(active.apiModel || '') !== String(s.apiModel || '')
+                );
+                const opts = `<option value=""${active ? '' : ' selected'}>— ${presets.length ? 'не выбран' : 'пока нет сохранённых'} —</option>`
+                    + presets.map(p => `<option value="${esc(p.id)}"${p.id === activeId ? ' selected' : ''}>${esc(summary(p))}</option>`).join('');
+                const btnCls = st ? 'menu_button' : 'iw-btn';
+                const dis = active ? '' : ' disabled';
+                return `<div class="iw-f iw-presets"${hidden}>
+                  <label class="iw-f-label">${esc(f.label)}<select class="${st ? 'text_pole' : 'iw-select'}" data-iw-preset-pick="1">${opts}</select></label>
+                  ${dirty ? '<small class="iw-f-hint iw-preset-dirty">Есть несохранённые изменения — нажми «Обновить текущий», чтобы запомнить их.</small>' : ''}
+                  <div class="iw-preset-btns">
+                    <button type="button" class="${btnCls}" data-iw-action="saveApiPresetNew">Сохранить как новый</button>
+                    <button type="button" class="${btnCls}" data-iw-action="saveApiPresetCur"${dis}>Обновить текущий</button>
+                    <button type="button" class="${btnCls} iw-danger" data-iw-action="delApiPreset"${dis}>Удалить</button>
+                  </div>
+                  ${hintHtml}
+                </div>`;
             }
             if (f.type === 'themes') {
                 if (st) {
