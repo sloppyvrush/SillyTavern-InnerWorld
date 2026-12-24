@@ -459,12 +459,22 @@ function dreamBody(d) {
     if (f === 'memory') return `${d.when ? `<div class="iw-night-when">${esc(d.when)}</div>` : ''}<div class="iw-night-text iw-night-mem">${ce(d.text)}</div>`;
     return `<div class="iw-night-text">${ce(d.text)}</div>`;
 }
-export function nightCard(d, i, big = false) {
+export function nightCard(d, i, big = false, buffs = null) {
     const f = d.form || 'scene';
+    const isProphecy = d.tone === 'вещий';
+    const pending = isProphecy && !d.fulfilled && (
+        !!d.prophecyPending ||
+        (Array.isArray(buffs) && buffs.some(b => b && b.kind === 'prophecy' && (
+            (d.dreamAt && b.dreamAt === d.dreamAt) ||
+            (d.at && b.dreamAt === d.at) ||
+            (d.prophecyId && b.id === d.prophecyId)
+        )))
+    );
     return `<li class="iw-night${big ? ' iw-night-big' : ''} iw-night-${esc(String(d.tone || '').replace(/\s+/g, '-'))} iw-nf-${esc(f)}">
       <div class="iw-night-head">${icon(f === 'memory' ? 'clock' : (f === 'dialog' ? 'chat' : (f === 'symbol' ? 'key' : 'moon')))}<span>${DREAM_KIND[f] || 'Сон'}${d.tone ? ` · ${esc(d.tone)}` : ''}</span><button type="button" class="iw-del iw-hist-x" data-iw-del="dreams:${i}" title="Убрать этот сон" aria-label="Убрать сон">${icon('x')}</button></div>
       ${d.thought ? `<div class="iw-night-thought">Засыпая: «${ce(d.thought)}»</div>` : ''}
       ${dreamBody(d)}
+      ${isProphecy && d.fulfilled ? `<div class="iw-night-fulfilled">Сбылся${d.fulfilledHow ? `: ${ce(d.fulfilledHow)}` : ''}</div>` : (pending ? '<div class="iw-night-pending">Ждёт воплощения</div>' : '')}
       ${d.date ? `<div class="iw-night-date">${esc(d.date)}</div>` : ''}
     </li>`;
 }
@@ -475,8 +485,8 @@ function dreamNote(c) {
     if (!list.length) return '';
     const last = list.length - 1;
     const older = list.map((d, i) => ({ d, i })).slice(0, -1).reverse();
-    return `<ul class="iw-hist-list">${nightCard(list[last], last, true)}</ul>
-      ${older.length ? `<details class="iw-hist" data-iw-hist="nights"${HIST_OPEN.nights ? ' open' : ''}><summary class="iw-hist-sum"><span>Прошлые сны</span><b>${older.length}</b>${icon('chevron')}</summary><ul class="iw-hist-list">${older.map(x => nightCard(x.d, x.i)).join('')}</ul></details>` : ''}`;
+    return `<ul class="iw-hist-list">${nightCard(list[last], last, true, c.buffs)}</ul>
+      ${older.length ? `<details class="iw-hist" data-iw-hist="nights"${HIST_OPEN.nights ? ' open' : ''}><summary class="iw-hist-sum"><span>Прошлые сны</span><b>${older.length}</b>${icon('chevron')}</summary><ul class="iw-hist-list">${older.map(x => nightCard(x.d, x.i, false, c.buffs)).join('')}</ul></details>` : ''}`;
 }
 
 // Слухи о герое (персоне или боте): кто болтает, что говорят и насколько это правда
@@ -1017,14 +1027,15 @@ function renderLife(c, L = {}, opts = {}) {
         const cur = f === 'count' ? String(life.count || '') : (life[f] || '');
         const list = Object.entries(opts).map(([v, t]) => `<option value="${esc(v)}"${String(v) === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
         const locked = !!(c.lifeLock && c.lifeLock[f]) && !c.lifeSet;
-        return `<label class="iw-life-row${locked ? ' iw-life-locked' : ''}"><span class="iw-life-cap">${esc(cap)}</span><select class="iw-life-sel${cur ? '' : ' iw-unk'}" data-iw-life="${f}"><option value=""${cur ? '' : ' selected'}>не ясно</option>${list}</select>${locked ? `<button type="button" class="iw-life-lock" data-iw-life-unlock="${f}" title="Ты поменяла это сама — модель этот пункт не трогает. Нажми, чтобы снова отдать его истории" aria-label="Снять замок">${icon('lock')}</button>` : ''}</label>`;
+        return `<label class="iw-life-row${locked ? ' iw-life-locked' : ''}"><span class="iw-life-cap">${esc(cap)}</span><span class="iw-life-ctl"><select class="iw-life-sel${cur ? '' : ' iw-unk'}" data-iw-life="${f}"><option value=""${cur ? '' : ' selected'}>не ясно</option>${list}</select>${locked ? `<button type="button" class="iw-life-lock" data-iw-life-unlock="${f}" title="Ты поменяла это сама — модель этот пункт не трогает. Нажми, чтобы снова отдать его истории" aria-label="Снять замок">${icon('lock')}</button>` : ''}</span></label>`;
     };
     const counts = Object.fromEntries(COUNT_WORDS.slice(1).map((w, i) => [String(i + 1), w]));
     const infertile = life.can === 'no';
+    const g = genderOf(c.g, c.name, c.who);
     // не хочет своих детей или не может их иметь — «когда» и «сколько» не к месту
     const ownOff = life.own === 'no' || infertile;
-    const ownCap = infertile ? gw(genderOf(c.g, c.name, c.who), 'Хотел бы своих', 'Хотела бы своих', 'Хотел(а) бы своих') : 'Свои дети';
-    const infertileNote = infertile ? `<div class="iw-life-infertile">${icon('lock')}<span>Не может иметь биологических детей (бесплодие)</span></div>` : '';
+    const ownCap = infertile ? gw(g, 'Хотел бы своих', 'Хотела бы своих', 'Хотел(а) бы своих') : 'Свои дети';
+    const canOpts = { yes: 'в норме', no: 'бесплодие' };
     const log = (c.lifeLog || []).slice().reverse();
     const pinned = !!c.lifeSet;
     const pin = `<button type="button" class="iw-life-pin${pinned ? ' on' : ''}" data-iw-life-pin="1" aria-pressed="${pinned}" title="${pinned ? 'Весь блок закреплён: модель не меняет ни один пункт. Нажми, чтобы открепить' : 'Закрепить весь блок: модель не будет менять ни один пункт. Отдельный пункт закрепляется сам, когда меняешь его руками'}" aria-label="${pinned ? 'Открепить' : 'Закрепить'}">${icon('pin')}</button>`;
@@ -1038,12 +1049,11 @@ function renderLife(c, L = {}, opts = {}) {
         ${sel('marry', LIFE_FIELDS.marry.opts, 'Хочет ли в брак')}
         <div class="iw-life-sec">${icon('users')}<span>Дети</span></div>
         ${sel('kids', LIFE_FIELDS.kids.opts, 'Как относится')}
-        ${sel('can', LIFE_FIELDS.can.opts, 'Может ли иметь')}
+        ${sel('can', canOpts, 'Фертильность')}
         ${sel('own', LIFE_FIELDS.own.opts, ownCap)}
         ${ownOff ? '' : sel('when', LIFE_FIELDS.when.opts, 'Когда')}
         ${ownOff ? '' : sel('count', counts, 'Сколько')}
       </div>
-      ${infertileNote}
       ${whyHtml}
       ${log.length ? `<details class="iw-more"><summary>Как менялись · ${log.length}</summary><ul class="iw-life-log">${log.map(e => `<li><b>${esc(e.from || 'не ясно')} → ${esc(e.to)}</b>${e.why ? ` — ${ce(e.why)}` : ''}</li>`).join('')}</ul></details>` : ''}
     </section>`;
@@ -1563,12 +1573,20 @@ export function buffNotes(c, key) {
     return `<div class="iw-notes" role="list">${list.map((b, i) => {
         const leftN = Math.max(0, Math.round(safeNum(b.left, 0)));
         const costN = Math.max(0, Math.round(safeNum(b.cost, 0)));
+        const isProphecy = b.kind === 'prophecy';
+        const kindCls = ['event', 'gift', 'prophecy'].includes(b.kind) ? b.kind : 'buff';
+        const eff = isProphecy && b.effect ? String(b.effect).trim() : '';
+        const shortEff = eff.length > 60 ? `${eff.slice(0, 57).trimEnd()}…` : eff;
+        const subHtml = isProphecy
+            ? `<small${eff ? ` title="${esc(eff)}"` : ''}>сбудется в ближайших сценах${shortEff ? `: ${ce(shortEff)}` : ''}</small>`
+            : `<small>${b.kind === 'event' ? 'случится в следующем ответе' : b.kind === 'gift' ? 'подарит в ближайшей сцене' : `действует ещё ${leftN} ${plural(leftN, 'ответ', 'ответа', 'ответов')}`}</small>`;
+        const rmTitle = isProphecy ? 'Убрать вещий сон' : `Отменить — монеты вернутся${costN ? ` (${costN})` : ''}`;
         return `
-      <div class="iw-note iw-note-${b.kind === 'event' || b.kind === 'gift' ? b.kind : 'buff'}" role="listitem" style="--iw-tilt:${(i % 2 ? 1 : -1) * (1 + (i % 3) * 0.6)}deg">
+      <div class="iw-note iw-note-${kindCls}" role="listitem" style="--iw-tilt:${(i % 2 ? 1 : -1) * (1 + (i % 3) * 0.6)}deg">
         <span class="iw-note-pin" aria-hidden="true"></span>
-        <span class="iw-note-ico">${icon(b.icon || (b.kind === 'event' ? 'sparkle' : 'potion'))}</span>
-        <span class="iw-note-body"><b>${ce(b.title)}</b><small>${b.kind === 'event' ? 'случится в следующем ответе' : b.kind === 'gift' ? 'подарит в ближайшей сцене' : `действует ещё ${leftN} ${plural(leftN, 'ответ', 'ответа', 'ответов')}`}</small></span>
-        <button type="button" class="iw-note-x" data-iw-unbuy="${esc(key)}:${esc(b.id)}" title="Отменить — монеты вернутся${costN ? ` (${costN})` : ''}" aria-label="Отменить">${icon('x')}</button>
+        <span class="iw-note-ico">${icon(b.icon || (isProphecy ? 'moon' : (b.kind === 'event' ? 'sparkle' : 'potion')))}</span>
+        <span class="iw-note-body"><b>${ce(b.title)}</b>${subHtml}</span>
+        <button type="button" class="iw-note-x" data-iw-unbuy="${esc(key)}:${esc(b.id)}" title="${esc(rmTitle)}" aria-label="${isProphecy ? 'Убрать вещий сон' : 'Отменить'}">${icon('x')}</button>
       </div>`;
     }).join('')}</div>`;
 }
@@ -2530,14 +2548,20 @@ export function renderToast(ev, theme) {
     }
     const RK = { whisper: 'Шепчутся', report: 'Донесение', dialog: 'Подслушано', news: 'В газете', herald: 'Объявление', post: 'В сети', note: 'Записка' };
     const kicker = ev.type === 'rumor' && ev.rumor && RK[ev.rumor.form] ? RK[ev.rumor.form] : toastKicker(theme, ev.type, eventTitle(ev));
+    const isRumorProp = ev.type === 'rumor' && ev.rumor && ev.rumor.form;
+    const hideRumorWho = isRumorProp && (
+        ['post', 'news', 'herald', 'report', 'talk'].includes(ev.rumor.form) ||
+        (ev.rumor.form === 'dialog' && (ev.rumor.place || ev.rumor.who)) ||
+        (ev.rumor.form === 'note' && ev.who === ev.rumor.source)
+    );
     return `
 <div class="iw-toast-card iw-ev-${safeCls(ev.type, 'note')}" role="status">
   <span class="iw-tape" aria-hidden="true"></span>
   <span class="iw-toast-icon">${pictIcon(ev.icon || EVENT_ICONS[ev.type] || 'star')}</span>
   <div class="iw-toast-body">
     <div class="iw-toast-kicker">${esc(kicker)}</div>
-    <div class="iw-toast-who">${esc(ev.who)}</div>
-    ${ev.type === 'rumor' && ev.rumor && ev.rumor.form ? `<div class="iw-toast-text iw-toast-rumor">${rumorBody(ev.rumor)}</div>` : (ev.type === 'meme' && ev.meme ? `<div class="iw-toast-text iw-toast-meme">${memeBody(ev.meme)}</div>` : `<div class="iw-toast-text">${ce(eventText(ev))}</div>`)}
+    ${hideRumorWho ? '' : `<div class="iw-toast-who">${esc(ev.who)}</div>`}
+    ${isRumorProp ? `<div class="iw-toast-text iw-toast-rumor">${rumorBody(ev.rumor)}</div>` : (ev.type === 'meme' && ev.meme ? `<div class="iw-toast-text iw-toast-meme">${memeBody(ev.meme)}</div>` : `<div class="iw-toast-text">${ce(eventText(ev))}</div>`)}
     ${ev.points ? `<div class="iw-toast-points">+${esc(String(ev.points))} ${icon(currencyIcon(theme))}<span>${esc(themeLabels(theme, 'm').currency || '')}</span></div>` : ''}
     ${ev.claim ? `<div class="iw-toast-points iw-toast-claim">${icon('gift')}<span>Награда ждёт в дневнике: +${esc(String(ev.claim))}</span> ${icon(currencyIcon(theme))}</div>` : ''}
   </div>

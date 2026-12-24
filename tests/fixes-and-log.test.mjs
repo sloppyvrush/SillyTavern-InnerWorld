@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildInjection, buildAttrInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildRewardsPrompt, buildInjection, buildAttrInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS, hasPropheticGift, propheticChance, rollPropheticDream, attachProphecyBuff, buildProphecyInjection, decayState, cancelReward, cleanNightDream } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
-import { memeBody, memePost, rumorBody, renderPanel, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop } from '../src/render.js';
-import { normCalendar, fmtDate, fmtTime, parseCalendarAnswer, sceneTimeFix, parseClockCommand, monthGrid, partOfDay, MONTHS_RU, findSkip, atHour, applySkip, buildCustomCalendar, advance } from '../src/clock.js';
+import { memeBody, memePost, rumorBody, renderPanel, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop, renderToast, nightCard } from '../src/render.js';
+import { normCalendar, fmtDate, fmtTime, parseCalendarAnswer, sceneTimeFix, parseClockCommand, monthGrid, partOfDay, MONTHS_RU, findSkip, atHour, applySkip, buildCustomCalendar, advance, findStamp, guessStep } from '../src/clock.js';
 import { baseUrl, rejectedParamsFromError, rejectedParamFromError, rejectedParamCacheKey, rememberRejectedParam, clearRejectedParamCache, stripRejectedParams, geminiThinkingConfig, chatRequest } from '../src/api.js';
 import { THEME_IDS, themeFontUrls } from '../src/themes.js';
 
@@ -1921,9 +1921,230 @@ test('система бесплодия: infertileFromText, cleanLife, lifeText,
         roster: null,
     });
     assert.ok(html.includes('data-iw-life="can"'));
-    assert.ok(html.includes('iw-life-infertile'));
+    assert.ok(!html.includes('iw-life-infertile'));
+    assert.ok(html.includes('iw-life-ctl'));
+    assert.ok(html.includes('Фертильность'));
+    assert.ok(html.includes('бесплодие'));
+    assert.ok(html.includes('в норме'));
+    assert.ok(!html.includes('Иметь детей'));
     assert.ok(!html.includes('data-iw-life="when"'));
     assert.ok(!html.includes('data-iw-life="count"'));
+});
+
+test('часть A: Брак и дети — обёртка .iw-life-ctl при замках, нет .iw-life-infertile, cleanLife до 420 по словам', () => {
+    const longWhy = 'Кочевая ведьмачья жизнь и мутации не оставляют ему места для собственных детей, но он мягок и неравнодушен к чужим — однажды спас ребёнка от василиска и хранит старую деревянную лошадку в седельной сумке, хотя никогда в этом никому не признаётся и уходит раньше рассвета.';
+    const life = cleanLife({ can: 'no', own: 'want', kids: 'love', why: longWhy });
+    assert.equal(life.why, longWhy);
+    assert.ok(life.why.length > 200);
+
+    const lockedState = {
+        order: ['Геральт'],
+        characters: {
+            'Геральт': {
+                name: 'Геральт',
+                g: 'm',
+                ageSaid: 90,
+                life: { marry: 'no', kids: 'love', can: 'no', own: 'want', why: longWhy },
+                lifeLock: { marry: true, kids: true, can: true, own: true },
+            },
+        },
+    };
+    const html = renderPanel({ state: lockedState, settings: DEFAULT_SETTINGS, theme: 'diary', view: 'main:Геральт', mains: ['Геральт'], npcKeys: [], roster: null });
+    assert.ok(!html.includes('iw-life-infertile'));
+    const rows = html.match(/<label class="iw-life-row[^"]*">[\s\S]*?<\/label>/g) || [];
+    assert.equal(rows.length, 4);
+    for (const r of rows) {
+        assert.ok(r.includes('<span class="iw-life-ctl">'));
+        assert.ok(r.includes('iw-life-lock'));
+    }
+    const css = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    assert.ok(!css.includes('.iw-life-infertile'));
+    assert.ok(css.includes('.iw-life-ctl'));
+    assert.ok(css.includes('grid-template-columns: minmax(0, 1fr) 22px;'));
+    assert.ok(css.includes('.iw-life-sel.iw-unk { color: var(--iw-muted); }'));
+    assert.ok(!css.includes('.iw-life-sel.iw-unk { color: var(--iw-muted); font-style: italic; }'));
+    assert.ok(!css.includes('.iw-life-locked .iw-life-sel'));
+    assert.ok(css.includes('.iw-life-sel:focus { outline: none; }'));
+});
+
+test('часть B: часы сцены — точечный HUD-штамп, clockPace, <think> и запрет округления 12:43→13:00', () => {
+    const hud = 'Среда · 20 мая 2026 · 12:43 · Берлин, Митте, офис лейбла, переговорная № 3';
+    const st = findStamp(hud, normCalendar({ type: 'greg' }));
+    assert.ok(st && st.time && st.time.h === 12 && st.time.mi === 43);
+    assert.equal(findStamp('Он сказал, что в 10:30 будет встреча, и ушёл.', normCalendar({ type: 'greg' })), null);
+
+    const reply = '<think>' + 'слово '.repeat(800) + '</think>Он коротко кивнул и посмотрел на часы.';
+    assert.equal(guessStep([reply], 'manual'), 0);
+    assert.ok(guessStep([reply], 'slow') >= 1 && guessStep([reply], 'slow') <= 2);
+    assert.ok(guessStep([reply], 'normal') >= 1 && guessStep([reply], 'normal') <= 5);
+    assert.ok(guessStep([reply], 'fast') >= 3 && guessStep([reply], 'fast') <= 15);
+    assert.equal(mergeSettings({ clockPace: 'bogus' }).clockPace, 'normal');
+    assert.equal(mergeSettings({ clockPace: 'slow' }).clockPace, 'slow');
+
+    const cal = normCalendar({ type: 'greg' });
+    const cur = { y: 2026, m: 5, d: 20, h: 12, mi: 43 };
+    const fix = sceneTimeFix(cal, cur, { time: '13:00', date: null, said: 'в переговорной № 3' }, ['Они сидели в переговорной № 3 и обсуждали контракт.']);
+    assert.equal(fix, null);
+    const sys = buildSystemPrompt(DEFAULT_SETTINGS, { botName: 'Бот', userName: 'Игрок', mainNames: ['Бот'], clockNow: '2026-05-20 12:43' });
+    assert.ok(sys.includes('Не округляй время'));
+});
+
+test('часть C: тост слухов без дубля названия и стили .iw-prop/.iw-g-ava в .iw-toasts', () => {
+    const rumor = { form: 'post', era: 'modern', source: 'Анонимный берлинский паблик', text: 'На Адмиральбрюкке спокойно.' };
+    const postHtml = renderToast({ type: 'rumor', who: rumor.source, text: rumor.text, rumor }, 'dark');
+    assert.ok(!postHtml.includes('iw-toast-who'));
+    assert.ok(postHtml.includes('iw-g-ava'));
+
+    const newsHtml = renderToast({ type: 'rumor', who: 'Вестник', text: 'Новость дня', rumor: { form: 'news', era: 'retro', source: 'Вестник', text: 'Новость дня' } }, 'diary');
+    assert.ok(!newsHtml.includes('iw-toast-who'));
+    const talkHtml = renderToast({ type: 'rumor', who: 'Трактирщик', text: 'Тихо стало', rumor: { form: 'talk', era: 'medieval', who: 'Трактирщик', text: 'Тихо стало' } }, 'diary');
+    assert.ok(!talkHtml.includes('iw-toast-who'));
+
+    const css = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    assert.ok(css.includes(':is(.iw-panel, .iw-toasts) .iw-pf-post .iw-g-ava'));
+    assert.ok(css.includes('.iw-toasts .iw-toast-rumor .iw-prop'));
+});
+
+test('часть D: мультибот и НПС — изоляция желаний, страхов и лавки через [Досье]', () => {
+    const info = {
+        botName: 'Горин',
+        userName: 'Марья',
+        card: 'СЕКРЕТЫ ГОРИНА ЯЩЕРИЦЫ',
+        isCardOwner: false,
+        dossier: { who: 'сестра Ванко', age: 19, loreSnippet: 'Любит вышивать и мечтает уехать в город.' },
+        messages: ['Горин рычал на Марью.'],
+    };
+    const w = buildWishesPrompt(info, { name: 'Аня', traits: [{ name: 'упрямая' }] });
+    assert.ok(w.system.includes('Аня'));
+    assert.ok(w.user.includes('[Досье: Аня]'));
+    assert.ok(!w.user.includes('СЕКРЕТЫ ГОРИНА ЯЩЕРИЦЫ'));
+
+    const r = buildRewardsPrompt(info, { name: 'Аня', traits: [{ name: 'упрямая' }] });
+    assert.ok(r.system.includes('Аня'));
+    assert.ok(r.user.includes('[Досье: Аня]'));
+    assert.ok(!r.user.includes('СЕКРЕТЫ ГОРИНА ЯЩЕРИЦЫ'));
+
+    const multiUp = buildUserPrompt({ botName: 'Горин и компания', userName: 'Марья', card: 'Три героя', mainNames: ['Аня', 'Ванко', 'Горин'] }, emptyState(), DEFAULT_SETTINGS.modules);
+    assert.ok(multiUp.includes('[Карточка мультибота'));
+});
+
+test('часть E: Вещий сон — прок, закреплённый бафф, 3-ступенчатая инъекция, decayState, compactState, cancelReward и UI', () => {
+    assert.equal(hasPropheticGift('Обладает даром предвидения и видит вещие сны.'), true);
+    assert.equal(hasPropheticGift('Обычный человек, не провидец, нет дара предвидения.'), false);
+    assert.equal(propheticChance(true), 0.45);
+    assert.equal(propheticChance(false), 0.08);
+    assert.equal(rollPropheticDream({ hasGift: true, alreadyActive: true, rng: () => 0.01 }), false);
+    assert.equal(rollPropheticDream({ hasGift: true, rng: () => 0.3 }), true);
+    assert.equal(rollPropheticDream({ hasGift: false, rng: () => 0.3 }), false);
+    assert.equal(rollPropheticDream({ hasGift: false, rng: () => 0.05 }), true);
+
+    const dream = cleanNightDream({ who: 'Гера', tone: 'вещий', text: 'Ворон бьётся в окно.', omen: 'Придёт письмо с чёрной печатью' });
+    assert.equal(dream.tone, 'вещий');
+    assert.equal(dream.omen, 'Придёт письмо с чёрной печатью');
+
+    const ch = { name: 'Гера', g: 'f', dreams: [dream], buffs: [] };
+    const b1 = attachProphecyBuff(ch, dream, { maxTurns: 12 });
+    const b2 = attachProphecyBuff(ch, dream, { maxTurns: 12 });
+    assert.equal(b1.id, b2.id);
+    assert.equal(ch.buffs.length, 1);
+
+    let st = { order: ['Гера'], purse: 50, characters: { 'Гера': ch } };
+    assert.ok(buildProphecyInjection(st, 'Игрок').includes('мягко подводить'));
+    const compact = JSON.parse(compactState(st, DEFAULT_SETTINGS.modules, null, { mains: ['Гера'] }));
+    assert.deepEqual(compact.characters[0].prophecy_pending, ['Придёт письмо с чёрной печатью']);
+
+    st = decayState(st, 3);
+    assert.equal(st.characters['Гера'].buffs.length, 1);
+    assert.equal(st.characters['Гера'].buffs[0].age, 3);
+    assert.ok(buildProphecyInjection(st, 'Игрок').includes('в этом или ближайшем ответе'));
+
+    st = decayState(st, 3);
+    assert.equal(st.characters['Гера'].buffs[0].age, 6);
+    assert.ok(buildProphecyInjection(st, 'Игрок').includes('ОБЯЗАТЕЛЬНО воплоти'));
+
+    const sys = buildSystemPrompt(DEFAULT_SETTINGS, { botName: 'Гера', userName: 'Игрок', mainNames: ['Гера'], hasProphecies: true, propheticHint: { roll: ['Гера'], gifted: ['Гера'] } });
+    assert.ok(sys.includes('prophecy_fulfilled'));
+    assert.ok(sys.includes('tone: "вещий"'));
+
+    const bn = buffNotes(st.characters['Гера'], 'Гера');
+    assert.ok(bn.includes('iw-note-prophecy'));
+    assert.ok(!bn.includes('монеты вернутся'));
+    const ncPending = nightCard(dream, 0, true, st.characters['Гера'].buffs);
+    assert.ok(ncPending.includes('iw-night-pending'));
+    const ncDone = nightCard(Object.assign({}, dream, { fulfilled: true, fulfilledHow: 'гонец принёс письмо' }), 0, true, []);
+    assert.ok(ncDone.includes('iw-night-fulfilled'));
+    assert.match(ncDone, /гонец принёс письмо/i);
+
+    const cancelled = cancelReward(st.characters['Гера'], b1.id, st);
+    assert.equal(cancelled, 0);
+    assert.equal(st.purse, 50);
+    assert.equal(st.characters['Гера'].buffs.length, 0);
+
+    // защита от вечного зависания: на 12-м ответе снимается
+    const ch2 = { name: 'Гера', buffs: [] };
+    attachProphecyBuff(ch2, dream, { maxTurns: 12 });
+    const expired = decayState({ order: ['Гера'], characters: { 'Гера': ch2 } }, 12);
+    assert.equal(expired.characters['Гера'].buffs.length, 0);
+
+    // при снятии вещего сна уведомление не должно писать про возврат 0 монет
+    const idxSrc = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+    assert.ok(idxSrc.includes("wasBuff && wasBuff.kind === 'prophecy'"));
+    assert.ok(idxSrc.includes('вещий сон снят.'));
+    assert.ok(idxSrc.includes('else if (back > 0) notice('));
+});
+
+test('кнопка #iw_fab: suppressClick и lastToggle ПОСЛЕ togglePanel против закрытия при долгом рендере', () => {
+    const idxSrc = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+    const start = idxSrc.indexOf('function addFab()');
+    const end = idxSrc.indexOf('function markFab(', start);
+    assert.ok(start > 0 && end > start);
+    const body = idxSrc.slice(start, end);
+    assert.ok(body.includes('let suppressClick = false;'));
+    assert.ok(body.includes('armSuppress()'));
+    const puIdx = body.indexOf("else if (e.type === 'pointerup')");
+    assert.ok(puIdx > 0);
+    const puBlock = body.slice(puIdx, puIdx + 420);
+    const supPos = puBlock.indexOf('suppressClick = true;');
+    const togPos = puBlock.indexOf('togglePanel();');
+    const ltPos = puBlock.indexOf('lastToggle = Date.now();');
+    assert.ok(supPos >= 0 && togPos > supPos && ltPos > togPos);
+});
+
+test('мемы: все 149 форматов рендерятся со стресс-строками без поломки, и flex-шапки переносятся на мобильных', () => {
+    const formats = Object.keys(MEME_DEFS);
+    assert.ok(formats.length >= 149, `expected >= 149 formats, got ${formats.length}`);
+    const longTitle = 'Новогоднее настроение (из строчки ответа игрока) и очень длинный заголовок';
+    const longTop = 'Застряло на этапе внутренней планерки Haru & Rui уже третий час подряд';
+    const longBot = 'Очень длинная нижняя подпись для проверки переноса без переполнения';
+    const stressLines = [
+        { who: 'Отправлено (игрок) — длинное название этапа', text: 'Два коротких абзаца, чуть-чуть паники и надежда дойти до ёлки живыми <img src=x onerror=alert(1)>' },
+        { who: 'Перехвачено (бот)', text: 'Очень длинное сообщение с подробностями и белым шумом для проверки ширины карточки' },
+        { who: 'Задержано на сортировке', text: 'Ещё одна длинная строка со статусом и комментарием для проверки 360px экрана' },
+        { who: 'Ожидается к празднику', text: 'Финальный пункт списка в карточке мема без горизонтального вылета' },
+    ];
+    for (const f of formats) {
+        const html = memeBody({ format: f, title: longTitle, top: longTop, bottom: longBot, who: longTitle, text: longTop, source: longTop, lines: stressLines, score: 4 });
+        assert.ok(typeof html === 'string' && html.length > 0, `empty render for ${f}`);
+        assert.ok(!html.includes('[object Object]'), `[object Object] in ${f}`);
+        assert.ok(!/\bNaN\b/.test(html), `NaN in ${f}`);
+        assert.ok(!/\bundefined\b/.test(html), `undefined in ${f}`);
+        assert.ok(!/<img\b/i.test(html) || !/onerror=/i.test(html.replace(/&lt;[^&]*&gt;/g, '')), `unescaped img in ${f}`);
+    }
+    const css = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    // ни в одной из 3 новых волн нет overflow-wrap: anywhere (он сплющивает заголовки до 1 буквы)
+    const wavesStart = css.indexOf('/* ----- Мемы: интерфейсные и документные форматы');
+    assert.ok(wavesStart > 0);
+    assert.ok(!css.slice(wavesStart).includes('overflow-wrap: anywhere'), 'overflow-wrap: anywhere found in new meme CSS');
+    for (const sel of ['.iw-mdlv-head', '.iw-mhgl-lot', '.iw-mowl-head', '.iw-mdep-row', '.iw-mscr-row', '.iw-ming-row']) {
+        const idx = css.indexOf(sel + ' {');
+        assert.ok(idx > 0, `missing ${sel}`);
+        const block = css.slice(idx, css.indexOf('}', idx));
+        assert.ok(block.includes('flex-wrap: wrap'), `${sel} must have flex-wrap: wrap`);
+    }
+    const dlvI = css.slice(css.indexOf('.iw-mdlv-head i {'), css.indexOf('}', css.indexOf('.iw-mdlv-head i {')));
+    assert.ok(!dlvI.includes('flex: none'));
+    const hglI = css.slice(css.indexOf('.iw-mhgl-lot i {'), css.indexOf('}', css.indexOf('.iw-mhgl-lot i {')));
+    assert.ok(!hglI.includes('flex: none'));
 });
 
 test('пресеты подключений API: mergeSettings, рендер без утечки ключа, редактирование зодиака в index.js', () => {

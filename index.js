@@ -17,6 +17,7 @@ import {
     toastAllowed, rumorPlain, RUMOR_FORM_NAMES, buildBuyInjection, cleanMeme, memePlain, MEME_FORMAT_NAMES, buildMemePrompt, TOKENS_MIN, TOKENS_MAX,
     sanitizeLoadedState,
     loreSectionsFor, resetBornOrientChecks, charAge, shouldSkipLife, shouldSkipAttraction, infertileFromText,
+    hasPropheticGift, rollPropheticDream, attachProphecyBuff, buildProphecyInjection,
 } from './src/core.js';
 import { cleanAchievement, addAchievement } from './src/showcase.js';
 import {
@@ -32,8 +33,8 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.18';
-const UPDATED = '22.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
+const VERSION = '1.0.19';
+const UPDATED = '24.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
 
@@ -942,7 +943,7 @@ function stepClock(messageId) {
     if (!meta.calendar) meta.calendar = cal;
     const cur = prev.t ? normTime(cal, prev.t) : null;
     // время прямо не названо — шаг по смыслу сцены; разбор потом может его поправить (scene_time)
-    const res = advance(cal, cur, texts, { step: 'auto' });
+    const res = advance(cal, cur, texts, { step: 'auto', pace: s.clockPace || 'normal' });
     if (!res || !res.t) return;
     writeClock(messageId, { t: res.t, prev: cur, why: res.why, size: cur ? toMinutes(cal, res.t) - toMinutes(cal, cur) : 0 });
     ctx().saveMetadataDebounced?.();
@@ -1644,10 +1645,17 @@ function updateInjection(beforeId) {
         text = buildInjection(liveState(beforeId), s.modules, c.name1, s.moodInfluence, { love: loveScoreInfo() });
     }
     c.setExtensionPrompt(PROMPT_KEY, text, 1, Number(s.injectDepth) || 0, false, 0);
-    // купленное в лавке — всегда и у самого конца: это выбор игрока на следующий ответ
+    // купленное в лавке и активные вещие сны — всегда и у самого конца: это должно сработать в ближайших ответах
     let buyText = '';
     if (s.enabled && hasChat() && c.chat && c.chat.length) {
-        try { buyText = buildBuyInjection(liveState(beforeId), c.name1); } catch (e) { console.warn('[Внутренний мир] покупки', e); }
+        const stLive = liveState(beforeId);
+        try { buyText = buildBuyInjection(stLive, c.name1); } catch (e) { console.warn('[Внутренний мир] покупки', e); }
+        if (s.dreams !== false && s.dreamInject !== false) {
+            try {
+                const propText = buildProphecyInjection(stLive, c.name1);
+                if (propText) buyText = [buyText, propText].filter(Boolean).join('\n\n');
+            } catch (e) { console.warn('[Внутренний мир] вещий сон', e); }
+        }
     }
     c.setExtensionPrompt(BUY_PROMPT_KEY, buyText, 1, 0, false, 0);
     // притяжение — своей подсказкой, со своей настойчивостью
@@ -1674,7 +1682,12 @@ function updateInjection(beforeId) {
         if (s.dreams !== false && s.dreamInject !== false) {
             try {
                 const fresh = Object.values(liveState(beforeId).characters || {}).filter(x => x && !x.persona).map(x => ({ c: x, d: (x.dreams || [])[(x.dreams || []).length - 1] }))
-                    .filter(x => x.d && x.d.mes !== undefined && x.d.mes <= bound && bound - x.d.mes <= 2 && botRepliesBetween(x.d.mes, bound) === 0);
+                    .filter(x => {
+                        if (!x.d || x.d.mes === undefined || x.d.mes > bound || bound - x.d.mes > 2 || botRepliesBetween(x.d.mes, bound) !== 0) return false;
+                        // если у этого сна уже висит закреплённый бафф «Вещий сон», не дублируем его как фоновую деталь
+                        const hasPropBuff = Array.isArray(x.c.buffs) && x.c.buffs.some(b => b && b.kind === 'prophecy' && ((x.d.prophecyId && b.id === x.d.prophecyId) || (x.d.at && b.dreamAt === x.d.at)));
+                        return !hasPropBuff;
+                    });
                 if (fresh.length) worldParts.push(`[${fresh.map(x => `Прошлой ночью ${x.c.name} снилось: ${x.d.text}${x.d.tone ? ` (${x.d.tone} сон)` : ''}`).join('. ')}. Фоновая деталь: можно один раз мягко отразить в настроении утром; не пересказывай сон дословно и не повторяй, если уже упоминали.]`);
             } catch { /* без сна */ }
         }
@@ -2701,6 +2714,28 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             achTitles: myAchievements(chatMeta().achList).filter(x => x.mes !== messageId).map(x => x.title).slice(-15),
             love: loveScoreInfo(),
             hasGifts: !isFillGaps && Object.values(base.characters || {}).some(ch => ch && (ch.buffs || []).some(b => b.kind === 'gift')),
+            hasProphecies: !isFillGaps && Object.values(base.characters || {}).some(ch => ch && (ch.buffs || []).some(b => b.kind === 'prophecy')),
+            propheticHint: (() => {
+                if (isFillGaps || kind === 'lore' || s.dreams === false) return null;
+                const roll = [];
+                const gifted = [];
+                const loreEntries = knowledgeEntries(6);
+                const fullCard = cardDescription(c) || cardText(c) || '';
+                for (const k of (base.order || [])) {
+                    const ch = base.characters && base.characters[k];
+                    if (!ch || ch.persona || !isMain(ch.name || k, mn)) continue;
+                    const alreadyActive = Array.isArray(ch.buffs) && ch.buffs.some(b => b && b.kind === 'prophecy');
+                    const { entry, names, others, isBot } = charCardLookup(base.characters, k, ros, c);
+                    const cardPart = (!ros.multi && isBot) ? fullCard : loreSectionsFor(fullCard, names, others, { strictTarget: true });
+                    const lorePart = loreSectionsFor(loreEntries, names, others, { strictTarget: true });
+                    const traitsPart = [...((entry && entry.traits) || []), ...((ch.traits || []).map(t => t && t.name).filter(Boolean))].join(', ');
+                    const giftText = [cardPart, lorePart, ch.who || '', traitsPart].filter(Boolean).join('\n');
+                    const hasGift = hasPropheticGift(giftText);
+                    if (hasGift) gifted.push(ch.name);
+                    if (rollPropheticDream({ hasGift, alreadyActive })) roll.push(ch.name);
+                }
+                return (roll.length || gifted.length) ? { roll, gifted } : null;
+            })(),
         };
         logInfo('analyze', `Старт анализа (${kind})`, {
             mesId: messageId,
@@ -3036,6 +3071,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         logInfo('analyze', `Анализ завершён (${kind})`, { mesId: messageId, sid: startSid, chars: fresh.map(x => x.name), rel: relLog, rawLen: (raw || '').length, budget, ms: Date.now() - t0 });
         if ((info.clockNow || info.clockMissing) && messageId >= 0) applySceneTime(messageId, raw);
         if (!isLoreOnly && info.hasGifts) try { takeGifts(raw, state); } catch (e) { console.warn('[Внутренний мир] подарок', e); }
+        if (!isLoreOnly && info.hasProphecies) try { takeProphecies(raw, state, messageId); } catch (e) { console.warn('[Внутренний мир] вещий сон', e); }
         if (!isLoreOnly) try { takeAchievement(raw, messageId); } catch (e) { console.warn('[Внутренний мир] достижение', e); }
         if (!isLoreOnly) try { takeExtras(raw, state, messageId); } catch (e) { console.warn('[Внутренний мир] погода, сны, слухи', e); }
         const targetMesId = isFillGaps ? holder.index : messageId;
@@ -3982,6 +4018,54 @@ function takeGifts(raw, state) {
     }
 }
 
+// Вещий сон сбылся: снимаем закреплённый бафф «Вещий сон», помечаем сон выполненным и пишем в хронику
+function takeProphecies(raw, state, messageId) {
+    let data = null;
+    try { data = extractJson(raw); } catch { return; }
+    const list = data && !Array.isArray(data) && Array.isArray(data.prophecy_fulfilled) ? data.prophecy_fulfilled : [];
+    if (!list.length) return;
+    const norm = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    for (const p of list) {
+        if (!p || typeof p !== 'object') continue;
+        const pWho = p.who ? String(p.who) : '';
+        const pOmen = norm(p.omen);
+        const how = String(p.how || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+        const order = state.order || [];
+        const candidates = pWho
+            ? [
+                ...order.filter(k => { const c = state.characters[k]; return c && (sameName(c.name, pWho) || namesMatch(c.name, pWho)); }),
+                ...order.filter(k => { const c = state.characters[k]; return c && !sameName(c.name, pWho) && !namesMatch(c.name, pWho); }),
+            ]
+            : order;
+        for (const k of candidates) {
+            const ch = state.characters[k];
+            const props = ch && Array.isArray(ch.buffs) ? ch.buffs.filter(x => x && x.kind === 'prophecy') : [];
+            if (!props.length) continue;
+            let b = pOmen ? props.find(x => {
+                const eff = norm(x.effect || x.desc || x.title);
+                return eff && (eff === pOmen || eff.includes(pOmen) || pOmen.includes(eff));
+            }) : null;
+            if (!b && props.length === 1) b = props[0]; // модель могла перефразировать omen — не оставляем единственный бафф висеть
+            if (!b) continue;
+            ch.buffs = ch.buffs.filter(x => x !== b);
+            if (Array.isArray(ch.dreams)) {
+                const rev = ch.dreams.slice().reverse();
+                const d = rev.find(x => x && x.tone === 'вещий' && !x.fulfilled && ((b.id && x.prophecyId === b.id) || (b.dreamAt && x.at === b.dreamAt)))
+                    || rev.find(x => x && x.tone === 'вещий' && !x.fulfilled);
+                if (d) {
+                    d.fulfilled = true;
+                    d.fulfilledHow = how;
+                    d.fulfilledAt = Date.now();
+                    if (Number.isInteger(messageId)) d.fulfilledMes = messageId;
+                }
+            }
+            ch.log = [{ type: 'note', text: `Вещий сон сбылся${how ? `: ${how}` : ''}`, m: Number.isInteger(messageId) ? messageId : null }].concat(ch.log || []).slice(0, 40);
+            showEvent({ type: 'night', who: ch.name, text: `Вещий сон сбылся${how ? `: ${how}` : ''}`, icon: 'sparkle' }, 400);
+            break;
+        }
+    }
+}
+
 // Достижение из ответа модели — на полку витрины и всплывающим листочком
 // Погода, сон, слух — то, что модель вернула рядом с characters
 function weatherText(w) {
@@ -4021,7 +4105,12 @@ function takeExtras(raw, state, messageId) {
         const rec = Object.assign(nd, { date: dateText, night, at: Date.now(), mes: messageId });
         delete rec.who;
         c.dreams = [...list, rec].slice(-8);
-        showEvent({ type: 'night', who: c.name, text: nd.text, icon: 'moon' }, delay);
+        if (!c.persona && rec.tone === 'вещий') {
+            attachProphecyBuff(c, rec);
+            showEvent({ type: 'night', who: c.name, text: `Вещий сон: ${nd.text}`, icon: 'moon' }, delay);
+        } else {
+            showEvent({ type: 'night', who: c.name, text: nd.text, icon: 'moon' }, delay);
+        }
         delay += 600;
     }
     const r = s.rumors !== false && cleanRumor(data.rumor);
@@ -5076,11 +5165,14 @@ async function onPanelClick(e) {
         const key = t.dataset.iwUnbuy.slice(0, i), id = t.dataset.iwUnbuy.slice(i + 1);
         const st = currentState();
         const ch = st.characters[key];
+        const wasBuff = ch && Array.isArray(ch.buffs) ? ch.buffs.find(x => x && x.id === id) : null;
         const back = cancelReward(ch, id, st);
         if (back === null) return;
         await saveEditedState(st);
         updateInjection();
-        notice(`«${(ch && ch.name) || ''}»: отменено, вернулось ${back} ${plural(back, 'монета', 'монеты', 'монет')}.`);
+        if (wasBuff && wasBuff.kind === 'prophecy') notice(`«${(ch && ch.name) || ''}»: вещий сон снят.`);
+        else if (back > 0) notice(`«${(ch && ch.name) || ''}»: отменено, вернулось ${back} ${plural(back, 'монета', 'монеты', 'монет')}.`);
+        else notice(`«${(ch && ch.name) || ''}»: снято.`);
         return renderAll();
     }
     if (t.dataset.iwModSet) {
@@ -5680,13 +5772,13 @@ async function onDreamAction(action) {
     }
 }
 
-// Сведения для мечты: карточка или описание персоны, лорбук (или досье конкретного НПС/героя), последние сообщения
-async function dreamInfo(key, ch, state) {
-    const info = analysisInfo(8);
+// Сведения для мечты, желаний и лавки: карточка или описание персоны, лорбук (или досье конкретного НПС/героя мультибота)
+async function charPromptInfo(key, ch, state, msgCount = 6) {
+    const info = analysisInfo(msgCount);
     const c0 = ctx();
-    const isPersona = key === personaKeyOf(state);
+    const isPersona = key === personaKeyOf(state) || !!(ch && ch.persona);
     if (isPersona) {
-        // мечта персоны игрока — по её описанию и её лорбуку, а не по карточке персонажа
+        // персона игрока — по её описанию и её лорбуку, а не по карточке персонажа
         const pdesc = c0.powerUserSettings && c0.powerUserSettings.persona_description;
         const pbook = c0.powerUserSettings && c0.powerUserSettings.persona_description_lorebook;
         info.persona = true;
@@ -5697,7 +5789,10 @@ async function dreamInfo(key, ch, state) {
         info.loreMain = lore.filter(x => x.title === `Лорбук: ${pbook}`).map(x => `[${x.title}]\n${cleanMessageText(x.text, 4000)}`).slice(0, 1);
         return info;
     }
-    const isCardOwner = !!(c0.name2 && (sameName(ch.name, c0.name2) || cardMatchesChar(ch.name, c0.name2)));
+    const ros = roster();
+    const isMulti = !!(ros && ros.multi);
+    const isMainChar = isMain(ch.name, mainNames());
+    const isCardOwner = !isMulti && !!(c0.name2 && (sameName(ch.name, c0.name2) || cardMatchesChar(ch.name, c0.name2)));
     let loreEntries = knowledgeEntries(6);
     if (!loreEntries.length) {
         const lore = await collectLoreSources().catch(() => []);
@@ -5708,14 +5803,12 @@ async function dreamInfo(key, ch, state) {
         info.loreMain = loreEntries.slice(0, 3);
         return info;
     }
-    const ros = roster();
     const { entry, names, others } = charCardLookup(Object.assign({}, (state && state.characters) || {}, { [key]: ch }), key, ros, c0);
     const clk = settings().clock !== false ? clockNow() : null;
     const age = charAge(ch, { clock: clk, now: clk && clk.t ? clk.t : null });
-    const cardSnippet = cleanMessageText(loreSectionsFor(cardDescription(c0) || cardText(c0), names, others), 2500);
-    const loreSnippet = cleanMessageText(loreSectionsFor(loreEntries, names, others), 3000);
+    const cardSnippet = cleanMessageText(loreSectionsFor(cardDescription(c0) || cardText(c0), names, others, { strictTarget: true }), 2500);
+    const loreSnippet = cleanMessageText(loreSectionsFor(loreEntries, names, others, { strictTarget: true }), 3000);
     info.isCardOwner = false;
-    info.card = '';
     info.botName = ch.name || c0.name2;
     info.dossier = {
         who: (entry && entry.who) || ch.who || '',
@@ -5727,7 +5820,16 @@ async function dreamInfo(key, ch, state) {
         ...(loreSnippet ? { loreSnippet } : {}),
     };
     info.loreMain = [];
+    if (!cardSnippet && isMulti && isMainChar) {
+        info.card = cleanMessageText(cardText(c0), 3000);
+        info.multiCard = true;
+    } else {
+        info.card = '';
+    }
     return info;
+}
+async function dreamInfo(key, ch, state) {
+    return charPromptInfo(key, ch, state, 8);
 }
 // Мечта исполнена: модель предлагает 4 новые, игрок выбирает
 async function chooseNewDream(key) {
@@ -5866,18 +5968,7 @@ async function regenWishes() {
     wishBusy = key;
     renderAll();
     try {
-        const info = analysisInfo(6);
-        const c0 = ctx();
-        if (key === personaKeyOf(state)) {
-            const pdesc = c0.powerUserSettings && c0.powerUserSettings.persona_description;
-            info.persona = true;
-            info.card = cleanMessageText(pdesc || '', 4000);
-            info.botName = ch.name || c0.name1;
-            info.userName = c0.name2;
-        } else {
-            const cached = knowledgeLore(3);
-            if (cached) info.loreMain = cached;
-        }
+        const info = await charPromptInfo(key, ch, state, 6);
         const { system, user } = buildWishesPrompt(info, ch, settings().language);
         const raw = await callModel(system, user, withBudget('wishes'));
         if (my !== runId || (wishChatId && ctx().getCurrentChatId?.() !== wishChatId)) return;
@@ -5916,8 +6007,7 @@ async function regenShop(forKey = null, { quiet = false } = {}) {
     }
     renderAll();
     try {
-        const info = analysisInfo(4);
-        info.loreMain = knowledgeLore(2) || [];
+        const info = await charPromptInfo(key, ch, currentState(), 4);
         info.style = (THEMES[currentTheme] && THEMES[currentTheme].name) || '';
         if (ch.persona) info.persona = cleanMessageText(personaText(ctx()), 1500);
         else info.personaText = cleanMessageText(personaText(ctx()), 800);
@@ -6397,6 +6487,13 @@ function addFab() {
     let drag = null;
     let frame = 0;
     let lastToggle = 0;
+    let suppressClick = false;
+    let suppressTimer = 0;
+    const armSuppress = () => {
+        suppressClick = true;
+        if (suppressTimer) clearTimeout(suppressTimer);
+        suppressTimer = setTimeout(() => { suppressClick = false; suppressTimer = 0; }, 400);
+    };
     const paint = () => {
         frame = 0;
         if (!drag) return;
@@ -6404,6 +6501,8 @@ function addFab() {
     };
     btn.addEventListener('pointerdown', e => {
         if (e.button !== 0) return;
+        suppressClick = false;
+        if (suppressTimer) { clearTimeout(suppressTimer); suppressTimer = 0; }
         drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, bx: btn.offsetLeft, by: btn.offsetTop, x: btn.offsetLeft, y: btn.offsetTop, w: btn.offsetWidth, h: btn.offsetHeight, moved: false };
         btn.setPointerCapture(e.pointerId);
     });
@@ -6428,6 +6527,7 @@ function addFab() {
         btn.classList.remove('iw-dragging');
         if (moved) {
             lastToggle = Date.now(); // после перетаскивания браузер шлёт click — его не считаем нажатием
+            armSuppress();
             btn.style.transform = '';
             btn.style.left = `${fin.x}px`;
             btn.style.top = `${fin.y}px`;
@@ -6437,15 +6537,24 @@ function addFab() {
             };
             saveSettings();
         } else if (e.type === 'pointerup') {
-            lastToggle = Date.now();
+            // suppressClick ставим ДО togglePanel, а lastToggle — ПОСЛЕ: если первый рендер > 400 мс,
+            // парный click от этого же pointerup не успеет закрыть панель обратно.
+            suppressClick = true;
             togglePanel();
+            lastToggle = Date.now();
+            armSuppress();
         }
     };
     // Нажатие, пересланное без pointer-событий (например, из папки другого расширения), — только click.
     btn.addEventListener('click', () => {
+        if (suppressClick) {
+            suppressClick = false;
+            if (suppressTimer) { clearTimeout(suppressTimer); suppressTimer = 0; }
+            return;
+        }
         if (Date.now() - lastToggle < 400) return;
-        lastToggle = Date.now();
         togglePanel();
+        lastToggle = Date.now();
     });
     btn.addEventListener('pointerup', end);
     btn.addEventListener('pointercancel', end);

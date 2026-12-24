@@ -337,7 +337,7 @@ function ruMonth(w) {
 function looksLikeStamp(line) {
     const l = line.trim();
     if (!l || l.length > 240) return false;
-    return /[|[\]⌚⏰🕐🕑🕒🕓🕔🕕🕖🕗🕘🕙🕚🕛📅📍]/u.test(l) || /^[*_`~>#\s]*\*\*/.test(l) || /^[*_`(\s]*\d{1,2}:\d{2}/.test(l) || /^\s*(время|time|date|дата)\s*[:—-]/i.test(l);
+    return /[|[\]⌚⏰🕐🕑🕒🕓🕔🕕🕖🕗🕘🕙🕚🕛📅📍]/u.test(l) || /\s[·•▪]\s/.test(l) || /^[*_`~>#\s]*\*\*/.test(l) || /^[*_`(\s]*\d{1,2}:\d{2}/.test(l) || /^\s*(время|time|date|дата)\s*[:—-]/i.test(l);
 }
 
 // Ищет в начале или в конце ответа строку-отметку с временем и/или датой. Возвращает { time, date, wd } или null.
@@ -549,22 +549,29 @@ export function stampToTime(cal, cur, st) {
 // Сколько примерно прошло за обычный ответ, если время прямо не названо: по длине сцены и по тому, что в ней делали.
 // Короткая реплика — минута-две, длинная сцена — дольше; еда, дорога, душ, работа добавляют своё.
 const STEP_CUES = [
-    [/\b(поужина|пообеда|позавтрака|ели\b|съели|доел|трапез|ужин|обед|завтрак)/i, 30],
-    [/\b(ехал|поехал|доехал|дорог[аеу]|в пути|скакал|шли до|дошли|добрались|долет|плыл)/i, 40],
-    [/\b(душ|ванн|переоде|оделся|оделась|собрал(ся|ась)|причесал)/i, 15],
-    [/\b(готовил|приготовил|сварил|испек|убирал|прибрал)/i, 30],
-    [/\b(тренир|спаррин|бег(ал|ом)|работал|читал|писал письмо|занимал)/i, 40],
-    [/\b(поцелу|обнял|обняла|целовал)/i, 3],
+    [/(?:^|[^а-яёa-z])(?:поужинал|пообедал|позавтракал|доел)(?:а|и|о)?(?=$|[^а-яёa-z])/i, { slow: 10, normal: 20, fast: 30 }],
+    [/(?:^|[^а-яёa-z])(?:доехал(?:а|и|о)?|добрал(?:ся|ась|ись|ось)|дош(?:ел|ла|ли|ло)|приехал(?:а|и|о)?|прибыл(?:а|и|о)?)(?=$|[^а-яёa-z])/i, { slow: 15, normal: 25, fast: 40 }],
+    [/(?:^|[^а-яёa-z])(?:принял(?:а|и|о)?\s+душ|умыл(?:ся|ась|ись)|переодел(?:ся|ась|ись))(?=$|[^а-яёa-z])/i, { slow: 10, normal: 15, fast: 20 }],
+    [/(?:^|[^а-яёa-z])приготовил(?:а|и|о)?\s+(?:ужин|обед|завтрак)(?=$|[^а-яёa-z])/i, { slow: 15, normal: 25, fast: 35 }],
 ];
-export function guessStep(texts) {
+export function guessStep(texts, pace = 'normal') {
+    const mode = pace === 'slow' || pace === 'fast' || pace === 'manual' ? pace : 'normal';
+    if (mode === 'manual') return 0;
     const all = (Array.isArray(texts) ? texts : [texts]).filter(Boolean).join('\n');
-    const words = (all.match(/[\p{L}\d]+/gu) || []).length;
-    let m = Math.round(words / 90); // примерно столько минут занимает сцена такой длины
-    for (const [re, add] of STEP_CUES) if (re.test(all)) m = Math.max(m, add);
-    return Math.max(1, Math.min(m, 90));
+    const plain = plainForClock(all);
+    const words = (plain.match(/[\p{L}\d]+/gu) || []).length;
+    let m = mode === 'slow'
+        ? Math.max(1, Math.min(2, Math.round(words / 400) || 1))
+        : mode === 'fast'
+            ? Math.max(3, Math.min(15, Math.round(words / 90) || 3))
+            : Math.max(1, Math.min(5, Math.round(words / 260) || 1));
+    const narr = narrativeOnly(plain).toLowerCase().replace(/ё/g, 'е');
+    const cap = mode === 'slow' ? 15 : mode === 'fast' ? 45 : 30;
+    for (const [re, add] of STEP_CUES) if (re.test(narr)) m = Math.max(m, Math.min(add[mode], cap));
+    return Math.max(1, Math.min(m, cap));
 }
 
-export function advance(cal, cur, texts, { step = 5 } = {}) {
+export function advance(cal, cur, texts, { step = 5, pace = 'normal' } = {}) {
     const all = (Array.isArray(texts) ? texts : [texts]).filter(Boolean);
     const botText = all[all.length - 1] || '';
     const st = findStamp(botText, cal);
@@ -593,7 +600,7 @@ export function advance(cal, cur, texts, { step = 5 } = {}) {
         }
         return { t: skip.t, why: 'skip', size: skip.size };
     }
-    const n = step === 'auto' ? guessStep(all) : Number(step) || 0;
+    const n = step === 'auto' ? guessStep(all, pace) : Number(step) || 0;
     if (n > 0) return { t: addMinutes(cal, cur, n), why: 'step', size: n };
     return { t: cur, why: 'same', size: 0 };
 }
@@ -958,19 +965,18 @@ export function sceneTimeFix(cal, cur, st, recent = '') {
     if (!stamp.date && delta > 720) return null;
     // больше месяца за один разбор без прямо названной даты — подозрительно, такую поправку не берём
     if (delta > 43200) return null;
-    // без подтверждённой реплики/указания времени в недавнем тексте не даём модели прыгать больше чем на 90 минут
+    // без подтверждённой реплики/указания времени не даём модели сдвигать время больше чем на 15 мин (если есть said) или 90 мин (если said пуст)
     const recentText = String(recent || '').trim();
-    if (delta > 90 && (recentText || st.said)) {
-        if (st.said) {
-            const saidNorm = normCueText(st.said);
-            const recentNorm = normCueText(recentText);
-            const inRecent = !recentText || (saidNorm.length >= 3 && recentNorm.includes(saidNorm.slice(0, 60)));
-            if (!inRecent || (!hasTimeOrSkipCue(st.said) && !(stamp.date && dateNamedIn(cal, stamp.date, st.said)))) {
-                return null;
-            }
-        } else if (!hasTimeOrSkipCue(recentText)) {
+    const hasSaid = !!(st.said && String(st.said).trim());
+    if (hasSaid && delta > 15) {
+        const saidNorm = normCueText(st.said);
+        const recentNorm = normCueText(recentText);
+        const inRecent = !recentText || (saidNorm.length >= 3 && recentNorm.includes(saidNorm.slice(0, 60)));
+        if (!inRecent || (!hasTimeOrSkipCue(st.said) && !(stamp.date && dateNamedIn(cal, stamp.date, st.said)))) {
             return null;
         }
+    } else if (!hasSaid && delta > 90 && recentText && !hasTimeOrSkipCue(recentText)) {
+        return null;
     }
     return t;
 }
