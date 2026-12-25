@@ -864,7 +864,7 @@ function parseLooseDate(raw, cal = null) {
     const s = String(raw).trim();
     if (!s) return null;
     let r = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](-?\d{3,5})(?:\D|$)/);
-    if (r && +r[1] <= 31 && +r[2] >= 1 && +r[2] <= 20) return { y: +r[3], m: +r[2], d: +r[1] };
+    if (r && +r[1] <= 99 && +r[2] >= 1 && +r[2] <= 24) return { y: +r[3], m: +r[2], d: +r[1] };
     r = s.match(/(-?\d{1,5})\D+(\d{1,2})\D+(\d{1,2})/);
     if (r) return { y: +r[1], m: +r[2], d: +r[3] };
     const st = findStamp(`[${s}]`, cal);
@@ -927,13 +927,13 @@ export function dateNamedIn(cal, date, text) {
 }
 
 const TIME_CUE_RE = /(?:^|[^\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])|(?:^|[^а-яёa-z0-9])(?:в|около|к|после|до)\s+\d{1,2}\s*(?:час|ч\.?(?=$|[^а-яёa-z0-9])|a\.?m\.?|p\.?m\.?)|\b\d{1,2}\s*(?:a\.?m\.?|p\.?m\.?)\b|(?:полноч[иью]|за\s+полночь|полдень|полудн[яю]|рассвет|на\s+закате|стемнело|смеркалось|рассвело|сумерк|легли?\s+спать|л[её]г\s+спать|легла\s+спать|усн(?:ул[аи]?|[её]м)|заснул[аи]?|проспал[аи]?|переночевал[аи]?|проснул(?:ся|ась|ись)|до\s+утра|до\s+вечера|до\s+ночи|поздно\s+вечером|глубок(?:ой|ую)\s+ноч|midnight|noon|dawn|dusk|sunrise|sunset|tonight|overnight|slept|fell\s+asleep|woke\s+up)/i;
-const normCueText = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[*_`~]/g, '').replace(/\s+/g, ' ').trim();
+const normCueText = s => plainForClock(String(s || '')).toLowerCase().replace(/ё/g, 'е').replace(/[*_`~]/g, '').replace(/\s+/g, ' ').trim();
 const hasTimeOrSkipCue = txt => !!txt && (TIME_CUE_RE.test(txt) || findSkip(txt) !== null || partWordHour(txt) !== null);
 
 // Поправка от модели дневника: scene_time {time, date, flashback}.
 // Обычно время идёт только вперёд и не больше чем на месяц за разбор. Но если дата прямо названа в недавних
 // сообщениях (recent), часы встают на неё — даже если они сильно отстали или убежали вперёд.
-export function sceneTimeFix(cal, cur, st, recent = '') {
+export function sceneTimeFix(cal, cur, st, recent = '', { pace = 'normal' } = {}) {
     if (!cal || !st || typeof st !== 'object' || st.flashback) return null;
     const stamp = {};
     if (st.time) {
@@ -968,7 +968,7 @@ export function sceneTimeFix(cal, cur, st, recent = '') {
     // без подтверждённой реплики/указания времени не даём модели сдвигать время больше чем на 15 мин (если есть said) или 90 мин (если said пуст)
     const recentText = String(recent || '').trim();
     const hasSaid = !!(st.said && String(st.said).trim());
-    if (hasSaid && delta > 15) {
+    if (hasSaid && (delta > 15 || pace === 'manual')) {
         const saidNorm = normCueText(st.said);
         const recentNorm = normCueText(recentText);
         const inRecent = !recentText || (saidNorm.length >= 3 && recentNorm.includes(saidNorm.slice(0, 60)));

@@ -1055,7 +1055,7 @@ function renderLife(c, L = {}, opts = {}) {
         ${ownOff ? '' : sel('count', counts, 'Сколько')}
       </div>
       ${whyHtml}
-      ${log.length ? `<details class="iw-more"><summary>Как менялись · ${log.length}</summary><ul class="iw-life-log">${log.map(e => `<li><b>${esc(e.from || 'не ясно')} → ${esc(e.to)}</b>${e.why ? ` — ${ce(e.why)}` : ''}</li>`).join('')}</ul></details>` : ''}
+      ${log.length ? `<details class="iw-more"><summary>Как менялись · ${log.length}</summary><ul class="iw-life-log">${log.map(e => `<li><b>${esc(e.from || 'не ясно')} → ${esc(e.to || 'не ясно')}</b>${e.why ? ` — ${ce(e.why)}` : ''}</li>`).join('')}</ul></details>` : ''}
     </section>`;
 }
 
@@ -2547,12 +2547,13 @@ export function renderToast(ev, theme) {
 </div>`;
     }
     const RK = { whisper: 'Шепчутся', report: 'Донесение', dialog: 'Подслушано', news: 'В газете', herald: 'Объявление', post: 'В сети', note: 'Записка' };
-    const kicker = ev.type === 'rumor' && ev.rumor && RK[ev.rumor.form] ? RK[ev.rumor.form] : toastKicker(theme, ev.type, eventTitle(ev));
-    const isRumorProp = ev.type === 'rumor' && ev.rumor && ev.rumor.form;
+    const rForm = ev.type === 'rumor' && ev.rumor ? (ev.rumor.form || 'talk') : '';
+    const kicker = rForm && RK[rForm] ? RK[rForm] : toastKicker(theme, ev.type, eventTitle(ev));
+    const isRumorProp = ev.type === 'rumor' && !!ev.rumor;
     const hideRumorWho = isRumorProp && (
-        ['post', 'news', 'herald', 'report', 'talk'].includes(ev.rumor.form) ||
-        (ev.rumor.form === 'dialog' && (ev.rumor.place || ev.rumor.who)) ||
-        (ev.rumor.form === 'note' && ev.who === ev.rumor.source)
+        ['post', 'news', 'herald', 'report', 'talk', 'whisper'].includes(rForm) ||
+        (rForm === 'dialog' && (ev.rumor.place || ev.rumor.who)) ||
+        (rForm === 'note' && (!ev.rumor.who || ev.who === ev.rumor.source || ev.who === 'Слухи'))
     );
     return `
 <div class="iw-toast-card iw-ev-${safeCls(ev.type, 'note')}" role="status">

@@ -10,7 +10,7 @@ const MAX_STR_LEN = 320;
 const SECRET_KEY_RE = /(api[_-]?key|token|secret|password|passwd|auth|authorization|cookie|bearer|credential)/i;
 const SECRET_VAL_PATTERNS = [
     /Bearer\s+[A-Za-z0-9._\-~+/]+=*/gi,
-    /\bsk-[A-Za-z0-9_\-]{12,}\b/g,
+    /\b(?:sk|rk|pk)-[A-Za-z0-9_\-]{12,}\b/g,
     /\bAIza[0-9A-Za-z_\-]{20,}\b/g,
     /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g,
     /\b(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi,

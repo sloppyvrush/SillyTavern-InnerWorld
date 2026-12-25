@@ -160,7 +160,7 @@ async function readError(res, key = '') {
         const j = JSON.parse(text);
         text = (j.error && (j.error.message || j.error)) || j.message || text;
     } catch { /* как есть */ }
-    return `${res.status}: ${scrubSecrets(String(text).slice(0, 300), [key])}`;
+    return `${res.status}: ${scrubSecrets(String(text), [key]).slice(0, 300)}`;
 }
 
 async function postWithParamFallback(url, headers, baseBody, cacheKey, fetchImpl, key) {

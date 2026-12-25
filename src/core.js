@@ -523,7 +523,7 @@ export function infertileFromText(text) {
     const t = String(text || '').replace(/ё/g, 'е');
     if (!t.trim()) return false;
     const NEG_BEFORE = /(?:^|[^а-яa-z])(?:не|нет|без|вовсе\s+не|уже\s+не|больше\s+не|несмотря\s+на|излеч\S*\s+от|вылеч\S*\s+от|not|never|no\s+longer|cured\s+of|reversed|isn't|isnt|wasn't|wasnt|aren't|arent)\s+(?:был[аио]?\s+|является\s+|is\s+|was\s+|are\s+|born\s+|totally\s+|completely\s+)?$/i;
-    const NON_BIO_AFTER = /^\s*(?:земл|почв|пустын|равнин|пол[ея]|степ|гор[аы]|скал|кра[йя]|пустош|остров|местност|планет|лун|мир[ае]|повязк|игл|бинт|салфетк|комнат|посуд|перчатк|инструмент|операцион|шприц|сред|gauze|needle|bandage|room|environment|equipment|instrument|field|land|soil|desert|wasteland|plains|hills?|mountain|rock|ground|planet|world|surface|gloves|water|solution)\S*/i;
+    const NON_BIO_AFTER = /^\s*(?:земл|почв|пустын|равнин|пол[ея]|степ|гор[аы]|скал|кра[йя]|пустош|остров|местност|планет|лун|мир[ае]|повязк|игл|бинт|салфетк|комнат|посуд|перчатк|инструмент|операцион|шприц|сред|попытк|усили|поиск|надежд|спор|трат|труд|старани|зате|мечт|ожидани|борьб|gauze|needle|bandage|room|environment|equipment|instrument|field|land|soil|desert|wasteland|plains|hills?|mountain|rock|ground|planet|world|surface|gloves|water|solution|effort|attempt|search|hope|argument)\S*/i;
     const pats = [
         /(?:^|[^а-яa-z])(бесплод(?:ен|на|но|ны|ие|ия|ию|ием|ный|ная|ное|ные|ной|ным|ных))(?=$|[^а-яa-z])/gi,
         /(?:^|[^а-яa-z])(стерильн(?:ый|ая|ое|ые|а|ы|о|ость|ой|ым))(?=$|[^а-яa-z])/gi,
@@ -1087,7 +1087,8 @@ export function loreSectionsFor(lore, name, others = [], opts = {}) {
         return out.join('\n\n');
     }
 
-    // Обычная карточка/текст без буллитов: делим по абзацам/заголовкам, а если блок один — по строкам с именами героев
+    // Обычная карточка/текст без буллитов: сначала пробуем явные подзаголовки (## Имя), затем делим по абзацам
+    if (pushFromSubHeaders(cleaned, true)) return out.join('\n\n');
     let blocks = cleaned.split(/(?:\r?\n){2,}|(?=(?:^|\n)\s*(?:#{1,4}\s|(?:name|имя)\s*:))/i).map(x => x.trim()).filter(Boolean);
     if (blocks.length <= 1 && othersList.length) {
         const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -1141,10 +1142,11 @@ const MONTHS = ['янв', 'фев', 'мар', 'апр', 'ма', 'июн', 'ию�
 const MONTHS_EN = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 export const MONTH_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 // Дата рождения из того, как её написала модель: 14.03.1968, 14.03, 1968-03-14, «14 марта 1968», «March 14, 1968».
-export function parseBorn(v) {
+export function parseBorn(v, cal = null) {
     const t = String(v || '').toLowerCase().trim();
     if (!t) return null;
     let d, m, y;
+    const maxM = (cal && cal.type === 'custom' && Array.isArray(cal.months) && cal.months.length) ? cal.months.length : 12;
     // только год рождения: «1969», «1969 г.», «62 год Пакта» не берём — это эра выдуманного мира, её поймёт модель
     const yearOnly = t.match(/^(\d{3,4})\s*(г\.?|год|года)?$/);
     if (yearOnly) return +yearOnly[1] >= 100 ? { y: +yearOnly[1] } : null;
@@ -1155,6 +1157,10 @@ export function parseBorn(v) {
         d = +r[1];
         const w = r[2];
         m = w.startsWith('ма') ? (w.startsWith('мар') ? 3 : 5) : MONTHS.findIndex(x => w.startsWith(x)) + 1;
+        if (!(m >= 1) && cal && cal.type === 'custom' && Array.isArray(cal.months)) {
+            const ci = cal.months.findIndex(mo => mo && [mo.name, mo.gen].some(nm => nm && String(nm).toLowerCase().replace(/ё/g, 'е').startsWith(w.replace(/ё/g, 'е').slice(0, 3))));
+            if (ci >= 0) m = ci + 1;
+        }
         y = r[3] ? +r[3] : undefined;
     }
     if (!r && (r = t.match(/(\d{1,2})(?:st|nd|rd|th)?(?:\s+of)?\s+([a-z]{3,})\.?(?:,?\s+(\d{3,4}))?/)) && MONTHS_EN.some(x => r[2].startsWith(x))) {
@@ -1167,7 +1173,10 @@ export function parseBorn(v) {
         d = +r[2];
         y = r[3] ? +r[3] : undefined;
     }
-    if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+    const maxD = (cal && cal.type === 'custom' && Array.isArray(cal.months) && cal.months[m - 1] && cal.months[m - 1].days)
+        ? Math.max(31, Number(cal.months[m - 1].days) || 31)
+        : 31;
+    if (!(m >= 1 && m <= maxM && d >= 1 && d <= maxD)) return null;
     if (y !== undefined && y < 100) y = undefined;
     return y ? { d, m, y } : { d, m };
 }
@@ -2483,14 +2492,19 @@ export function mergeCharacter(old, fresh, modules, mopts = {}) {
             // пункты, которые игрок поменял сам, модель не трогает; остальные живут по истории
             const lock = out.lifeLock || {};
             for (const f of Object.keys(lock)) if (lock[f]) { if (out.life && out.life[f] !== undefined) life[f] = out.life[f]; else delete life[f]; }
-            if (lifeEmpty(out.life)) { out.life = life; delete out.lifeSet; }
+            if (lifeEmpty(out.life)) {
+                if (life.can === 'no' || life.own === 'no') { life.when = ''; life.count = 0; }
+                out.life = life;
+                delete out.lifeSet;
+            }
             else if (!changed || fillOnly) {
                 // пробелы («не ясно») заполняем без события — это не смена взглядов
                 const next = Object.assign({}, out.life);
                 let filled = false;
                 for (const f of Object.keys(LIFE_FIELDS)) if (!next[f] && life[f]) { next[f] = life[f]; filled = true; }
                 if (!next.count && life.count) { next.count = life.count; filled = true; }
-                if (!next.why && life.why) next.why = life.why;
+                if (!next.why && life.why) { next.why = life.why; filled = true; }
+                if (next.can === 'no' || next.own === 'no') { next.when = ''; next.count = 0; }
                 if (filled && !out.lifeSet) out.life = next;
             }
             else if (changed && life.why) {
@@ -2499,6 +2513,7 @@ export function mergeCharacter(old, fresh, modules, mopts = {}) {
                 for (const f of Object.keys(LIFE_FIELDS)) if (life[f]) next[f] = life[f];
                 if (life.count) next.count = life.count;
                 next.why = life.why;
+                if (next.can === 'no' || next.own === 'no') { next.when = ''; next.count = 0; }
                 if (lifeText(next) !== was) {
                     out.lifeLog = [...(out.lifeLog || []), { at: out.cycle, from: was, to: lifeText(next), why: life.why }].slice(-6);
                     out.life = next;
@@ -2667,10 +2682,20 @@ export function carryOwnEdits(base, own, mesId) {
         }
         // варианты новой мечты ждут выбора, пока мечта та же
         if (Array.isArray(mine.dreamOptions) && mine.dreamOptions.length && c.dream && mine.dream && c.dream.title === mine.dream.title) c.dreamOptions = JSON.parse(JSON.stringify(mine.dreamOptions));
-        // сны, уже записанные к этому сообщению, не теряются при повторном разборе — к ним добавляются новые
+        // сны, уже записанные к этому сообщению, не теряются при повторном разборе — к ним добавляются новые (и переносится отметка сбывания вещего сна)
         if (Array.isArray(mine.dreams) && mine.dreams.length && !(mine.edited && mine.edited.dreams === mesId)) {
             const have = Array.isArray(c.dreams) ? c.dreams.slice() : [];
-            for (const d of mine.dreams) if (d && d.text && !have.some(x => x && x.text === d.text)) have.push(JSON.parse(JSON.stringify(d)));
+            for (const d of mine.dreams) {
+                if (!d || !d.text) continue;
+                const existing = have.find(x => x && x.text === d.text);
+                if (!existing) have.push(JSON.parse(JSON.stringify(d)));
+                else if (d.fulfilled && !existing.fulfilled) {
+                    existing.fulfilled = true;
+                    if (d.fulfilledHow !== undefined) existing.fulfilledHow = d.fulfilledHow;
+                    if (d.fulfilledAt !== undefined) existing.fulfilledAt = d.fulfilledAt;
+                    if (d.fulfilledMes !== undefined) existing.fulfilledMes = d.fulfilledMes;
+                }
+            }
             c.dreams = have.sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-8);
         }
         if (mine.attrSet) c.attrSet = true;
@@ -2679,6 +2704,7 @@ export function carryOwnEdits(base, own, mesId) {
             c.lifeLock = Object.assign({}, mine.lifeLock);
             c.life = Object.assign({}, c.life || {});
             for (const f of Object.keys(mine.lifeLock)) if (mine.life && mine.life[f] !== undefined) c.life[f] = mine.life[f];
+            if (c.life.can === 'no' || c.life.own === 'no') { c.life.when = ''; c.life.count = 0; }
         }
         // дату рождения вписали руками — она главнее того, что нашла модель
         if (mine.bornManual) {
@@ -3689,7 +3715,7 @@ export function buildBuyInjection(state, userName) {
         const c = state.characters[key];
         if (!c || !Array.isArray(c.buffs) || !c.buffs.length) continue;
         if (c.persona || (userName && sameName(c.name, userName))) continue;
-        const live = c.buffs.filter(b => b && (b.kind === 'gift' || (b.left ?? 1) > 0));
+        const live = c.buffs.filter(b => b && b.kind !== 'prophecy' && (b.kind === 'gift' || (b.left ?? 1) > 0));
         const bare = t => String(t || '').replace(/\s+/g, ' ').trim().replace(/[.!…;,\s]+$/u, '');
         const events = live.filter(b => b.kind === 'event').map(b => bare(b.effect || b.title));
         const gifts = live.filter(b => b.kind === 'gift').map(b => `«${bare(b.title)}»${b.effect && b.effect !== b.title ? ` (${bare(b.effect)})` : ''}`);

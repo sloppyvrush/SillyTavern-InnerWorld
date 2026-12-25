@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildRewardsPrompt, buildInjection, buildAttrInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS, hasPropheticGift, propheticChance, rollPropheticDream, attachProphecyBuff, buildProphecyInjection, decayState, cancelReward, cleanNightDream } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, parseBorn, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildRewardsPrompt, buildInjection, buildAttrInjection, buildBuyInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS, hasPropheticGift, propheticChance, rollPropheticDream, attachProphecyBuff, buildProphecyInjection, decayState, cancelReward, cleanNightDream } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
 import { memeBody, memePost, rumorBody, renderPanel, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop, renderToast, nightCard } from '../src/render.js';
@@ -2316,6 +2316,69 @@ test('третья волна CSS/SVG мемов: 10 форматов (без ba
     }
     const renderSrc = fs.readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
     assert.ok(renderSrc.includes("'gmaps', 'screentime', 'unlock', 'shazam'"));
+});
+
+test('аудит 1.0.19+: вещий сон не утекает в лавку, life.why и can=no не теряют/не протекают, parseBorn кастомных календарей, полиграф и грамота', () => {
+    // 1. buildBuyInjection не должен выводить prophecy-баффы в блок лавки
+    const stProp = {
+        order: ['Гера'],
+        characters: {
+            'Гера': {
+                name: 'Гера',
+                buffs: [
+                    { id: 'pr1', kind: 'prophecy', title: 'Вещий сон', effect: 'Найдёт ключ на перроне', left: 1, age: 0, maxAge: 12 },
+                ],
+            },
+        },
+    };
+    assert.equal(buildBuyInjection(stProp, 'Игрок'), '', 'prophecy не должен попадать в buildBuyInjection');
+
+    // 2. mergeCharacter: приписка life.why ставит filled=true, а can='no' очищает stale when/count
+    const oldLife = { name: 'Гера', g: 'm', life: { marry: 'yes', kids: 'love', can: 'no', own: 'want', when: '', count: 0, why: '' } };
+    const freshLife = { name: 'Гера', life: { marry: 'yes', kids: 'love', can: 'yes', own: 'want', when: 'later', count: 2, why: 'Ведьмачьи мутации.' } };
+    const merged = mergeCharacter(oldLife, freshLife, { life: true }, {});
+    assert.equal(merged.life.can, 'no');
+    assert.equal(merged.life.why, 'Ведьмачьи мутации.');
+    assert.equal(merged.life.when, '');
+    assert.equal(merged.life.count, 0);
+
+    // 3. carryOwnEdits сохраняет отметку fulfilled у вещего сна при повторном разборе
+    const baseDr = { order: ['Гера'], characters: { 'Гера': { name: 'Гера', dreams: [{ text: 'Разбитые часы', tone: 'вещий', at: 1 }] } } };
+    const ownDr = { order: ['Гера'], characters: { 'Гера': { name: 'Гера', buffs: [], dreams: [{ text: 'Разбитые часы', tone: 'вещий', at: 1, fulfilled: true, fulfilledHow: 'Часы разбились' }] } } };
+    const carried = carryOwnEdits(baseDr, ownDr, 5);
+    assert.equal(carried.characters['Гера'].dreams[0].fulfilled, true);
+    assert.equal(carried.characters['Гера'].dreams[0].fulfilledHow, 'Часы разбились');
+
+    // 4. infertileFromText отсекает переносные фразы («бесплодные попытки/усилия/поиски»)
+    assert.equal(infertileFromText('Все его бесплодные попытки и бесплодные поиски ничего не дали.'), false);
+    assert.equal(infertileFromText('Он бесплоден после Испытания Травами.'), true);
+
+    // 5. parseBorn принимает даты кастомных календарей (>12 месяцев, >31 дня)
+    const customCal = buildCustomCalendar({ months: Array.from({ length: 16 }, (_, i) => ({ name: `Мес${i + 1}`, days: 40 })) });
+    assert.deepEqual(parseBorn('35.14', customCal), { d: 35, m: 14 });
+    assert.equal(parseBorn('35.14'), null);
+
+    // 6. renderToast корректно рендерит слух формы talk без поля form и прячет дубль who у whisper
+    const tTalk = renderToast({ type: 'rumor', who: 'Слухи', rumor: { text: 'Говорят, он вернулся.' } }, 'diary');
+    assert.ok(tTalk.includes('iw-toast-rumor') && !tTalk.includes('iw-toast-who'));
+    const tWhisp = renderToast({ type: 'rumor', who: 'Шепчутся', rumor: { form: 'whisper', text: 'Тихо шепчутся в коридоре.' } }, 'diary');
+    assert.ok(!tWhisp.includes('iw-toast-who'));
+
+    // 7. CSS полиграфа (цвет в конце background), грамоты (нижний отступ под печать) и тёмных нативных тем
+    const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    assert.ok(!/\.iw-meme-polygraph\s*\{[^}]*background:\s*#f5f9f2\s+repeating-linear-gradient/.test(uiCss), 'polygraph background color must be in final layer');
+    assert.ok(/\.iw-meme-cert\s*\{[^}]*padding:\s*14px 16px 46px/.test(uiCss), 'certificate needs bottom padding for seal');
+    assert.ok(uiCss.includes('.iw-theme-arcana, .iw-theme-nav) .iw-night-fulfilled'));
+    assert.ok(uiCss.includes('.iw-theme-arcana, .iw-theme-nav) .iw-life-sel option'));
+
+    // 8. index.js & clock.js: fillLifeFromCards в analyze(), защита manual в applySceneTime + sceneTimeFix, сохранение prophecy в buy()
+    const calG = normCalendar({ type: 'greg' });
+    assert.equal(sceneTimeFix(calG, { y: 2026, m: 12, d: 25, h: 12, mi: 0 }, { time: '12:10', said: 'он вздохнул и посмотрел в окно' }, 'он вздохнул и посмотрел в окно', { pace: 'manual' }), null, 'manual pace не должен сдвигать время без реальной метки времени в said');
+    const idxSrc = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+    assert.ok(idxSrc.includes('fillOrientFromCards(state);\n        fillLifeFromCards(state);') || idxSrc.includes('fillOrientFromCards(state);\r\n        fillLifeFromCards(state);'));
+    assert.ok(idxSrc.includes("const manualPace = settings().clockPace === 'manual';"));
+    assert.ok(idxSrc.includes("b.kind === 'prophecy' ? ((b.age || 0) + lag) < (b.maxAge || 12)"));
+    assert.ok(idxSrc.includes("if (kind === 'dreams' && item && Array.isArray(ch.buffs))"));
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

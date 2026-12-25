@@ -16,7 +16,7 @@ import {
     achGate, memePublicGate, pickMemeAngle, pickMemeTone, pickMemeHook, cleanArt, buildArtPrompt, ACH_RATE_NAMES, buildWishesPrompt, parseWishes, buildAttractionPrompt, parseAttraction,
     toastAllowed, rumorPlain, RUMOR_FORM_NAMES, buildBuyInjection, cleanMeme, memePlain, MEME_FORMAT_NAMES, buildMemePrompt, TOKENS_MIN, TOKENS_MAX,
     sanitizeLoadedState,
-    loreSectionsFor, resetBornOrientChecks, charAge, shouldSkipLife, shouldSkipAttraction, infertileFromText,
+    loreSectionsFor, resetBornOrientChecks, charAge, isMinor, shouldSkipLife, shouldSkipAttraction, infertileFromText,
     hasPropheticGift, rollPropheticDream, attachProphecyBuff, buildProphecyInjection,
 } from './src/core.js';
 import { cleanAchievement, addAchievement } from './src/showcase.js';
@@ -33,7 +33,7 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.19';
+const VERSION = '1.0.20';
 const UPDATED = '24.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
@@ -877,7 +877,7 @@ function findClock(beforeId) {
     const cal = calendarOf();
     for (let i = from; i >= Math.max(0, from - 40); i--) {
         const m = chat[i];
-        if (!m || m.is_system || !m.mes) continue;
+        if (isIgnoredChatMessage(m)) continue;
         const st = findStamp(m.mes, cal);
         if (!st || (!cal && !st.date)) continue;
         const t = stampToTime(cal || normCalendar({ type: 'greg' }), null, st);
@@ -922,14 +922,14 @@ function stepClock(messageId) {
     if (s.clock === false || !hasChat()) return;
     const chat = ctx().chat || [];
     const mes = chat[messageId];
-    if (!mes || mes.is_user || mes.is_system) return;
+    if (!mes || mes.is_user || isIgnoredChatMessage(mes)) return;
     const meta = chatMeta();
     const prev = findClock(messageId);
     let cal = meta.calendar || prev.cal || null;
     const user = [];
     for (let i = messageId - 1; i >= 0 && i > prev.index; i--) {
         const m = chat[i];
-        if (!m || m.is_system) continue;
+        if (isIgnoredChatMessage(m)) continue;
         if (!m.is_user) break;
         user.unshift(m.mes || '');
     }
@@ -1023,19 +1023,20 @@ function applySceneTime(messageId, raw) {
     const mes = (ctx().chat || [])[messageId];
     const own = clockRecOf(mes);
     if (own && (own.why === 'stamp' || own.why === 'manual')) return;
-    // если шаг уже сдвинул часы, не накладываем поверх него догадку модели без прямой цитаты (said)
-    if (own && (own.why === 'step' || own.why === 'skip') && !String(st.said || '').trim()) return;
+    // если шаг уже сдвинул часы (или темп ручной), не накладываем догадку модели без прямой цитаты (said)
+    const manualPace = settings().clockPace === 'manual';
+    if ((manualPace || (own && (own.why === 'step' || own.why === 'skip' || own.why === 'same'))) && !String(st.said || '').trim()) return;
     const baseCur = own && own.why === 'step' && own.prev ? normTime(cal, own.prev) : cur;
     // последние сообщения: если дата прямо названа там, часы встают на неё даже при большом скачке
     const chat = ctx().chat || [];
     const recent = [];
     for (let i = messageId, k = 0; i >= 0 && k < 6; i--) {
         const m = chat[i];
-        if (!m || m.is_system || !m.mes) continue;
+        if (isIgnoredChatMessage(m)) continue;
         recent.push(m.mes);
         k++;
     }
-    const t = sceneTimeFix(cal, baseCur, st, recent.join('\n'));
+    const t = sceneTimeFix(cal, baseCur, st, recent.join('\n'), { pace: settings().clockPace || 'normal' });
     if (!t) return;
     if (!meta.calendar) meta.calendar = cal;
     meta.timeSet = true;
@@ -1053,7 +1054,7 @@ function chatStampTime(cal, { first = false } = {}) {
     const n = Math.max(6, Number(settings().contextMessages) || 6);
     const at = i => {
         const m = chat[i];
-        if (!m || m.is_system || !m.mes) return null;
+        if (isIgnoredChatMessage(m)) return null;
         const st = findStamp(m.mes, c0);
         if (!st || !st.date) return null;
         const t = stampToTime(c0, null, st);
@@ -1061,14 +1062,14 @@ function chatStampTime(cal, { first = false } = {}) {
     };
     for (let i = chat.length - 1, k = 0; i >= 0 && k < n; i--) {
         const m = chat[i];
-        if (!m || m.is_system || !m.mes) continue;
+        if (isIgnoredChatMessage(m)) continue;
         k++;
         const r = at(i);
         if (r) return r;
     }
     // при первой настройке — ещё и первое сообщение (вступление часто начинается с даты)
     if (first) {
-        const f = chat.findIndex(m => m && !m.is_system && m.mes);
+        const f = chat.findIndex(m => !isIgnoredChatMessage(m));
         if (f >= 0) return at(f);
     }
     return null;
@@ -1128,11 +1129,11 @@ async function detectCalendar({ manual = false, onlyCalendar = false } = {}) {
     try {
         const chat = c.chat || [];
         const msgs = [];
-        const first = chat.findIndex(m => m && !m.is_system && m.mes);
+        const first = chat.findIndex(m => !isIgnoredChatMessage(m));
         if (first >= 0) msgs.push(`#${first} ${chat[first].name}: ${cleanMessageText(chat[first].mes, 1500)}`);
         for (let i = chat.length - 1, n = 0; i > first && n < 4; i--) {
             const m = chat[i];
-            if (!m || m.is_system || !m.mes) continue;
+            if (isIgnoredChatMessage(m)) continue;
             msgs.splice(first >= 0 ? 1 : 0, 0, `#${i} ${m.name}: ${cleanMessageText(m.mes, 1200)}`);
             n++;
         }
@@ -1381,7 +1382,7 @@ function setClockManual(t, why = 'manual') {
     const chat = ctx().chat || [];
     let last = -1;
     for (let i = chat.length - 1; i >= 0; i--) {
-        if (chat[i] && !chat[i].is_system) { last = i; break; }
+        if (!isIgnoredChatMessage(chat[i])) { last = i; break; }
     }
     if (last < 0) last = chat.length - 1;
     const prev = now && now.t ? now.t : null;
@@ -1997,8 +1998,9 @@ function fillBornFromCards(state) {
                 continue;
             }
             if (card) {
-                fix(ch, loreSectionsFor(card, names, others, { strictTarget: true }));
-                if (isBot && !(ros && ros.multi)) fix(ch, card);
+                const sec = loreSectionsFor(card, names, others, { strictTarget: true });
+                fix(ch, sec);
+                if (isBot && !(ros && ros.multi) && !sec) fix(ch, card);
             }
             if (lore.length) fix(ch, loreSectionsFor(lore, names, others, { strictTarget: true }), { fromLore: true });
         }
@@ -2043,9 +2045,10 @@ function fillOrientFromCards(state) {
                 if (!ch.orient && lore.length) set(ch, loreSectionsFor(lore, names, others, { strictTarget: true }));
                 continue;
             }
-            // одна карточка — один герой: читаем кусок о нём, и если это единственный бот — карточку целиком
-            if (card) set(ch, loreSectionsFor(card, names, others, { strictTarget: true }));
-            if (!ch.orient && isBot && !(ros && ros.multi) && card) set(ch, card);
+            // одна карточка — один герой: читаем кусок о нём, и если отдельной секции нет — карточку целиком
+            const oSec = card ? loreSectionsFor(card, names, others, { strictTarget: true }) : '';
+            if (oSec) set(ch, oSec);
+            if (!ch.orient && isBot && !(ros && ros.multi) && card && !oSec) set(ch, card);
             if (!ch.orient && lore.length) set(ch, loreSectionsFor(lore, names, others, { strictTarget: true }));
         }
     } catch (e) { console.warn('[Внутренний мир] ориентация из карточки', e); }
@@ -2060,6 +2063,7 @@ function fillLifeFromCards(state) {
         const card = cardDescription(c) || '';
         const personaDesc = (c.powerUserSettings && c.powerUserSettings.persona_description) || '';
         const lore = knowledgeEntries(6);
+        const clk = settings().clock !== false ? clockNow() : null;
         const mark = (ch, text) => {
             if (!ch || !text || ch.lifeSet || (ch.lifeLock && ch.lifeLock.can) || (ch.life && ch.life.can)) return false;
             if (!infertileFromText(text)) return false;
@@ -2069,13 +2073,15 @@ function fillLifeFromCards(state) {
         for (const k of Object.keys(chars)) {
             const { ch, names, others, isBot } = charCardLookup(chars, k, ros, c);
             if (!ch || ch.lifeSet || (ch.lifeLock && ch.lifeLock.can) || (ch.life && ch.life.can)) continue;
+            if (isMinor(ch, { clock: clk, now: clk && clk.t ? clk.t : null })) continue;
             if (ch.persona) {
                 if (samePerson(ch.name || k, c.name1) && personaDesc && mark(ch, personaDesc)) continue;
                 if (lore.length) mark(ch, loreSectionsFor(lore, names, others, { strictTarget: true }));
                 continue;
             }
-            if (card && mark(ch, loreSectionsFor(card, names, others, { strictTarget: true }))) continue;
-            if (isBot && !(ros && ros.multi) && card && mark(ch, card)) continue;
+            const lSec = card ? loreSectionsFor(card, names, others, { strictTarget: true }) : '';
+            if (lSec && mark(ch, lSec)) continue;
+            if (isBot && !(ros && ros.multi) && card && !lSec && mark(ch, card)) continue;
             if (lore.length) mark(ch, loreSectionsFor(lore, names, others, { strictTarget: true }));
         }
     } catch (e) { console.warn('[Внутренний мир] бесплодие из карточки', e); }
@@ -3049,6 +3055,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         const events = quiet.length ? rawEvents.filter(ev => !(ev && ev.who && quiet.some(n => sameName(n, ev.who)) && /^(want|fear|dream|trait)/.test(ev.type || ''))) : rawEvents;
         fillBornFromCards(state);
         fillOrientFromCards(state);
+        fillLifeFromCards(state);
         fixZodiacs(state);
         // сверх лимита НПС: новых второстепенных не берём (уже записанных не трогаем)
         if (npcCap() !== Infinity) try {
@@ -3908,7 +3915,7 @@ async function drawItemArt(key, i, { quiet = false } = {}) {
     artBusy = `${key}:${i}`;
     renderAll();
     try {
-        const story = (ctx().chat || []).filter(m => m && !m.is_system).slice(-4).map(m => `${m.name}: ${cleanMessageText(m.mes || '', 500)}`).join('\n');
+        const story = (ctx().chat || []).filter(m => !isIgnoredChatMessage(m)).slice(-4).map(m => `${m.name}: ${cleanMessageText(m.mes || '', 500)}`).join('\n');
         const { system, user } = buildArtPrompt(item0, ch0.name, story, settings().language);
         const raw = await callModel(system, user, withBudget('art'));
         if (artChatId && ctx().getCurrentChatId?.() !== artChatId) return;
@@ -4031,10 +4038,14 @@ function takeProphecies(raw, state, messageId) {
         const pOmen = norm(p.omen);
         const how = String(p.how || '').replace(/\s+/g, ' ').trim().slice(0, 180);
         const order = state.order || [];
+        const matchedKeys = pWho
+            ? order.filter(k => { const c = state.characters[k]; return c && (sameName(c.name, pWho) || namesMatch(c.name, pWho)); })
+            : [];
+        const activePropChars = order.filter(k => { const c = state.characters[k]; return c && Array.isArray(c.buffs) && c.buffs.some(x => x && x.kind === 'prophecy'); });
         const candidates = pWho
             ? [
-                ...order.filter(k => { const c = state.characters[k]; return c && (sameName(c.name, pWho) || namesMatch(c.name, pWho)); }),
-                ...order.filter(k => { const c = state.characters[k]; return c && !sameName(c.name, pWho) && !namesMatch(c.name, pWho); }),
+                ...matchedKeys,
+                ...order.filter(k => !matchedKeys.includes(k)),
             ]
             : order;
         for (const k of candidates) {
@@ -4045,7 +4056,8 @@ function takeProphecies(raw, state, messageId) {
                 const eff = norm(x.effect || x.desc || x.title);
                 return eff && (eff === pOmen || eff.includes(pOmen) || pOmen.includes(eff));
             }) : null;
-            if (!b && props.length === 1) b = props[0]; // модель могла перефразировать omen — не оставляем единственный бафф висеть
+            const allowSingleFallback = matchedKeys.includes(k) || (!pWho && activePropChars.length === 1);
+            if (!b && props.length === 1 && allowSingleFallback) b = props[0]; // модель могла перефразировать omen у того же персонажа
             if (!b) continue;
             ch.buffs = ch.buffs.filter(x => x !== b);
             if (Array.isArray(ch.dreams)) {
@@ -4164,7 +4176,7 @@ async function rerollMeme(at) {
         // побольше истории — чтобы «другой мем» мог взять другой момент, а не тот же самый
         for (let i = upto; i >= 0 && msgs.length < 12; i--) {
             const m = chat[i];
-            if (!m || m.is_system || !m.mes) continue;
+            if (isIgnoredChatMessage(m)) continue;
             msgs.unshift(`${m.name}: ${cleanMessageText(m.mes, msgs.length < 4 ? 1200 : 600)}`);
         }
         const st = currentState();
@@ -5412,7 +5424,7 @@ async function onPanelClick(e) {
                         if (!zTouched && hadDayMonth) sel.value = '';
                         return;
                     }
-                    const b = parseBorn(raw);
+                    const b = parseBorn(raw, calNow);
                     if (b && b.d && b.m) {
                         sel.value = zOf(b.d, b.m) || '';
                         zTouched = false;
@@ -5438,7 +5450,8 @@ async function onPanelClick(e) {
             }
             if (pickedZ && (zTouched || !hadDayMonth)) {
                 ch.zodiac = pickedZ;
-                if (ch.born && ch.born.y) { ch.born = Object.assign({}, ch.born); delete ch.born.y; }
+                if (zTouched && hadDayMonth) delete ch.born;
+                else if (ch.born && ch.born.y) { ch.born = Object.assign({}, ch.born); delete ch.born.y; }
             } else if (!zTouched && hadDayMonth) {
                 delete ch.born;
                 delete ch.zodiac;
@@ -5464,7 +5477,7 @@ async function onPanelClick(e) {
             delete ch.ageAt;
             delete ch.ageSaid;
         } else {
-            let b = parseBorn(txt);
+            let b = parseBorn(txt, calNow);
             if (!b) return notice('Не поняла дату. Пример: 20.08.1969, 20.08 или 1969');
             const midZ = pickedZ ? zodiacMidOn(calNow, pickedZ) : null;
             if (b.d && b.m) {
@@ -5528,6 +5541,10 @@ async function onPanelClick(e) {
         if (!(await confirmDelete(what))) return;
         // убранный факт «что знает персона» модель больше не вернёт
         if (kind === 'heard' && ch.heard[Number(idx)]) ch.heardOff = [...(ch.heardOff || []), ch.heard[Number(idx)].fact].slice(-20);
+        // если удаляют вещий сон, снимаем и привязанный к нему бафф, чтобы не висел сиротой
+        if (kind === 'dreams' && item && Array.isArray(ch.buffs)) {
+            ch.buffs = ch.buffs.filter(b => !(b && b.kind === 'prophecy' && ((item.prophecyId && b.id === item.prophecyId) || (item.at && b.dreamAt === item.at))));
+        }
         ch[kind].splice(Number(idx), 1);
         if (kind === 'moodlets') settleMood(ch);
         markEdited(ch, kind);
@@ -5615,7 +5632,7 @@ function analysisInfo(n = 6) {
     const msgs = [];
     for (let i = chat.length - 1; i >= 0 && msgs.length < n; i--) {
         const m = chat[i];
-        if (m && !m.is_system && m.mes) msgs.unshift(`#${i} ${m.name}: ${cleanMessageText(m.mes, 1200)}`);
+        if (!isIgnoredChatMessage(m)) msgs.unshift(`#${i} ${m.name}: ${cleanMessageText(m.mes, 1200)}`);
     }
     return { botName: c.name2, userName: c.name1, card: cardText(c), messages: msgs, loreMain: [] };
 }
@@ -5786,13 +5803,13 @@ async function charPromptInfo(key, ch, state, msgCount = 6) {
         info.botName = ch.name || c0.name1;
         info.userName = c0.name2;
         const lore = pbook ? await collectLoreSources().catch(() => []) : [];
-        info.loreMain = lore.filter(x => x.title === `Лорбук: ${pbook}`).map(x => `[${x.title}]\n${cleanMessageText(x.text, 4000)}`).slice(0, 1);
+        info.loreMain = lore.filter(x => x.srcKind === 'personaBook' || x.bookName === pbook || x.title === `Лорбук: ${pbook}`).map(x => `[${x.title}]\n${cleanMessageText(x.text, 4000)}`).slice(0, 1);
         return info;
     }
     const ros = roster();
     const isMulti = !!(ros && ros.multi);
     const isMainChar = isMain(ch.name, mainNames());
-    const isCardOwner = !isMulti && !!(c0.name2 && (sameName(ch.name, c0.name2) || cardMatchesChar(ch.name, c0.name2)));
+    const isCardOwner = !isMulti && (isMainChar || !!(c0.name2 && (sameName(ch.name, c0.name2) || cardMatchesChar(ch.name, c0.name2))));
     let loreEntries = knowledgeEntries(6);
     if (!loreEntries.length) {
         const lore = await collectLoreSources().catch(() => []);
@@ -6287,7 +6304,7 @@ async function buy(id, keyArg = null, queued = false) {
     }
     const lag = botRepliesBetween(findHolder().index, (ctx().chat || []).length - 1);
     if (lag > 0 && Array.isArray(target.buffs)) {
-        target.buffs = target.buffs.filter(b => !b || b.kind === 'gift' || (b.left ?? 1) > lag);
+        target.buffs = target.buffs.filter(b => !b || b.kind === 'gift' || (b.kind === 'prophecy' ? ((b.age || 0) + lag) < (b.maxAge || 12) : (b.left ?? 1) > lag));
     }
     const err = buyReward(target, reward, st, settings().buyOne !== false);
     if (err) return notice(err);
@@ -6504,7 +6521,7 @@ function addFab() {
         suppressClick = false;
         if (suppressTimer) { clearTimeout(suppressTimer); suppressTimer = 0; }
         drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, bx: btn.offsetLeft, by: btn.offsetTop, x: btn.offsetLeft, y: btn.offsetTop, w: btn.offsetWidth, h: btn.offsetHeight, moved: false };
-        btn.setPointerCapture(e.pointerId);
+        try { btn.setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
     });
     btn.addEventListener('pointermove', e => {
         if (!drag || e.pointerId !== drag.id) return;
@@ -6525,6 +6542,10 @@ function addFab() {
         if (frame) cancelAnimationFrame(frame);
         frame = 0;
         btn.classList.remove('iw-dragging');
+        if (e.type === 'pointercancel') {
+            btn.style.transform = '';
+            return;
+        }
         if (moved) {
             lastToggle = Date.now(); // после перетаскивания браузер шлёт click — его не считаем нажатием
             armSuppress();
@@ -6559,10 +6580,13 @@ function addFab() {
     btn.addEventListener('pointerup', end);
     btn.addEventListener('pointercancel', end);
     // Enter и пробел на <button> сами дают click — отдельный обработчик клавиш не нужен.
-    window.addEventListener('resize', () => {
-        const b = document.getElementById('iw_fab');
-        if (b) placeFab(b);
-    });
+    if (!window.__iwFabResizeBound) {
+        window.__iwFabResizeBound = true;
+        window.addEventListener('resize', () => {
+            const b = document.getElementById('iw_fab');
+            if (b) placeFab(b);
+        });
+    }
 }
 
 // Точка на кнопке: что-то случилось, а дневник закрыт.
