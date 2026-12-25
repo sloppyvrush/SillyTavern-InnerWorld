@@ -2381,4 +2381,55 @@ test('аудит 1.0.19+: вещий сон не утекает в лавку, l
     assert.ok(idxSrc.includes("if (kind === 'dreams' && item && Array.isArray(ch.buffs))"));
 });
 
+test('часы и кнопка галочки: скрытые summary/thinking/reasoning, сокращённые месяцы, запрет дрейфа +10 мин и контраст .iw-clock-apply', () => {
+    const cal = normCalendar({ type: 'greg' });
+    const reasonBlock = '<details><summary>reasoning.</summary>' + Array.from({ length: 12 }, (_, i) => `<p>step ${i + 1} 19:00</p>`).join('\n') + '</details>';
+    const sceneToggle = '<details><summary><svg viewBox="0 0 24 24"><path d="M1 1"/></svg> Среда · 1 июля 2026 · 21:37 · Центр города</summary>' + Array.from({ length: 12 }, (_, i) => `<div>note ${i + 1}</div>`).join('\n') + '</details>';
+    const prose = Array.from({ length: 25 }, (_, i) => `Абзац ${i + 1} истории без часов.`).join('\n');
+    const msg1 = `${reasonBlock}\n${sceneToggle}\n${prose}`;
+    const st1 = findStamp(msg1, cal);
+    assert.deepEqual(st1 && st1.date, { d: 1, m: 7, y: 2026 });
+    assert.deepEqual(st1 && st1.time, { h: 21, mi: 37 });
+    const adv1 = advance(cal, { y: 2026, m: 7, d: 1, h: 21, mi: 30 }, [msg1], { step: 'auto', pace: 'normal' });
+    assert.equal(adv1.why, 'stamp');
+    assert.deepEqual(adv1.t, { y: 2026, m: 7, d: 1, h: 21, mi: 37 });
+
+    const prefilled = Array.from({ length: 12 }, (_, i) => `размышление ${i + 1} 04:00`).join('\n') + '\n</thinking>\n' + sceneToggle + '\n' + prose;
+    const st2 = findStamp(prefilled, cal);
+    assert.deepEqual(st2 && st2.time, { h: 21, mi: 37 });
+
+    const buriedEnd = prose + '\n' + sceneToggle;
+    const st3 = findStamp(buriedEnd, cal);
+    assert.deepEqual(st3 && st3.date, { d: 1, m: 7, y: 2026 });
+    assert.deepEqual(st3 && st3.time, { h: 21, mi: 37 });
+
+    // Разные форматы дат (запятая + день недели, сокращённый месяц, две соседние строки)
+    const fmtA = findStamp('1 июля, среда, 2026 | 21:37', cal);
+    assert.deepEqual(fmtA && fmtA.date, { d: 1, m: 7, y: 2026 });
+    assert.deepEqual(fmtA && fmtA.time, { h: 21, mi: 37 });
+    const fmtB = findStamp('01 июл 2026 | 21:37', cal);
+    assert.deepEqual(fmtB && fmtB.date, { d: 1, m: 7, y: 2026 });
+    assert.deepEqual(fmtB && fmtB.time, { h: 21, mi: 37 });
+    const fmtC = findStamp('⏰ 21:37 |\n📆 Ср, 01 июл 2026 |', cal);
+    assert.deepEqual(fmtC && fmtC.date, { d: 1, m: 7, y: 2026 });
+    assert.deepEqual(fmtC && fmtC.time, { h: 21, mi: 37 });
+
+    // Запрет непроизвольного сдвига на +10 мин без реальной метки времени в said
+    const cur = { y: 2026, m: 7, d: 1, h: 21, mi: 37 };
+    assert.equal(sceneTimeFix(cal, cur, { time: '21:47', date: null, said: 'гроза над двором' }, 'Гроза над двором не стихает.'), null);
+    assert.deepEqual(sceneTimeFix(cal, cur, { time: '21:47', date: null, said: 'на часах было 21:47' }, 'Она глянула — на часах было 21:47.'), { y: 2026, m: 7, d: 1, h: 21, mi: 47 });
+    assert.equal(sceneTimeFix(cal, cur, { time: '21:47', date: null, said: null }, 'Спокойный разговор.', { pace: 'manual' }), null);
+
+    // «дошёл до окна» не должно добавлять 25 минут
+    assert.ok(guessStep(['Он дошёл до окна и обернулся.'], 'normal') <= 5);
+
+    // Активная кнопка применения времени не должна использовать --iw-block-bg для цвета галочки
+    const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    const applyRules = uiCss.split(/\r?\n/).filter(l => l.includes('iw-clock-apply:not(:disabled)') && l.includes('color:'));
+    assert.ok(applyRules.length >= 1);
+    for (const r of applyRules) {
+        assert.ok(!r.includes('var(--iw-block-bg'), `Непрозрачный цвет галочки обязателен: ${r}`);
+    }
+});
+
 console.log(`fixes-and-log: ${n} проверок прошло`);

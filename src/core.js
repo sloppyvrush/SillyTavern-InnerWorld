@@ -3885,10 +3885,10 @@ export const WEIGHT_NAMES = { light: 'слабая', medium: 'средняя', d
 // Чистит текст сообщения для анализа: без картинок, html и служебных блоков.
 export function cleanMessageText(text, max = 1500) {
     let t = String(text || '');
-    t = t.replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, ' ');
-    // скрытые размышления пресетов (<plan>, <reasoning>, <analysis>…): это не сцена. Раньше <plan> на полторы тысячи
-    // знаков съедал всё окно сообщения, и модель не видела середину ответа — новых НПС в ней не замечала
-    t = t.replace(/<(plan|planning|reasoning|reflection|analysis|scratchpad|thoughts|cot|draft)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ');
+    t = t.replace(/<(think|thinking|plan|planning|reasoning|thought|thoughts|reflection|analysis|scratchpad|cot|draft|prewrite_cognition)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ');
+    const orphan = /<\/(think|thinking|plan|planning|reasoning|thought|thoughts|prewrite_cognition)\s*>/i.exec(t);
+    if (orphan) t = t.slice(orphan.index + orphan[0].length);
+    t = t.replace(/<details\b[^>]*>\s*<summary\b[^>]*>(?:\s|<[^>]+>)*(?:reasoning\.?|thinking\.?|thought\s*process|мысли|размышления|ход\s+мыслей)(?:\s|<[^>]+>)*<\/summary>[\s\S]*?<\/details>/gi, ' ');
     t = t.replace(/<!--[\s\S]*?-->/g, ' '); // служебные метки других расширений (Love Score и т.п.)
     t = t.replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ');
     t = t.replace(/<img[^>]*>/gi, ' ');

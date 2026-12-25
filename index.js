@@ -33,8 +33,8 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.20';
-const UPDATED = '24.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
+const VERSION = '1.0.21';
+const UPDATED = '25.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
 
@@ -880,6 +880,7 @@ function findClock(beforeId) {
         if (isIgnoredChatMessage(m)) continue;
         const st = findStamp(m.mes, cal);
         if (!st || (!cal && !st.date)) continue;
+        if ((!cal || cal.type === 'greg') && (!st.date || st.date.y === undefined)) continue;
         const t = stampToTime(cal || normCalendar({ type: 'greg' }), null, st);
         if (t) return { index: i, t, rec: null, fromStamp: true, cal: cal || normCalendar({ type: 'greg', source: 'stamp' }) };
     }
@@ -1023,6 +1024,20 @@ function applySceneTime(messageId, raw) {
     const mes = (ctx().chat || [])[messageId];
     const own = clockRecOf(mes);
     if (own && (own.why === 'stamp' || own.why === 'manual')) return;
+    // если в самом ответе есть отметка времени (например, заголовок <summary>), она главнее догадки модели
+    const directSt = mes && mes.mes ? findStamp(mes.mes, cal) : null;
+    if (directSt) {
+        const directBase = own && own.prev ? normTime(cal, own.prev) : cur;
+        const directT = stampToTime(cal, directBase, directSt);
+        if (directT) {
+            if (!meta.calendar) meta.calendar = cal;
+            meta.timeSet = true;
+            const prevD = own ? own.prev : cur;
+            writeClock(messageId, { t: directT, prev: prevD, why: 'stamp', size: prevD ? toMinutes(cal, directT) - toMinutes(cal, prevD) : 0 });
+            ctx().saveMetadataDebounced?.();
+            return;
+        }
+    }
     // если шаг уже сдвинул часы (или темп ручной), не накладываем догадку модели без прямой цитаты (said)
     const manualPace = settings().clockPace === 'manual';
     if ((manualPace || (own && (own.why === 'step' || own.why === 'skip' || own.why === 'same'))) && !String(st.said || '').trim()) return;
@@ -1057,7 +1072,13 @@ function chatStampTime(cal, { first = false } = {}) {
         if (isIgnoredChatMessage(m)) return null;
         const st = findStamp(m.mes, c0);
         if (!st || !st.date) return null;
-        const t = stampToTime(c0, null, st);
+        let base = null;
+        if (st.date.y === undefined) {
+            const prev = findClock(i);
+            if (prev && prev.t) base = normTime(c0, prev.t);
+            else if (c0.type === 'greg') return null;
+        }
+        const t = stampToTime(c0, base, st);
         return t ? { index: i, t } : null;
     };
     for (let i = chat.length - 1, k = 0; i >= 0 && k < n; i--) {

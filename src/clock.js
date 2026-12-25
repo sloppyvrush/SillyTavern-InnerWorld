@@ -323,11 +323,11 @@ export function fmtSpan(min) {
 
 // ---------- Отметки времени в тексте ответа (HUD, «**02:40, 8 октября 1996**») ----------
 
-const RU_MONTH_RE = '(январ[яь]|феврал[яь]|марта?|апрел[яь]|ма[яй]|июн[яь]|июл[яь]|августа?|сентябр[яь]|октябр[яь]|ноябр[яь]|декабр[яь])';
+const RU_MONTH_RE = '(янв(?:ар[яь])?|фев(?:рал[яь])?|мар(?:та?)?|апр(?:ел[яь])?|ма[яй]|июн[яь]?|июл[яь]?|авг(?:уста?)?|сен(?:т(?:ябр[яь])?)?|окт(?:ябр[яь])?|ноя(?:б(?:р[яь])?)?|дек(?:абр[яь])?)\\.?(?=$|[^а-яёa-z])';
 const EN_MONTH_RE = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
 
 function ruMonth(w) {
-    w = w.toLowerCase();
+    w = w.toLowerCase().replace(/\.$/, '');
     if (w.startsWith('мар')) return 3;
     if (w.startsWith('ма')) return 5;
     const stems = ['янв', 'фев', 'мар', 'апр', 'ма', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
@@ -336,30 +336,91 @@ function ruMonth(w) {
 
 function looksLikeStamp(line) {
     const l = line.trim();
-    if (!l || l.length > 240) return false;
-    return /[|[\]⌚⏰🕐🕑🕒🕓🕔🕕🕖🕗🕘🕙🕚🕛📅📍]/u.test(l) || /\s[·•▪]\s/.test(l) || /^[*_`~>#\s]*\*\*/.test(l) || /^[*_`(\s]*\d{1,2}:\d{2}/.test(l) || /^\s*(время|time|date|дата)\s*[:—-]/i.test(l);
+    if (!l || l.length > 340) return false;
+    return /[|[\]⌚⏰🕐🕑🕒🕓🕔🕕🕖🕗🕘🕙🕚🕛📅📆🗓⏳⌛◴◵◶◷📍✦◈⟪⟫]/u.test(l)
+        || /\s[·•▪∙⋅]\s/.test(l)
+        || (/[·•▪∙⋅]/.test(l) && /\d{1,2}:\d{2}/.test(l))
+        || new RegExp('^[\\s*_`~>#(—–-]*(?:' + WEEKDAY_STEMS.join('|') + ')[а-яё]*\\b[,\\s·•▪∙⋅|—–-]+\\d', 'i').test(l)
+        || /^[\s*_`~>#(—–-]*(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\b[,\s·•▪∙⋅|—–-]+\d/i.test(l)
+        || /^[*_`~>#\s]*\*\*/.test(l)
+        || /^[*_`(\s]*\d{1,2}:\d{2}/.test(l)
+        || /^\s*[_*~]*(время|time|date|дата|день|day|сцена|scene)[_*~]*\s*[:—-]/i.test(l);
 }
 
-// Ищет в начале или в конце ответа строку-отметку с временем и/или датой. Возвращает { time, date, wd } или null.
-// Текст ответа без разметки: размышления (<think>, <plan>) выкидываем, HTML-инфоблоки сторонних расширений
+// Скрытые размышления, комменты и служебные блоки выкидываем до поиска отметок времени.
+function stripThinkingForClock(text) {
+    let s = String(text || '')
+        .replace(/<(think|thinking|plan|planning|reasoning|thought|thoughts|reflection|analysis|scratchpad|cot|prewrite_cognition)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '\n');
+    const orphan = /<\/(think|thinking|plan|planning|reasoning|thought|thoughts|prewrite_cognition)\s*>/i.exec(s);
+    if (orphan) s = s.slice(orphan.index + orphan[0].length);
+    s = s
+        .replace(/<details\b[^>]*>\s*<summary\b[^>]*>(?:\s|<[^>]+>)*(?:reasoning\.?|thinking\.?|thought\s*process|мысли|размышления|ход\s+мыслей)(?:\s|<[^>]+>)*<\/summary>[\s\S]*?<\/details>/gi, '\n')
+        .replace(/<!--[\s\S]*?-->/g, ' ')
+        .replace(/<(style|script|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, '\n');
+    return s;
+}
+
+// Ищет в начале, в конце ответа и в заголовках <summary>/инфоблоков строку-отметку с временем и/или датой. Возвращает { time, date, wd } или null.
+// Текст ответа без разметки: размышления выкидываем, HTML-блоки сторонних расширений
 // разворачиваем в строки, брайлевские и неразрывные пробелы — в обычные.
 export function plainForClock(text) {
-    return String(text || '')
-        .replace(/<(think|thinking|plan|reasoning)\b[^>]*>[\s\S]*?<\/\1>/gi, '\n')
-        .replace(/<style\b[\s\S]*?<\/style>/gi, '\n')
-        .replace(/<(br|\/p|\/div|\/li|\/tr|\/td|\/th|\/h\d|\/summary|\/details|\/section|\/header|\/span)\b[^>]*>/gi, m => (/^<\/span/i.test(m) ? ' ' : '\n'))
+    return stripThinkingForClock(text)
+        .replace(/<\/?(?:br|p|div|li|tr|td|th|h\d|summary|details|section|header|blockquote|pre|hr|table|ul|ol|infoblock|memo)\b[^>]*>/gi, '\n')
+        .replace(/<\/span\b[^>]*>/gi, ' ')
         .replace(/<[^>]+>/g, ' ')
         .replace(/&nbsp;/gi, ' ')
+        .replace(/&middot;/gi, '·')
+        .replace(/&bull;/gi, '•')
+        .replace(/&mdash;/gi, '—')
+        .replace(/&ndash;/gi, '–')
         .replace(/[\u2800\u00a0]/g, ' ')
         .replace(/[ \t]+/g, ' ');
 }
 
+function extractHudStampLines(cleanedRaw) {
+    const out = [];
+    const pushLines = chunk => {
+        for (const line of plainForClock(chunk).split(/\r?\n/)) {
+            const tr = line.trim();
+            if (tr) out.push(tr);
+        }
+    };
+    const sumRe = /<summary\b[^>]*>([\s\S]*?)<\/summary>/gi;
+    let m;
+    while ((m = sumRe.exec(cleanedRaw))) {
+        const plain = m[1].replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim();
+        if (!plain || /^(?:hidden|скрыто|reasoning\.?|thinking\.?|мысли|размышления|ход\s+мыслей)$/i.test(plain)) continue;
+        pushLines(plain);
+    }
+    for (const re of [
+        /<infoblock\b[^>]*>([\s\S]*?)<\/infoblock>/gi,
+        /◈NORICORE◈([\s\S]*?)◈\/NORICORE◈/gi,
+        /<memo\b[^>]*>([\s\S]*?)<\/memo>/gi,
+        /⟪(?:SCENE|СЦЕНА)⟫([\s\S]*?)⟫/gi,
+        /\[\[THOUGHTS\|([^\]]+)\]\]/gi,
+    ]) {
+        while ((m = re.exec(cleanedRaw))) pushLines(m[1]);
+    }
+    return out;
+}
+
 export function findStamp(text, cal = null) {
-    const lines = plainForClock(text).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-    if (!lines.length) return null;
-    const pool = lines.length <= 12 ? lines : [...lines.slice(0, 6), ...lines.slice(-6)];
+    const cleanedRaw = stripThinkingForClock(text);
+    const lines = plainForClock(cleanedRaw).split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const hudLines = extractHudStampLines(cleanedRaw);
+    if (!lines.length && !hudLines.length) return null;
+    const rawPool = [...lines.slice(0, 8), ...hudLines, ...lines.slice(-8)];
+    const pool = [];
+    const seen = new Set();
+    for (const l of rawPool) {
+        if (seen.has(l)) continue;
+        seen.add(l);
+        pool.push(l);
+    }
     let found = null;
-    for (const line of pool) {
+    let lastHitIdx = -10;
+    for (let idx = 0; idx < pool.length; idx++) {
+        const line = pool[idx];
         if (!looksLikeStamp(line)) continue;
         const l = line.replace(/[*_`]/g, '');
         const out = {};
@@ -368,7 +429,7 @@ export function findStamp(text, cal = null) {
         let r;
         if ((r = l.match(/\b(\d{3,4})-(\d{1,2})-(\d{1,2})\b/))) out.date = { y: +r[1], m: +r[2], d: +r[3] };
         else if ((r = l.match(/\b(\d{1,2})[./](\d{1,2})[./](\d{2,4})\b/))) out.date = { d: +r[1], m: +r[2], y: r[3].length === 2 ? (+r[3] > 40 ? 1900 : 2000) + +r[3] : +r[3] };
-        else if ((r = l.match(new RegExp(`(\\d{1,2})\\s+${RU_MONTH_RE}(?:\\s+(\\d{3,4}))?`, 'i')))) out.date = { d: +r[1], m: ruMonth(r[2]), y: r[3] ? +r[3] : undefined };
+        else if ((r = l.match(new RegExp(`(\\d{1,2})(?:-?(?:го|е|ое))?\\s+${RU_MONTH_RE}(?:(?:\\s*,\\s*[а-яё]+)?[\\s,]+(\\d{3,4})(?:\\s*(?:г\\.?|года))?\\b)?`, 'i')))) out.date = { d: +r[1], m: ruMonth(r[2]), y: r[3] ? +r[3] : undefined };
         else if ((r = l.match(new RegExp(`\\b${EN_MONTH_RE}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?(?:\\s+(\\d{3,4}))?`, 'i')))) out.date = { m: MONTHS_EN.indexOf(r[1].slice(0, 3).toLowerCase()) + 1, d: +r[2], y: r[3] ? +r[3] : undefined };
         else if ((r = l.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+${EN_MONTH_RE}\\.?,?(?:\\s+(\\d{3,4}))?`, 'i')))) out.date = { d: +r[1], m: MONTHS_EN.indexOf(r[2].slice(0, 3).toLowerCase()) + 1, y: r[3] ? +r[3] : undefined };
         if (out.date && !(out.date.m >= 1 && out.date.m <= 12 && out.date.d >= 1 && out.date.d <= 31)) delete out.date;
@@ -389,7 +450,14 @@ export function findStamp(text, cal = null) {
             if (ci >= 0) out.wdName = cal.weekdays[ci];
         } else if (wdi >= 0) out.wd = wdi;
         else if (wde >= 0 && (out.time || out.date)) out.wd = wde;
-        if (out.time || out.date) found = out;
+        if (out.time || out.date) {
+            if (found && idx - lastHitIdx <= 2 && ((!found.date && out.date && !out.time) || (!found.time && out.time && !out.date))) {
+                found = Object.assign({}, found, out);
+            } else {
+                found = out;
+            }
+            lastHitIdx = idx;
+        }
     }
     return found;
 }
@@ -550,7 +618,7 @@ export function stampToTime(cal, cur, st) {
 // Короткая реплика — минута-две, длинная сцена — дольше; еда, дорога, душ, работа добавляют своё.
 const STEP_CUES = [
     [/(?:^|[^а-яёa-z])(?:поужинал|пообедал|позавтракал|доел)(?:а|и|о)?(?=$|[^а-яёa-z])/i, { slow: 10, normal: 20, fast: 30 }],
-    [/(?:^|[^а-яёa-z])(?:доехал(?:а|и|о)?|добрал(?:ся|ась|ись|ось)|дош(?:ел|ла|ли|ло)|приехал(?:а|и|о)?|прибыл(?:а|и|о)?)(?=$|[^а-яёa-z])/i, { slow: 15, normal: 25, fast: 40 }],
+    [/(?:^|[^а-яёa-z])(?:доехал(?:а|и|о)?|добрал(?:ся|ась|ись|ось)|приехал(?:а|и|о)?|прибыл(?:а|и|о)?)(?=$|[^а-яёa-z])/i, { slow: 15, normal: 25, fast: 40 }],
     [/(?:^|[^а-яёa-z])(?:принял(?:а|и|о)?\s+душ|умыл(?:ся|ась|ись)|переодел(?:ся|ась|ись))(?=$|[^а-яёa-z])/i, { slow: 10, normal: 15, fast: 20 }],
     [/(?:^|[^а-яёa-z])приготовил(?:а|и|о)?\s+(?:ужин|обед|завтрак)(?=$|[^а-яёa-z])/i, { slow: 15, normal: 25, fast: 35 }],
 ];
@@ -965,16 +1033,18 @@ export function sceneTimeFix(cal, cur, st, recent = '', { pace = 'normal' } = {}
     if (!stamp.date && delta > 720) return null;
     // больше месяца за один разбор без прямо названной даты — подозрительно, такую поправку не берём
     if (delta > 43200) return null;
-    // без подтверждённой реплики/указания времени не даём модели сдвигать время больше чем на 15 мин (если есть said) или 90 мин (если said пуст)
+    // без подтверждённой реплики/указания времени не даём модели сдвигать время (ни на +10 мин, ни на часы)
     const recentText = String(recent || '').trim();
     const hasSaid = !!(st.said && String(st.said).trim());
-    if (hasSaid && (delta > 15 || pace === 'manual')) {
+    if (hasSaid) {
         const saidNorm = normCueText(st.said);
         const recentNorm = normCueText(recentText);
         const inRecent = !recentText || (saidNorm.length >= 3 && recentNorm.includes(saidNorm.slice(0, 60)));
         if (!inRecent || (!hasTimeOrSkipCue(st.said) && !(stamp.date && dateNamedIn(cal, stamp.date, st.said)))) {
             return null;
         }
+    } else if (!hasSaid && pace === 'manual') {
+        return null;
     } else if (!hasSaid && delta > 90 && recentText && !hasTimeOrSkipCue(recentText)) {
         return null;
     }
