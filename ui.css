@@ -11828,32 +11828,87 @@ ol {
     right: 4px;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 5px 12px 5px 10px;
+    gap: 5px;
+    padding: 4px 10px 4px 7px;
     border: var(--iw-block-border, 1.5px solid currentColor);
     border-radius: 999px;
     background: var(--iw-note-bg, #fffdf4);
     color: var(--iw-note-ink, var(--iw-ink));
     font: inherit;
-    font-size: 13px;
+    font-size: 12px;
+    line-height: 1.2;
+    max-width: min(230px, calc(100% - 10px));
+    white-space: nowrap;
     box-shadow: 0 6px 14px rgba(0, 0, 0, .22);
     cursor: pointer;
     transform: rotate(1.5deg);
 }
 
-.iw-live-peek:hover:where(:not(.iw-noanim *)) { transform: rotate(0) scale(1.03); }
-.iw-live-peek .iw-ico { font-size: 16px; }
+.iw-live-peek.iw-live-task { cursor: default; }
+.iw-live-peek:not(.iw-live-task):hover:where(:not(.iw-noanim *)) { transform: rotate(0) scale(1.03); }
+.iw-live-peek .iw-ico { font-size: 15px; }
+.iw-peek-ring {
+    width: 13px;
+    height: 13px;
+    flex: none;
+    overflow: visible;
+    color: currentColor;
+}
+.iw-peek-track { opacity: .24; }
+.iw-peek-arc {
+    transform-origin: 10px 10px;
+    animation: iw-peek-spin 1.05s linear infinite;
+}
+.iw-peek-dot {
+    transform-origin: 10px 10px;
+    animation: iw-peek-pulse 1.6s ease-in-out infinite;
+}
+.iw-peek-what {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    font-weight: 600;
+}
+.iw-peek-time {
+    flex: none;
+    opacity: .78;
+    font-variant-numeric: tabular-nums;
+}
+@keyframes iw-peek-spin {
+    to { transform: rotate(360deg); }
+}
+@keyframes iw-peek-pulse {
+    50% { opacity: .4; transform: scale(.74); }
+}
 .iw-theme-dark .iw-live-peek { background: #26232f; color: #ece6f5; }
 .iw-theme-cyber .iw-live-peek { background: #0b0d14; color: #3ef0ff; border: 1px solid #3ef0ff; border-radius: 0; transform: none; }
 .iw-theme-logbook .iw-live-peek { background: #12202a; color: #dce5e9; border: 1px solid rgba(98, 214, 200, .6); border-radius: 4px; transform: none; }
+.iw-theme-logbook .iw-peek-ring { color: #62d6c8; }
 .iw-theme-herbal .iw-live-peek { background: #1b2116; color: #e8debe; border: 1px solid #d29a3c; }
+.iw-theme-herbal .iw-peek-ring { color: #e2ab4f; }
 
 .iw-theme-arcana .iw-live-peek { background: #111638; color: #f0e8d2; border: 1px solid #e6c46e; }
+.iw-theme-arcana .iw-peek-ring { color: #e6c46e; }
 
 .iw-theme-seance .iw-live-peek { background: #1d1916; color: #eee1c8; border: 1px solid #c4a26f; }
+.iw-theme-seance .iw-peek-ring { color: #d8b57f; }
 
 .iw-theme-nav .iw-live-peek { background: #131b16; color: #efe6d0; border: 1px solid #d9c8a6; }
-.iw-theme-pixel .iw-live-peek { border: 0; border-radius: 0; transform: none; background: #fff4f6; color: #4a2730; box-shadow: 0 -2px 0 #4a2730, 0 2px 0 #4a2730, -2px 0 0 #4a2730, 2px 0 0 #4a2730; font-family: 'Press Start 2P', monospace; font-size: 9px; }
+.iw-theme-nav .iw-peek-ring { color: #e0cfa9; }
+.iw-theme-pixel .iw-live-peek { border: 0; border-radius: 0; transform: none; background: #fff4f6; color: #4a2730; box-shadow: 0 -2px 0 #4a2730, 0 2px 0 #4a2730, -2px 0 0 #4a2730, 2px 0 0 #4a2730; font-family: 'Press Start 2P', monospace; font-size: 8.5px; padding: 4px 8px; }
+.iw-theme-pixel .iw-peek-arc { animation-timing-function: steps(8); }
+@media (max-width: 560px) {
+    .iw-live-peek {
+        font-size: 11.5px;
+        padding: 3px 9px 3px 6px;
+        max-width: min(200px, calc(100% - 8px));
+    }
+    .iw-peek-ring { width: 12px; height: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .iw-peek-arc,
+    .iw-peek-dot { animation: none !important; }
+}
 
 /* ---------- Стоп — просто кнопка, без крутящегося кольца ---------- */
 .iw-act.iw-act-stop .iw-stop-ring::before {
@@ -17275,11 +17330,10 @@ ol {
 
 /* Инфоблок: слух и мем к этому ответу — рядом, под героями */
 .iw-ib-note .iw-ib-world { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-.iw-ib-note .iw-ib-world2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+.iw-ib-note .iw-ib-world2 { grid-template-columns: minmax(0, 1fr); align-items: start; }
 @media (max-width: 700px) { .iw-ib-note .iw-ib-world2 { grid-template-columns: minmax(0, 1fr); } }
 .iw-ib-note .iw-ib-wtxt { font-size: .92em; line-height: 1.4; }
-.iw-ib-note .iw-ib-meme { max-width: 380px; font-size: 13px; }
-.iw-ib-note .iw-ib-meme .iw-meme-pic { max-height: 220px; }
+.iw-ib-note .iw-ib-meme { max-width: 420px; font-size: 13px; }
 .iw-ib-flag { display: inline-flex; align-items: center; color: var(--iw-label-color); }
 .iw-ib-flag svg { width: 13px; height: 13px; }
 
@@ -18482,9 +18536,11 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-theme-china .iw-tab:not(.on) .iw-tab-mood { color: #d9bd86; }
 
 /* ===== Мемы ===== */
+.iw-b-memes { grid-column: 1 / -1; }
+.iw-b-memes .iw-memes { width: 100%; max-width: 520px; margin-inline: auto; }
 .iw-memes { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.iw-meme { position: relative; padding: 8px 8px 6px; border-radius: 12px; background: var(--iw-feel-bg, rgba(0,0,0,.03)); max-width: 100%; min-width: 0; overflow-x: hidden; box-sizing: border-box; }
-.iw-meme > [class^="iw-meme-"] { max-width: 100%; min-width: 0; overflow-x: hidden; box-sizing: border-box; }
+.iw-meme { position: relative; padding: 8px 8px 6px; border-radius: 12px; background: var(--iw-feel-bg, rgba(0,0,0,.03)); max-width: 100%; min-width: 0; box-sizing: border-box; }
+.iw-meme, .iw-meme > [class^="iw-meme-"], .iw-mpost, .iw-mpost-body { max-width: 100%; min-width: 0; overflow-x: clip; overflow-y: visible !important; max-height: none !important; box-sizing: border-box; }
 @media (max-width: 760px) {
     .iw-panel .iw-meme :is(p, li, div, span, b, i) { overflow-wrap: break-word; word-break: normal; }
 }
@@ -18499,10 +18555,14 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-meme-emo span { font-size: clamp(42px, 12vw, 72px); line-height: 1; letter-spacing: -.05em; filter: drop-shadow(0 4px 6px rgba(0,0,0,.25)); }
 .iw-meme-drawing::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.45) 50%, transparent 70%); background-size: 200% 100%; animation: iw-meme-shine 1.2s linear infinite; }
 @keyframes iw-meme-shine { from { background-position: 200% 0; } to { background-position: -200% 0; } }
-.iw-meme-macro { position: relative; }
-.iw-mm-top, .iw-mm-bot { position: absolute; left: 6px; right: 6px; text-align: center; font-family: Impact, 'Oswald', 'Arial Narrow', sans-serif; font-weight: 900; font-size: clamp(15px, 3.6vw, 21px); line-height: 1.1; text-transform: uppercase; color: #fff; -webkit-text-stroke: 1.2px #000; paint-order: stroke fill; text-shadow: 0 2px 2px rgba(0,0,0,.55); overflow-wrap: anywhere; }
-.iw-mm-top { top: 8px; }
-.iw-mm-bot { bottom: 8px; }
+.iw-meme-macro { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-height: 180px; padding: 12px 12px 10px; border-radius: 8px; overflow: clip; background: linear-gradient(145deg, var(--mg1, #c2e9fb), var(--mg2, #a1c4fd)); }
+.iw-meme-macro > .iw-mm-top { position: relative; z-index: 1; padding: 0 22px; }
+.iw-meme-macro > .iw-mm-bot { position: relative; z-index: 1; padding: 0 4px 2px; }
+.iw-mm-stage { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; flex: 1 1 auto; }
+.iw-mm-stage .iw-ms-stage { padding: 2px 0 4px; }
+.iw-mm-stage .iw-meme-doodle { height: 96px; width: auto; color: #1f2430; filter: drop-shadow(0 3px 0 rgba(255, 255, 255, .55)); }
+.iw-mm-stage .iw-meme-doodle .dd-f { fill: #ffffff; }
+.iw-mm-top, .iw-mm-bot { position: static; margin: 0; text-align: center; font-family: Impact, 'Oswald', 'Arial Narrow', sans-serif; font-weight: 900; font-size: clamp(15px, 3.6vw, 21px); line-height: 1.15; text-transform: uppercase; color: #fff; -webkit-text-stroke: 1.2px #000; paint-order: stroke fill; text-shadow: 0 2px 2px rgba(0,0,0,.55); overflow-wrap: break-word; word-break: normal; }
 .iw-meme-when .iw-mw-cap { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-weight: 600; font-size: 14px; line-height: 1.3; color: #111; background: #fff; padding: 8px 10px; border-radius: 8px 8px 0 0; }
 .iw-meme-when .iw-mw-bot { border-radius: 0 0 8px 8px; }
 .iw-meme-when .iw-meme-pic { border-radius: 0 0 8px 8px; }
@@ -18549,7 +18609,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-toast-meme .iw-md-title { font-size: 18px; }
 
 /* ----- Мемы: новые форматы (свой «интернетный» вид, одинаковый во всех темах) ----- */
-.iw-meme :where(.iw-meme-nature, .iw-meme-trailer, .iw-meme-quote, .iw-meme-see, .iw-meme-search, .iw-meme-lock, .iw-meme-doc, .iw-meme-ice, .iw-meme-receipt, .iw-meme-bingo, .iw-meme-align, .iw-meme-tier, .iw-meme-stats, .iw-meme-meter, .iw-meme-load, .iw-meme-poll, .iw-meme-err, .iw-meme-ach, .iw-meme-quest, .iw-meme-notice, .iw-meme-sign, .iw-meme-horo, .iw-meme-news, .iw-meme-review, .iw-meme-status, .iw-meme-card, .iw-meme-dict, .iw-meme-formula) { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 13.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.iw-meme :where(.iw-meme-nature, .iw-meme-trailer, .iw-meme-quote, .iw-meme-see, .iw-meme-search, .iw-meme-lock, .iw-meme-doc, .iw-meme-ice, .iw-meme-receipt, .iw-meme-bingo, .iw-meme-align, .iw-meme-tier, .iw-meme-stats, .iw-meme-meter, .iw-meme-load, .iw-meme-poll, .iw-meme-err, .iw-meme-ach, .iw-meme-quest, .iw-meme-notice, .iw-meme-sign, .iw-meme-horo, .iw-meme-news, .iw-meme-review, .iw-meme-status, .iw-meme-card, .iw-meme-dict, .iw-meme-formula) { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 13.5px; line-height: 1.35; overflow-wrap: break-word; word-break: normal; }
 .iw-ml-title { font-weight: 800; font-size: 14.5px; margin-bottom: 2px; }
 .iw-ml-twotypes .iw-ml-row { padding: 6px 8px; border-radius: 6px; background: #f2f4f7; }
 .iw-ml-twotypes .iw-tt-2 { background: #fff3c4; font-weight: 700; }
@@ -18558,20 +18618,25 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-ml-doctor .iw-ml-row:first-of-type b, .iw-ml-therapist .iw-ml-row:first-of-type b, .iw-ml-interview .iw-ml-row:nth-child(odd of .iw-ml-row) b { color: #1d6fd8; }
 .iw-ml-mom .iw-ml-row:last-child { color: #8a5a00; }
 /* картинка + голос за кадром */
-.iw-meme-nature { position: relative; border-radius: 8px; overflow: hidden; background: #000; }
-.iw-meme-nature .iw-meme-pic { border-radius: 0; filter: saturate(1.15); }
-.iw-mn-sub { position: absolute; left: 8px; right: 8px; bottom: 8px; text-align: center; color: #fff; font-size: 13px; line-height: 1.3; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+.iw-meme-nature { display: flex; flex-direction: column; border-radius: 8px; overflow: clip; background: #12151a; }
+.iw-meme-nature > .iw-meme-pic { aspect-ratio: 16 / 9; height: auto; min-height: 120px; border-radius: 0; filter: saturate(1.15); }
+.iw-mn-sub { position: static; padding: 9px 12px 11px; text-align: center; color: #f4f6fa; font-size: 13px; line-height: 1.35; background: #12151a; border-top: 1px solid rgba(255,255,255,.1); }
 .iw-mn-sub::before { content: '🎙 '; }
 .iw-meme-trailer { background: #000; color: #fff; border-radius: 8px; overflow: hidden; text-align: center; padding-bottom: 10px; }
 .iw-meme-trailer .iw-meme-pic { border-radius: 0; aspect-ratio: 21 / 9; }
 .iw-mt-voice { padding: 8px 12px 0; font-style: italic; font-size: 13px; color: #e8e8e8; }
 .iw-mt-name { margin-top: 6px; font-family: 'Oswald', 'Arial Narrow', Impact, sans-serif; font-weight: 700; font-size: 20px; letter-spacing: .14em; text-transform: uppercase; color: #f3d27a; }
 .iw-mt-soon { margin-top: 2px; font-size: 10.5px; letter-spacing: .25em; text-transform: uppercase; color: #9a9a9a; }
-.iw-meme-quote { position: relative; border-radius: 8px; overflow: hidden; }
-.iw-meme-quote .iw-meme-pic { border-radius: 0; filter: grayscale(.85) contrast(1.1) brightness(.7); }
-.iw-mq-box { position: absolute; inset: auto 0 0 0; padding: 30px 12px 10px; background: linear-gradient(transparent, rgba(0,0,0,.85)); color: #fff; }
-.iw-mq-text { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 15px; line-height: 1.3; }
-.iw-mq-who { margin-top: 4px; text-align: right; font-size: 12px; opacity: .85; }
+.iw-meme-quote { display: grid; grid-template-columns: 112px minmax(0, 1fr); border-radius: 8px; overflow: clip; background: #16171b; }
+.iw-meme-quote > .iw-meme-pic { grid-area: auto; aspect-ratio: auto; height: 100%; min-height: 132px; border-radius: 0; filter: grayscale(.85) contrast(1.1) brightness(.85); }
+.iw-mq-box { grid-area: auto; align-self: center; padding: 14px 26px 14px 14px; background: none; color: #fff; min-width: 0; }
+.iw-mq-text { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 15px; line-height: 1.35; }
+.iw-mq-who { margin-top: 6px; text-align: right; font-size: 12px; opacity: .85; }
+@media (max-width: 420px) {
+    .iw-meme-quote { grid-template-columns: minmax(0, 1fr); }
+    .iw-meme-quote > .iw-meme-pic { min-height: 116px; aspect-ratio: 16 / 9; height: auto; }
+    .iw-mq-box { padding: 10px 14px 12px; }
+}
 /* пары: до/после, как начиналось */
 .iw-mx-before .iw-me-exp { background: linear-gradient(160deg, #e9f7ff, #fff); }
 .iw-mx-before .iw-me-real { background: linear-gradient(160deg, #3a3a44, #1e1e24); color: #f2f2f2; }
@@ -18759,7 +18824,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-toast-meme .iw-mno-tabs { display: none; }
 
 /* ----- Мемы: ещё форматы ----- */
-.iw-meme :where(.iw-meme-vs, .iw-meme-diary, .iw-meme-cert, .iw-meme-wanted, .iw-meme-ticket, .iw-meme-tiktok, .iw-meme-battery, .iw-meme-timeline) { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 13.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.iw-meme :where(.iw-meme-vs, .iw-meme-diary, .iw-meme-cert, .iw-meme-wanted, .iw-meme-ticket, .iw-meme-tiktok, .iw-meme-battery, .iw-meme-timeline) { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 13.5px; line-height: 1.35; overflow-wrap: break-word; word-break: normal; }
 .iw-meme-vs { padding: 8px; border-radius: 8px; background: #111; color: #fff; }
 .iw-mvs-title { text-align: center; font-weight: 800; margin-bottom: 6px; }
 .iw-mvs-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; gap: 6px; }
@@ -18774,10 +18839,10 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-mdy-who { text-align: right; font-size: 15px; opacity: .75; }
 .iw-mdy-who::before { content: '— '; }
 .iw-meme-cert { position: relative; padding: 14px 16px 46px; border: 6px double #b8902e; border-radius: 4px; background: radial-gradient(circle at 50% 0, #fff8de, #f6e7b6); color: #3b2a0c; text-align: center; font-family: Georgia, 'Times New Roman', serif; }
-.iw-mct-title { font-size: 24px; font-weight: 700; color: #a3261d; text-transform: uppercase; letter-spacing: .12em; }
+.iw-mct-title { font-size: 24px; font-weight: 700; color: #a3261d; text-transform: uppercase; letter-spacing: .12em; padding: 0 20px; }
 .iw-mct-sub { font-size: 12px; font-style: italic; opacity: .8; }
 .iw-mct-who { margin: 4px 0; font-size: 17px; font-weight: 700; }
-.iw-mct-sign { margin-top: 8px; text-align: right; font-style: italic; font-size: 12.5px; }
+.iw-mct-sign { margin-top: 8px; padding-left: 44px; text-align: right; font-style: italic; font-size: 12.5px; }
 .iw-mct-seal { position: absolute; left: 10px; bottom: 8px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(#e4473a, #a3261d); color: #ffd76a; font-size: 18px; }
 .iw-meme-wanted { padding: 10px 12px 12px; border-radius: 3px; background: #e9d3a3; color: #3a2410; text-align: center; font-family: 'Rockwell', Georgia, serif; box-shadow: inset 0 0 30px rgba(120,70,20,.35); }
 .iw-mwt-head { font-size: 22px; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; }
@@ -18793,12 +18858,13 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-mtk-rows span { display: flex; flex-direction: column; font-size: 12.5px; }
 .iw-mtk-rows small { font-size: 10px; text-transform: uppercase; opacity: .65; }
 .iw-mtk-stub { display: grid; place-items: center; padding: 6px 10px; border-left: 2px dashed rgba(58,42,16,.5); writing-mode: vertical-rl; font-weight: 800; letter-spacing: .1em; background: #ffd56b; }
-.iw-meme-tiktok { position: relative; border-radius: 12px; overflow: hidden; background: #000; color: #fff; }
-.iw-meme-tiktok .iw-meme-pic { border-radius: 0; aspect-ratio: 4 / 5; }
-.iw-mtt-side { position: absolute; right: 8px; bottom: 56px; display: flex; flex-direction: column; gap: 10px; align-items: center; font-size: 20px; text-shadow: 0 1px 3px #000; }
+.iw-meme-tiktok { display: flex; flex-direction: column; border-radius: 12px; overflow: clip; background: #0e1015; color: #fff; }
+.iw-mtt-top { position: relative; display: grid; }
+.iw-mtt-top > .iw-meme-pic { grid-area: 1 / 1; aspect-ratio: 16 / 10; min-height: 140px; height: auto; border-radius: 0; padding-right: 42px; box-sizing: border-box; }
+.iw-mtt-top > .iw-mtt-side { grid-area: 1 / 1; justify-self: end; align-self: center; position: relative; z-index: 2; margin: 28px 8px 8px 0; padding: 6px 5px; border-radius: 999px; background: rgba(14, 16, 21, .38); backdrop-filter: blur(2px); display: flex; flex-direction: column; gap: 9px; align-items: center; font-size: 18px; text-shadow: 0 1px 3px rgba(0,0,0,.75); pointer-events: none; }
 .iw-mtt-side span { display: flex; flex-direction: column; align-items: center; }
 .iw-mtt-side small { font-size: 10px; }
-.iw-mtt-cap { position: absolute; left: 0; right: 44px; bottom: 0; display: flex; flex-direction: column; gap: 2px; padding: 24px 10px 10px; background: linear-gradient(transparent, rgba(0,0,0,.75)); font-size: 12.5px; }
+.iw-mtt-cap { position: static; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px 12px; background: #0e1015; border-top: 1px solid rgba(255,255,255,.1); font-size: 13px; line-height: 1.35; }
 .iw-mtt-cap small { opacity: .85; }
 .iw-meme-battery { padding: 12px; border-radius: 8px; background: #fff; color: #111; text-align: center; }
 .iw-mbat-title { font-weight: 800; margin-bottom: 8px; }
@@ -18821,8 +18887,8 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-mdoc-manual .iw-mdoc-foot { font-size: 11.5px; font-style: normal; color: #777; }
 .iw-mr-menu { font-family: Georgia, 'Times New Roman', serif; background: #1f2a22; color: #f2ead7; -webkit-mask: none; mask: none; border-radius: 8px; padding-bottom: 12px; }
 .iw-mr-menu .iw-mr-title { font-style: italic; letter-spacing: .08em; color: #e6c77c; }
-.iw-mr-menu .iw-mr-row span { flex: 0 1 auto; }
-.iw-mr-menu .iw-mr-row i { flex: 1 1 auto; border-bottom: 1px dotted rgba(242,234,215,.5); transform: translateY(-4px); }
+.iw-mr-menu .iw-mr-row span { flex: 0 1 auto; max-width: 100%; }
+.iw-mr-menu .iw-mr-row i { flex: 1 1 16px; min-width: 12px; border-bottom: 1px dotted rgba(242,234,215,.5); transform: translateY(-4px); }
 /* картинка, нарисованная к мему без своей картинки, — над мемом */
 .iw-meme-extra { margin-bottom: 6px; }
 /* кнопки под мемом; «Сгенерировать мем» / «Ещё мем» — под списком */
@@ -18848,11 +18914,11 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 }
 
 /* ----- Мем как пост в паблике ----- */
-.iw-mpost { border-radius: 12px; background: #fff; color: #111; box-shadow: 0 1px 0 rgba(0,0,0,.06), 0 0 0 1px rgba(0,0,0,.07); overflow: hidden; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+.iw-mpost { border-radius: 12px; background: #fff; color: #111; box-shadow: 0 1px 0 rgba(0,0,0,.06), 0 0 0 1px rgba(0,0,0,.07); overflow: clip; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
 .iw-mpost-head { display: flex; align-items: center; gap: 9px; padding: 9px 11px 7px; }
 .iw-mpost-ava { flex: 0 0 auto; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, hsl(var(--h) 70% 60%), hsl(calc(var(--h) + 40) 70% 45%)); color: #fff; font-weight: 800; font-size: 14px; }
 .iw-mpost-names { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-.iw-mpost-names b { font-size: 13px; color: #2a5885; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iw-mpost-names b { font-size: 13px; color: #2a5885; overflow: visible; white-space: normal; display: block; }
 .iw-mpost-names small { font-size: 11px; color: #8a929b; }
 .iw-mpost-more { margin-left: auto; color: #aab; font-size: 16px; }
 .iw-mpost-body { padding: 0 10px 8px; }
@@ -19727,8 +19793,8 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-meme, .iw-meme > *, .iw-mpost, .iw-mpost-body { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .iw-meme > .iw-mpost .iw-mpost-head { padding-right: 34px; }
 .iw-meme > .iw-mpost .iw-mpost-more { display: none; }
-.iw-mpost-names b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.iw-meme :where(.iw-meme-comic, .iw-meme-bebill, .iw-meme-vkpic, .iw-meme-meanwhile, .iw-meme-rare, .iw-meme-loveis, .iw-meme-story, .iw-meme-say, .iw-meme-fact) { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 13.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.iw-mpost-names b { white-space: normal; display: block; overflow: visible; }
+.iw-meme :where(.iw-meme-comic, .iw-meme-bebill, .iw-meme-vkpic, .iw-meme-meanwhile, .iw-meme-rare, .iw-meme-loveis, .iw-meme-story, .iw-meme-say, .iw-meme-fact) { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-size: 13.5px; line-height: 1.35; overflow-wrap: break-word; word-break: normal; }
 /* комикс из старых пабликов: кадры в чёрной рамке, рожицы и реплики */
 .iw-meme-comic { background: #fff; color: #111; border: 2px solid #111; border-radius: 4px; padding: 6px; }
 .iw-mcm-title { text-align: center; font-weight: 800; font-size: 14px; margin: 0 0 6px; text-transform: uppercase; letter-spacing: .02em; }
@@ -19752,10 +19818,10 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-mvp-bot { color: #444; font-size: 13px; }
 .iw-mvp-like { padding: 6px 11px 8px; font-size: 12px; font-weight: 600; color: #e64646; }
 /* «Тем временем…» — плашка как в старых мультиках */
-.iw-meme-meanwhile { position: relative; border-radius: 8px; overflow: hidden; background: #000; }
-.iw-meme-meanwhile .iw-meme-pic { border-radius: 0; }
-.iw-mmw-cap { position: absolute; left: 8px; top: 8px; max-width: calc(100% - 16px); padding: 5px 9px; background: #ffe600; color: #111; border: 2px solid #111; font-family: 'Comic Sans MS', 'Comic Neue', cursive; font-weight: 700; font-size: 13px; line-height: 1.2; transform: rotate(-2deg); box-shadow: 2px 2px 0 #111; }
-.iw-mmw-sub { position: absolute; left: 8px; right: 8px; bottom: 8px; text-align: center; color: #fff; font-size: 13px; line-height: 1.3; text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+.iw-meme-meanwhile { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-height: 170px; border-radius: 8px; overflow: clip; background: linear-gradient(145deg, var(--mg1, #c2e9fb), var(--mg2, #a1c4fd)); }
+.iw-mmw-top { position: relative; z-index: 1; padding: 10px 30px 2px 10px; }
+.iw-mmw-cap { display: inline-block; max-width: 100%; padding: 5px 9px; background: #ffe600; color: #111; border: 2px solid #111; font-family: 'Comic Sans MS', 'Comic Neue', cursive; font-weight: 700; font-size: 13px; line-height: 1.25; transform: rotate(-1.5deg); box-shadow: 2px 2px 0 #111; box-sizing: border-box; }
+.iw-mmw-sub { position: relative; z-index: 1; padding: 8px 12px 10px; text-align: center; color: #fff; font-size: 13px; line-height: 1.35; background: rgba(0, 0, 0, .62); text-shadow: 0 1px 2px #000; }
 /* «Редкое фото» — сепия и рамка-уголки */
 .iw-meme-rare { background: #efe4cf; color: #3b2d1c; padding: 10px 10px 8px; border-radius: 3px; box-shadow: inset 0 0 0 1px #c9b48e; }
 .iw-meme-rare .iw-meme-pic { border-radius: 0; filter: sepia(.9) contrast(1.05) brightness(.95); border: 6px solid #fbf6ea; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
@@ -19821,13 +19887,13 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-mbl-c small { font-size: 10.5px; color: #2b3a67; font-weight: 700; }
 /* вагонетка */
 .iw-meme-trolley { position: relative; background: #f3f6ee; border-radius: 6px; padding: 8px; border: 1px solid #d9e0cf; }
-.iw-mtr-title { font-weight: 800; text-align: center; margin-bottom: 4px; }
+.iw-mtr-title { font-weight: 800; text-align: center; margin-bottom: 6px; padding-right: 22px; }
+.iw-mtr-fork { display: grid; grid-template-columns: minmax(96px, 36%) minmax(0, 1fr); align-items: center; gap: 8px; }
 .iw-meme-trolley svg { width: 100%; height: auto; display: block; }
-.iw-mtr-up, .iw-mtr-down { position: absolute; right: 10px; max-width: 44%; font-size: 12px; font-weight: 700; background: #fff; border: 1.5px solid #333; border-radius: 6px; padding: 3px 6px; }
-.iw-mtr-up { top: 34px; }
-.iw-mtr-down { bottom: 48px; }
-.iw-mtr-who { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
-.iw-mtr-who .iw-doodle { width: 26px; }
+.iw-mtr-tracks { display: grid; gap: 8px; min-width: 0; }
+.iw-mtr-up, .iw-mtr-down { position: static; max-width: none; font-size: 12px; font-weight: 700; background: #fff; border: 1.5px solid #333; border-radius: 6px; padding: 5px 8px; }
+.iw-mtr-who { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; font-weight: 600; }
+.iw-mtr-who .iw-doodle { width: 26px; flex: none; }
 /* резкий съезд */
 .iw-meme-exit { background: #6b8f4e; border-radius: 6px; overflow: hidden; }
 .iw-mex-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px; background: #6b8f4e; }
@@ -19847,11 +19913,12 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-meme-pie li b { margin-left: auto; flex: 0 1 auto; max-width: 100%; padding-left: 6px; white-space: normal; }
 /* Венн */
 .iw-meme-venn { background: #fff; border-radius: 8px; padding: 10px; border: 1px solid #e3e5ea; }
-.iw-mvn-pic { position: relative; height: 150px; }
-.iw-mvn-a, .iw-mvn-b { position: absolute; top: 0; width: 62%; height: 150px; border-radius: 50%; display: flex; align-items: center; padding: 0 10px; font-size: 11.5px; line-height: 1.2; font-weight: 600; box-sizing: border-box; }
-.iw-mvn-a { left: 0; background: rgba(255, 107, 107, .35); border: 2px solid #ff6b6b; padding-right: 26%; padding-left: 14px; }
-.iw-mvn-b { right: 0; background: rgba(92, 124, 250, .3); border: 2px solid #5c7cfa; padding-left: 26%; padding-right: 14px; justify-content: flex-end; text-align: right; }
-.iw-mvn-mid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 24%; text-align: center; font-size: 12px; font-weight: 800; }
+.iw-mvn-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-right: 16px; }
+.iw-mvn-a, .iw-mvn-b { position: static; width: auto; height: auto; min-height: 76px; border-radius: 22px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px 12px; font-size: 12px; line-height: 1.28; font-weight: 600; box-sizing: border-box; }
+.iw-mvn-a { background: rgba(255, 107, 107, .24); border: 2px solid #ff6b6b; }
+.iw-mvn-b { background: rgba(92, 124, 250, .22); border: 2px solid #5c7cfa; }
+.iw-mvn-mid { position: static; transform: none; width: auto; max-width: 92%; margin: 6px auto 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: linear-gradient(90deg, rgba(255, 107, 107, .22), rgba(92, 124, 250, .22)); border: 2px solid #7950f2; text-align: center; font-size: 12.5px; line-height: 1.25; }
+.iw-mvn-mid i { font-style: normal; font-weight: 900; color: #5f3dc4; flex: none; }
 /* график */
 .iw-meme-graph { background: #fff; border-radius: 8px; padding: 10px; border: 1px solid #e3e5ea; }
 .iw-mgr-title { font-weight: 800; margin-bottom: 6px; }
@@ -19899,12 +19966,12 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-mte-tabs span { flex: 1 1 0; min-width: 0; writing-mode: vertical-rl; transform: rotate(180deg); padding: 6px 2px; font-size: 11px; height: 92px; border-left: 1.5px dashed #999; overflow: hidden; text-align: left; }
 .iw-mte-tabs span.iw-gone { visibility: hidden; }
 /* задача */
-.iw-meme-hw { position: relative; background-color: #fff; background-image: linear-gradient(#cfe0ff 1px, transparent 1px), linear-gradient(90deg, #cfe0ff 1px, transparent 1px); background-size: 14px 14px; border-left: 3px solid #ff8a8a; padding: 10px 12px 14px 16px; font-family: 'Neucha', 'Caveat', 'Comic Sans MS', cursive; font-size: 15px; color: #1f3a93; }
+.iw-meme-hw { position: relative; background-color: #fff; background-image: linear-gradient(#cfe0ff 1px, transparent 1px), linear-gradient(90deg, #cfe0ff 1px, transparent 1px); background-size: 14px 14px; border-left: 3px solid #ff8a8a; padding: 10px 12px 16px 16px; overflow: clip; font-family: 'Neucha', 'Caveat', 'Comic Sans MS', cursive; font-size: 15px; color: #1f3a93; }
 .iw-mhw-task b { color: #111; }
-.iw-mhw-task { color: #111; font-family: system-ui, sans-serif; font-size: 13px; }
+.iw-mhw-task { color: #111; font-family: system-ui, sans-serif; font-size: 13px; padding-right: 24px; }
 .iw-mhw-ans { margin-top: 8px; }
 .iw-mhw-ans span { text-decoration: underline; }
-.iw-mhw-mark { position: absolute; right: 10px; bottom: 6px; color: #e53935; font-family: 'Caveat', 'Neucha', cursive; font-size: 28px; font-weight: 700; transform: rotate(-12deg); }
+.iw-mhw-mark { position: static; display: block; text-align: right; margin-top: 8px; line-height: 1.08; color: #e53935; font-family: 'Caveat', 'Neucha', cursive; font-size: clamp(18px, 4vw, 24px); font-weight: 700; transform: rotate(-3deg); transform-origin: right center; overflow-wrap: break-word; }
 /* передразнивание */
 .iw-meme-mock { background: #fff; border-radius: 8px; padding: 10px; border: 1px solid #e3e5ea; }
 .iw-mmk-said { font-size: 13px; padding-bottom: 8px; border-bottom: 1px solid #eee; }
@@ -19959,6 +20026,13 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-mhow-pic { width: 100%; aspect-ratio: 1; background: #eef5e8; border-radius: 6px; display: grid; place-items: center; }
 .iw-mhow-pic .iw-doodle { width: 46%; }
 .iw-mhow-step b { width: 20px; height: 20px; border-radius: 50%; background: #93b874; color: #fff; font-size: 11px; display: grid; place-items: center; }
+@media (max-width: 440px) {
+    .iw-mhow-steps { grid-template-columns: minmax(0, 1fr); }
+    .iw-mhow-step { flex-direction: row; text-align: left; gap: 8px; }
+    .iw-mhow-pic { width: 58px; flex: none; }
+    .iw-mhow-step b { flex: none; }
+    .iw-mhow-step span { flex: 1 1 auto; min-width: 0; }
+}
 /* свиток истины */
 .iw-meme-scroll { background: #fff; border-radius: 8px; padding: 8px; border: 1px solid #e3e5ea; display: grid; gap: 6px; }
 .iw-msc-row { display: flex; gap: 10px; align-items: center; }
@@ -24897,9 +24971,9 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     border-radius: 50%;
     background: rgba(31, 36, 48, .16);
 }
-.iw-meme-macro .iw-meme-scene .iw-ms-stage,
-.iw-meme-macro .iw-meme-scene .iw-ms-decor {
-    opacity: .42;
+.iw-meme-macro .iw-ms-decor,
+.iw-meme-meanwhile .iw-ms-decor {
+    opacity: .55;
 }
 
 /* Строчное поле ввода в модалке «Консоль» (> слева от поля) */
@@ -24927,11 +25001,11 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 }
 .iw-ib-note .iw-ib-meme {
     width: 100%;
-    max-width: 340px;
+    max-width: 420px;
     align-self: center;
     margin: 2px auto 0;
     padding: 5px 5px 4px;
-    zoom: 0.68;
+    zoom: 0.84;
 }
 .iw-ib-note .iw-ib-meme .iw-mpost-head {
     padding: 5px 8px 4px;
@@ -24949,7 +25023,6 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     gap: 5px;
 }
 .iw-ib-note .iw-ib-meme .iw-meme-pic {
-    max-height: 150px;
     aspect-ratio: 16 / 10;
 }
 .iw-ib-note .iw-ib-meme .iw-meme-pic.iw-meme-scene {
@@ -26124,7 +26197,8 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     box-sizing: border-box;
     overflow-wrap: break-word;
     word-break: normal;
-    overflow-x: hidden;
+    overflow-x: clip;
+    overflow-y: visible;
 }
 
 /* голосовое сообщение с расшифровкой */
@@ -26709,7 +26783,8 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     box-sizing: border-box;
     overflow-wrap: break-word;
     word-break: normal;
-    overflow-x: hidden;
+    overflow-x: clip;
+    overflow-y: visible;
 }
 
 /* списание из банка */
@@ -27468,7 +27543,8 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     box-sizing: border-box;
     overflow-wrap: break-word;
     word-break: normal;
-    overflow-x: hidden;
+    overflow-x: clip;
+    overflow-y: visible;
 }
 
 /* отметка на картах */
@@ -27858,6 +27934,8 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-msub-top {
     font-size: 11.5px;
     color: rgba(255, 255, 255, .75);
+    padding: 0 34px;
+    text-align: center;
 }
 .iw-msub-stage {
     color: #f1f5f9;
@@ -28031,4 +28109,1298 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
         box-shadow: none;
         border-bottom: 2px solid var(--iw-head-line, color-mix(in srgb, var(--iw-label-color, var(--iw-ink)) 35%, transparent));
     }
+}
+
+/* ----- Мемы: четвёртая волна CSS/SVG (bunnydream, sledstvie, mchs, gosuslugi, pvz, feelslike, loadtip, lyrics, dashboard, notrobot, match, verdict) ----- */
+.iw-meme :where(.iw-meme-bunnydream, .iw-meme-sledstvie, .iw-meme-mchs, .iw-meme-gosuslugi, .iw-meme-pvz, .iw-meme-feelslike, .iw-meme-loadtip, .iw-meme-lyrics, .iw-meme-dashboard, .iw-meme-notrobot, .iw-meme-match, .iw-meme-verdict) {
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-size: 13.5px;
+    line-height: 1.35;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow-wrap: break-word;
+    word-break: normal;
+    overflow-x: clip;
+    overflow-y: visible;
+}
+
+/* 1. Обложка ранобэ («Этот глупый… не понимает мечту…») */
+.iw-meme-bunnydream {
+    border-radius: 12px;
+    overflow: hidden;
+    background: linear-gradient(155deg, #dff3ff 0%, #f6e7f7 52%, #ffe6ee 100%);
+    color: #1f2442;
+    border: 1.5px solid #b5c6e8;
+    box-shadow: 0 3px 10px rgba(45, 59, 110, .14);
+}
+.iw-mbun-kicker {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 34px 6px 12px;
+    background: rgba(255, 255, 255, .62);
+    border-bottom: 1px dashed rgba(52, 81, 138, .28);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    color: #2c4375;
+}
+.iw-mbun-kicker i {
+    margin-left: auto;
+    font-style: normal;
+    font-weight: 700;
+    font-size: 10px;
+    letter-spacing: .04em;
+    color: #6b4878;
+    opacity: .9;
+}
+.iw-mbun-ears {
+    width: 18px;
+    height: 16px;
+    flex: none;
+    color: #c2396d;
+}
+.iw-mbun-cover {
+    padding: 16px 14px 12px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+.iw-mbun-top {
+    display: inline-block;
+    padding: 3px 11px;
+    border-radius: 999px;
+    background: #1e3b7a;
+    color: #fff;
+    font-size: 13.5px;
+    font-weight: 800;
+    letter-spacing: .01em;
+    max-width: 100%;
+    text-align: center;
+}
+.iw-mbun-title {
+    font-size: clamp(18px, 4.2vw, 22px);
+    font-weight: 900;
+    line-height: 1.18;
+    color: #9e1f53;
+    text-shadow: 0 2px 0 #fff, 1px 0 0 #fff, -1px 0 0 #fff, 0 -1px 0 #fff;
+    max-width: 100%;
+}
+.iw-mbun-deco {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    color: #3a5c9e;
+    margin-top: 2px;
+}
+.iw-mbun-deco svg {
+    width: min(170px, 65%);
+    height: 22px;
+}
+.iw-mbun-obi {
+    padding: 9px 13px 10px;
+    background: #fff9e6;
+    border-top: 2px solid #d45283;
+    color: #2f2a22;
+    font-size: 12.5px;
+    line-height: 1.38;
+    text-align: center;
+}
+
+/* 2. «Следствие вели…» */
+.iw-meme-sledstvie {
+    border-radius: 8px;
+    overflow: hidden;
+    background: radial-gradient(circle at 30% 20%, #4b3d2c, #241d15 80%);
+    color: #f4e6cc;
+    border: 2px solid #756044;
+    font-family: Georgia, 'Times New Roman', serif;
+}
+.iw-msld-top {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+    padding: 8px 34px 7px 11px;
+    background: rgba(0, 0, 0, .36);
+    border-bottom: 1px solid rgba(244, 210, 122, .25);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 11px;
+    color: #e8d5b2;
+}
+.iw-msld-badge {
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: #8e1c1c;
+    color: #fff;
+    font-weight: 800;
+    font-size: 9.5px;
+    letter-spacing: .1em;
+    flex: none;
+}
+.iw-msld-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 12px 10px;
+}
+.iw-msld-sil {
+    width: 48px;
+    height: 55px;
+    flex: none;
+    color: #d6c3a3;
+    opacity: .88;
+}
+.iw-msld-voice {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 13.5px;
+    line-height: 1.4;
+    font-style: italic;
+    color: #f7ebd4;
+}
+.iw-msld-sub {
+    padding: 8px 12px 9px;
+    background: rgba(15, 11, 7, .82);
+    border-top: 1px solid rgba(255, 217, 74, .28);
+    color: #ffd94a;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    font-weight: 800;
+    text-align: center;
+}
+
+/* 3. Оповещение МЧС */
+.iw-meme-mchs {
+    border-radius: 10px;
+    overflow: hidden;
+    background: #fff7dc;
+    color: #241905;
+    border: 1.5px solid #d48c06;
+}
+.iw-mmchs-stripe {
+    height: 8px;
+    background: repeating-linear-gradient(-45deg, #f5b400 0 10px, #211907 10px 20px);
+}
+.iw-mmchs-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 34px 7px 11px;
+    background: #ffcf33;
+    color: #1b1408;
+    font-size: 11.5px;
+}
+.iw-mmchs-head svg {
+    width: 17px;
+    height: 15px;
+    flex: none;
+}
+.iw-mmchs-head i {
+    margin-left: auto;
+    font-style: normal;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: #1b1408;
+    color: #ffcf33;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .06em;
+}
+.iw-mmchs-body {
+    padding: 10px 12px 11px;
+    display: grid;
+    gap: 5px;
+}
+.iw-mmchs-title {
+    font-size: 14.5px;
+    font-weight: 800;
+    color: #7d1d00;
+}
+.iw-mmchs-txt {
+    font-size: 12.5px;
+    color: #3a2d12;
+}
+
+/* 4. Госуслуги: отказ */
+.iw-meme-gosuslugi {
+    border-radius: 12px;
+    overflow: hidden;
+    background: #fff;
+    color: #1b2433;
+    border: 1px solid #d5dceb;
+}
+.iw-mgos-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 9px 34px 8px 12px;
+    background: #eef3fb;
+    border-bottom: 1px solid #d5dceb;
+}
+.iw-mgos-head b {
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: .03em;
+    color: #0d4cd3;
+}
+.iw-mgos-head b span {
+    color: #c92a2a;
+}
+.iw-mgos-head small {
+    font-size: 11px;
+    color: #536076;
+}
+.iw-mgos-st {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 10px 12px 0;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #fdecec;
+    color: #a61e1e;
+    font-size: 11.5px;
+    font-weight: 700;
+    max-width: calc(100% - 24px);
+}
+.iw-mgos-srv {
+    padding: 7px 12px 0;
+    font-size: 14.5px;
+    font-weight: 800;
+    color: #141c2b;
+}
+.iw-mgos-why {
+    margin: 8px 12px 12px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #f5f7fb;
+    border-left: 3px solid #c92a2a;
+    font-size: 12.5px;
+    color: #2f3b52;
+}
+.iw-mgos-why b {
+    color: #961d1d;
+}
+
+/* 5. Пункт выдачи (ПВЗ) */
+.iw-meme-pvz {
+    border-radius: 12px;
+    overflow: hidden;
+    background: #fff;
+    color: #1f1b2e;
+    border: 1.5px solid #cb80f5;
+}
+.iw-mpvz-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 9px 40px 8px 12px;
+    background: linear-gradient(95deg, #4b1d75, #8f2aa8);
+    color: #fff;
+    font-size: 11.5px;
+    letter-spacing: .05em;
+}
+.iw-mpvz-head i {
+    margin-left: auto;
+    font-style: normal;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .2);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0;
+}
+.iw-mpvz-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 11px 12px 8px;
+    font-size: 14px;
+    font-weight: 700;
+}
+.iw-mpvz-code {
+    margin: 0 12px 9px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1.5px dashed #8f2aa8;
+    background: #faf3ff;
+    text-align: center;
+    display: grid;
+    gap: 6px;
+}
+.iw-mpvz-code span {
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    color: #4b1d75;
+}
+.iw-mpvz-code i {
+    display: block;
+    height: 16px;
+    width: min(170px, 80%);
+    margin: 0 auto;
+    background: repeating-linear-gradient(90deg, #2b183d 0 2px, transparent 2px 4px, #2b183d 4px 5px, transparent 5px 8px, #2b183d 8px 11px, transparent 11px 13px);
+    opacity: .72;
+}
+.iw-mpvz-foot {
+    padding: 0 12px 10px;
+    font-size: 11.5px;
+    color: #5b4d6b;
+    text-align: center;
+}
+
+/* 6. Погода: ощущается как… */
+.iw-meme-feelslike {
+    border-radius: 14px;
+    padding: 11px 14px 12px;
+    background: linear-gradient(155deg, #1d3c68, #2e679b 65%, #4485b8);
+    color: #fff;
+}
+.iw-mfl-loc {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding-right: 28px;
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, .92);
+}
+.iw-mfl-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 4px 0 6px;
+}
+.iw-mfl-main span {
+    font-size: 30px;
+    line-height: 1;
+}
+.iw-mfl-main b {
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+}
+.iw-mfl-feel {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: rgba(12, 26, 46, .48);
+    border: 1px solid rgba(255, 255, 255, .24);
+    font-size: 12.5px;
+    font-weight: 700;
+    max-width: 100%;
+}
+.iw-mfl-txt {
+    margin-top: 7px;
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, .92);
+}
+
+/* 7. Совет на экране загрузки */
+.iw-meme-loadtip {
+    border-radius: 8px;
+    padding: 12px 13px;
+    background: linear-gradient(180deg, #12151e, #1d2230);
+    color: #eef1f7;
+    border: 1px solid #3c445c;
+}
+.iw-mltp-top {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-right: 28px;
+    font-size: 12px;
+    color: #c8d0e3;
+}
+.iw-mltp-top b {
+    margin-left: auto;
+    color: #ffd166;
+    font-variant-numeric: tabular-nums;
+}
+.iw-mltp-bar {
+    height: 7px;
+    margin: 7px 0 11px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .14);
+    overflow: hidden;
+}
+.iw-mltp-bar i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #f59f00, #ffd166);
+}
+.iw-mltp-box {
+    padding: 9px 11px;
+    border-radius: 6px;
+    background: rgba(255, 209, 102, .1);
+    border-left: 3px solid #ffd166;
+}
+.iw-mltp-box b {
+    display: block;
+    font-size: 10px;
+    letter-spacing: .12em;
+    color: #ffd166;
+    margin-bottom: 3px;
+}
+.iw-mltp-box p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.38;
+    color: #f4f6fb;
+}
+
+/* 8. Строчка из текста песни (Lyrics) */
+.iw-meme-lyrics {
+    border-radius: 14px;
+    padding: 15px 15px 13px;
+    background: linear-gradient(145deg, #2d163c, #5d2250 58%, #8f3448);
+    color: #fff;
+}
+.iw-mlyr-prev {
+    padding-right: 28px;
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, .64);
+    margin-bottom: 6px;
+}
+.iw-mlyr-main {
+    padding-right: 20px;
+    font-size: 16.5px;
+    font-weight: 800;
+    line-height: 1.3;
+    color: #fff;
+    margin-bottom: 12px;
+}
+.iw-mlyr-foot {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding-top: 9px;
+    border-top: 1px solid rgba(255, 255, 255, .2);
+}
+.iw-mlyr-eq {
+    width: 19px;
+    height: 16px;
+    flex: none;
+    color: #ffd166;
+}
+.iw-mlyr-foot div {
+    min-width: 0;
+    display: grid;
+}
+.iw-mlyr-foot b {
+    font-size: 12.5px;
+    color: #fff;
+}
+.iw-mlyr-foot small {
+    font-size: 11px;
+    color: rgba(255, 255, 255, .8);
+}
+
+/* 9. Приборная панель (Check Кукуха) */
+.iw-meme-dashboard {
+    border-radius: 12px;
+    padding: 11px 12px;
+    background: radial-gradient(circle at 50% 0%, #1d2128, #0c0e12 80%);
+    color: #e9edf5;
+    border: 1.5px solid #353c48;
+}
+.iw-mdsh-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-right: 28px;
+    margin-bottom: 8px;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: .1em;
+    color: #b4bccb;
+}
+.iw-mdsh-head small {
+    margin-left: auto;
+    letter-spacing: 0;
+    font-weight: 600;
+    color: #d6dce8;
+}
+.iw-mdsh-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+}
+@media (max-width: 280px) {
+    .iw-mdsh-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.iw-mdsh-pod {
+    padding: 8px 9px;
+    border-radius: 8px;
+    background: #171b22;
+    border: 1px solid rgba(255, 183, 3, .45);
+    color: #ffca45;
+    display: grid;
+    gap: 2px;
+    justify-items: start;
+}
+.iw-mdsh-pod.iw-mdsh-hot {
+    border-color: rgba(255, 92, 92, .65);
+    color: #ff7b7b;
+}
+.iw-mdsh-ico {
+    width: 18px;
+    height: 15px;
+}
+.iw-mdsh-pod b {
+    font-size: 11px;
+    letter-spacing: .04em;
+    color: currentColor;
+}
+.iw-mdsh-pod span {
+    font-size: 12px;
+    color: #f0f3f8;
+}
+.iw-mdsh-foot {
+    margin-top: 8px;
+    padding: 6px 9px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, .07);
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font-size: 11.5px;
+    color: #d9e1f0;
+    text-align: center;
+}
+
+/* 10. Проверка «Я не робот» */
+.iw-meme-notrobot {
+    border-radius: 6px;
+    padding: 11px 12px;
+    background: #f9f9f9;
+    color: #222;
+    border: 1px solid #d3d3d3;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, .08);
+}
+.iw-mnrb-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-right: 26px;
+}
+.iw-mnrb-chk {
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border-radius: 4px;
+    border: 2px solid #c92a2a;
+    background: #fff1f1;
+    color: #c92a2a;
+    font-size: 16px;
+    font-weight: 900;
+    display: grid;
+    place-items: center;
+}
+.iw-mnrb-lbl {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: #1f1f1f;
+}
+.iw-mnrb-logo {
+    flex: none;
+    display: grid;
+    justify-items: center;
+    color: #4b5563;
+    line-height: 1;
+}
+.iw-mnrb-logo i {
+    font-style: normal;
+    font-size: 20px;
+    color: #1d4ed8;
+}
+.iw-mnrb-logo small {
+    font-size: 9px;
+    font-weight: 700;
+    margin-top: 2px;
+}
+.iw-mnrb-err {
+    margin-top: 8px;
+    padding: 5px 8px;
+    border-radius: 4px;
+    background: #fdecec;
+    color: #a61e1e;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+}
+.iw-mnrb-sub {
+    margin-top: 5px;
+    font-size: 10.5px;
+    color: #555;
+    text-align: right;
+}
+
+/* 11. It's a Match! */
+.iw-meme-match {
+    border-radius: 14px;
+    padding: 13px 12px 12px;
+    background: linear-gradient(150deg, #ff4b72, #d6285f 55%, #7a1f5c);
+    color: #fff;
+    text-align: center;
+}
+.iw-mmtc-head {
+    display: grid;
+    gap: 2px;
+    padding-right: 26px;
+    margin-bottom: 10px;
+}
+.iw-mmtc-head b {
+    font-size: 19px;
+    font-weight: 900;
+    letter-spacing: .04em;
+    font-style: italic;
+}
+.iw-mmtc-head span {
+    font-size: 12px;
+    color: rgba(255, 255, 255, .92);
+    font-weight: 600;
+}
+.iw-mmtc-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 10px;
+}
+.iw-mmtc-card {
+    padding: 8px 9px;
+    border-radius: 10px;
+    background: rgba(22, 9, 20, .38);
+    border: 1px solid rgba(255, 255, 255, .3);
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+.iw-mmtc-card b {
+    font-size: 12.5px;
+    color: #fff;
+}
+.iw-mmtc-card span {
+    font-size: 11.5px;
+    color: rgba(255, 255, 255, .9);
+}
+.iw-mmtc-heart {
+    font-size: 20px;
+    color: #ffe3ec;
+    line-height: 1;
+}
+.iw-mmtc-btn {
+    display: inline-block;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: #fff;
+    color: #a11748;
+    font-size: 12.5px;
+    font-weight: 800;
+    max-width: 100%;
+}
+@media (max-width: 420px) {
+    .iw-mmtc-pair {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* 12. Судебный приговор */
+.iw-meme-verdict {
+    border-radius: 6px;
+    padding: 12px 13px;
+    background: #fdf9ef;
+    color: #1f1b16;
+    border: 1.5px solid #8a785c;
+    box-shadow: inset 0 0 0 3px #fdf9ef, inset 0 0 0 4px rgba(138, 120, 92, .45);
+    font-family: Georgia, 'Times New Roman', serif;
+}
+.iw-mvrd-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding-right: 28px;
+    padding-bottom: 8px;
+    border-bottom: 1.5px solid #6e5e46;
+}
+.iw-mvrd-head svg {
+    width: 26px;
+    height: 22px;
+    flex: none;
+    color: #5e4420;
+}
+.iw-mvrd-head div {
+    display: grid;
+    min-width: 0;
+}
+.iw-mvrd-head b {
+    font-size: 15px;
+    letter-spacing: .12em;
+    color: #24190c;
+}
+.iw-mvrd-head small {
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 11px;
+    color: #5c4e38;
+}
+.iw-mvrd-meta {
+    margin: 8px 0;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 12px;
+    display: grid;
+    gap: 3px;
+    color: #3a3022;
+}
+.iw-mvrd-meta small {
+    color: #6a5b45;
+}
+.iw-mvrd-title {
+    margin: 8px 0 6px;
+    padding: 4px 8px;
+    background: #7c1c1c;
+    color: #fff;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 12.5px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-align: center;
+}
+.iw-mvrd-txt {
+    font-size: 13px;
+    line-height: 1.42;
+    color: #261f16;
+}
+.iw-mvrd-seal {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 9px;
+}
+.iw-mvrd-seal span {
+    padding: 3px 8px;
+    border: 1.5px solid #2b4e8c;
+    color: #2b4e8c;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    transform: rotate(-2deg);
+}
+
+/* ----- Мемы: пятая волна CSS/SVG (bsod, millionaire, polechudes, kinopoisk, antivirus, navigator, checkin) ----- */
+.iw-meme :where(.iw-meme-bsod, .iw-meme-millionaire, .iw-meme-polechudes, .iw-meme-kinopoisk, .iw-meme-antivirus, .iw-meme-navigator, .iw-meme-checkin) {
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-size: 13.5px;
+    line-height: 1.35;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow-wrap: break-word;
+    word-break: normal;
+    overflow-x: clip;
+    overflow-y: visible;
+}
+
+/* 1. Синий экран смерти (BSOD) */
+.iw-meme-bsod {
+    border-radius: 6px;
+    padding: 16px 16px 14px;
+    background: #0078d7;
+    color: #fff;
+    display: grid;
+    gap: 8px;
+}
+.iw-mbsd-face {
+    font-size: 42px;
+    font-weight: 300;
+    line-height: 1;
+    padding-right: 28px;
+}
+.iw-mbsd-title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.32;
+}
+.iw-mbsd-txt {
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, .92);
+}
+.iw-mbsd-pct {
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.iw-mbsd-foot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 2px;
+}
+.iw-mbsd-qr {
+    width: 42px;
+    height: 42px;
+    flex: none;
+    border-radius: 2px;
+}
+.iw-mbsd-foot div {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+.iw-mbsd-foot small {
+    font-size: 11px;
+    color: rgba(255, 255, 255, .86);
+}
+.iw-mbsd-foot b {
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font-size: 12px;
+    letter-spacing: .03em;
+    color: #fff;
+}
+
+/* 2. «Кто хочет стать миллионером?» */
+.iw-meme-millionaire {
+    border-radius: 12px;
+    padding: 12px 12px 13px;
+    background: radial-gradient(circle at 50% 10%, #1d3272, #070d24 85%);
+    color: #fff;
+    border: 1.5px solid #5982db;
+    display: grid;
+    gap: 9px;
+}
+.iw-mmil-top {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-right: 36px;
+    font-size: 11px;
+    color: #c8d7ff;
+}
+.iw-mmil-life {
+    display: inline-flex;
+    gap: 4px;
+    flex: none;
+}
+.iw-mmil-life i {
+    font-style: normal;
+    padding: 2px 6px;
+    border-radius: 999px;
+    border: 1px solid #7aa2ff;
+    background: rgba(14, 24, 64, .85);
+    color: #eef3ff;
+    font-size: 10px;
+    font-weight: 700;
+}
+.iw-mmil-q {
+    padding: 10px 12px;
+    border-radius: 999px;
+    background: #0a1438;
+    border: 1.5px solid #7aa2ff;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 700;
+}
+.iw-mmil-opts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 7px;
+}
+.iw-mmil-opt {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 7px 11px;
+    border-radius: 14px;
+    background: #0b163b;
+    border: 1.5px solid #5982db;
+    font-size: 12.5px;
+    min-width: 0;
+}
+.iw-mmil-opt b {
+    color: #ffbe3b;
+    flex: none;
+}
+.iw-mmil-opt.iw-on {
+    background: linear-gradient(180deg, #ff9f1c, #d97706);
+    border-color: #ffe08a;
+    color: #160c02;
+    font-weight: 700;
+}
+.iw-mmil-opt.iw-on b {
+    color: #160c02;
+}
+@media (max-width: 420px) {
+    .iw-mmil-opts {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* 3. «Поле чудес» */
+.iw-meme-polechudes {
+    border-radius: 12px;
+    padding: 12px 12px 11px;
+    background: radial-gradient(circle at 50% 0%, #1a4d9c, #0c2654 88%);
+    color: #fff;
+    border: 1.5px solid #4c82d6;
+    display: grid;
+    gap: 9px;
+    text-align: center;
+}
+.iw-mpol-sec {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-right: 34px;
+    font-size: 12px;
+    color: #ffe066;
+}
+.iw-mpol-q {
+    font-size: 13px;
+    color: #eef3ff;
+}
+.iw-mpol-board {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 2px;
+}
+.iw-mpol-cell {
+    display: grid;
+    place-items: center;
+    min-width: 28px;
+    height: 34px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: #fff;
+    color: #0b2452;
+    border: 2px solid #9ec2ff;
+    font-size: 16px;
+    font-weight: 900;
+    box-shadow: 0 2px 0 rgba(0, 0, 0, .3);
+}
+.iw-mpol-cell.iw-mpol-gold {
+    background: #ffd43b;
+    border-color: #fff3bf;
+    color: #211500;
+}
+.iw-mpol-gap {
+    display: inline-block;
+    width: 10px;
+}
+.iw-mpol-host {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: rgba(6, 17, 41, .52);
+    font-size: 12.5px;
+    font-style: italic;
+    color: #f3f6ff;
+    text-align: left;
+}
+.iw-mpol-stache {
+    width: 30px;
+    height: 14px;
+    flex: none;
+    color: #e9ecef;
+}
+
+/* 4. Карточка фильма (Кинопоиск) */
+.iw-meme-kinopoisk {
+    border-radius: 12px;
+    padding: 12px 13px;
+    background: #141414;
+    color: #f5f5f5;
+    border: 1px solid #2e2e2e;
+    display: grid;
+    gap: 8px;
+}
+.iw-mkin-head {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-right: 36px;
+}
+.iw-mkin-poster {
+    width: 44px;
+    height: 52px;
+    flex: none;
+    border-radius: 6px;
+    background: linear-gradient(155deg, #ff5f00, #9c2b00);
+    color: #fff;
+    display: grid;
+    place-items: center;
+}
+.iw-mkin-poster svg {
+    width: 28px;
+    height: 25px;
+}
+.iw-mkin-meta {
+    flex: 1 1 120px;
+    min-width: 0;
+    display: grid;
+    gap: 3px;
+}
+.iw-mkin-meta b {
+    font-size: 15px;
+    font-weight: 800;
+    color: #fff;
+}
+.iw-mkin-meta small {
+    font-size: 11.5px;
+    color: #b5b5b5;
+}
+.iw-mkin-rate {
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    flex: none;
+}
+.iw-mkin-good {
+    background: #2f9e44;
+    color: #fff;
+}
+.iw-mkin-mid {
+    background: #f08c00;
+    color: #140c00;
+}
+.iw-mkin-bad {
+    background: #e03131;
+    color: #fff;
+}
+.iw-mkin-tag {
+    padding-left: 9px;
+    border-left: 3px solid #ff6b00;
+    font-size: 12.5px;
+    font-style: italic;
+    color: #ffd8b5;
+}
+.iw-mkin-rev {
+    font-size: 12.5px;
+    color: #e2e2e2;
+    background: #1f1f1f;
+    padding: 8px 10px;
+    border-radius: 8px;
+}
+
+/* 5. Антивирус: обнаружена угроза */
+.iw-meme-antivirus {
+    border-radius: 10px;
+    overflow: hidden;
+    background: #fff;
+    color: #1f2428;
+    border: 1.5px solid #c92a2a;
+}
+.iw-mant-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 9px 40px 8px 11px;
+    background: linear-gradient(95deg, #9c1616, #d92d20);
+    color: #fff;
+    font-size: 11.5px;
+    letter-spacing: .04em;
+}
+.iw-mant-head svg {
+    width: 18px;
+    height: 19px;
+    flex: none;
+}
+.iw-mant-head i {
+    margin-left: auto;
+    font-style: normal;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, .28);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+}
+.iw-mant-body {
+    padding: 11px 12px 12px;
+    display: grid;
+    gap: 8px;
+}
+.iw-mant-file {
+    padding: 7px 9px;
+    border-radius: 6px;
+    background: #fff5f5;
+    border: 1px solid #ffc9c9;
+    font-size: 13px;
+}
+.iw-mant-file small {
+    color: #7f1d1d;
+}
+.iw-mant-file b {
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    color: #a61e1e;
+}
+.iw-mant-txt {
+    font-size: 12.5px;
+    color: #374151;
+}
+.iw-mant-btns {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 7px;
+}
+.iw-mant-btns span {
+    padding: 5px 12px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #f1f5f9;
+    color: #1e293b;
+    font-size: 12px;
+    font-weight: 700;
+}
+.iw-mant-btns .iw-mant-pri {
+    background: #c92a2a;
+    border-color: #9c1616;
+    color: #fff;
+}
+
+/* 6. Навигатор: маршрут перестроен */
+.iw-meme-navigator {
+    border-radius: 14px;
+    overflow: hidden;
+    background: #171c22;
+    color: #f1f5f9;
+    border: 1.5px solid #2b8a3e;
+}
+.iw-mnav-turn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 40px 10px 12px;
+    background: #237a3b;
+    color: #fff;
+}
+.iw-mnav-turn svg {
+    width: 30px;
+    height: 30px;
+    flex: none;
+}
+.iw-mnav-turn b {
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1.25;
+}
+.iw-mnav-body {
+    padding: 10px 12px 12px;
+    display: grid;
+    gap: 7px;
+}
+.iw-mnav-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.iw-mnav-head b {
+    font-size: 13.5px;
+    color: #fff;
+}
+.iw-mnav-head i {
+    margin-left: auto;
+    font-style: normal;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #ffd43b;
+    color: #211800;
+    font-size: 11px;
+    font-weight: 800;
+}
+.iw-mnav-voice {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .08);
+    font-size: 12.5px;
+    color: #dce4ef;
+}
+
+/* 7. Мэр места (чек-ин) */
+.iw-meme-checkin {
+    border-radius: 14px;
+    padding: 12px 13px;
+    background: linear-gradient(155deg, #fff8eb, #fff);
+    color: #1f2430;
+    border: 1.5px solid #f08c00;
+    display: grid;
+    gap: 7px;
+}
+.iw-mchk-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-right: 34px;
+    color: #c25900;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .07em;
+}
+.iw-mchk-head svg {
+    width: 17px;
+    height: 20px;
+    flex: none;
+}
+.iw-mchk-where {
+    font-size: 14.5px;
+    line-height: 1.32;
+    color: #1b2230;
+}
+.iw-mchk-where span {
+    font-weight: 800;
+    color: #0b4f8a;
+}
+.iw-mchk-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #fff3bf;
+    border: 1px solid #f08c00;
+    color: #663c00;
+    font-size: 12px;
+    font-weight: 800;
+    max-width: 100%;
+    justify-self: start;
+}
+.iw-mchk-txt {
+    font-size: 12.5px;
+    color: #3f4756;
+    font-style: italic;
 }

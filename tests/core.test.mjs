@@ -176,7 +176,7 @@ test('желания и страхи не переписываются кажд�
     m = st.characters['Марк'];
     assert.ok(m.moodlets.some(x => x.emotion === 'потрясение' && x.weight === 'deep' && x.why.includes('Лида')));
     assert.deepEqual(m.fears.map(f => f.text + ':' + f.status), ['Что Лида узнает:realized', 'Потерять работу:active', 'Тюрьма:active']);
-    assert.ok(buildInjection(st, all, 'Ева').includes('только что сбылось'));
+    assert.ok(buildInjection(st, all, 'Ева').includes('fear just came true'));
     for (let i = 0; i < 2; i++) st = applyAnalysis(st, one({ name: 'Марк', fears: [] }), all).state;
     assert.ok(st.characters['Марк'].fears.some(f => f.status === 'realized'), 'ещё видно');
     st = applyAnalysis(st, one({ name: 'Марк', fears: [] }), all).state;
@@ -207,9 +207,9 @@ test('подсказка основной модели без мимолётны
     }), all, {});
     const text = buildInjection(state, all, 'Ева');
     // главное настроение — по самой весомой эмоции, как в «Симс»: сильное горе перевешивает тревогу
-    assert.ok(text.includes('Марк: сейчас подавлен; на душе: горе (сильно) — смерть отца; тревога — письмо'));
+    assert.ok(text.includes('Марк: mood: подавлен; feeling: горе (strong) — смерть отца; тревога — письмо'));
     assert.ok(!text.includes('скука'));
-    assert.ok(text.includes('отношение к игроку (Ева): +1 из 3 — доверяет'));
+    assert.ok(text.includes('attitude toward player (Ева): +1/3 — доверяет'));
     assert.ok(buildInjection(state, all, 'Ева', 'all').includes('скука'));
     assert.ok(!buildInjection(state, all, 'Ева', 'strong').includes('тревога'));
     assert.ok(!buildInjection(state, all, 'Ева', 'none').includes('горе'));
@@ -808,14 +808,14 @@ test('блоки сворачиваются: у свёрнутого тольк�
 test('притяжение попадает в чат своей подсказкой и выключается', () => {
     const st = applyAnalysis(emptyState(), one({ name: 'Марк', mood: 'спокоен', turn_ons: ['рыжие'], turn_offs: ['лживые'], impression: { label: 'x', score: 1 }, chem: { level: 'good' } }), all).state;
     const t = buildAttrInjection(st, 'Ева', 'strong', { mode: 'always' });
-    assert.ok(t.includes('привлекает: рыжие') && t.includes('отталкивает: лживые') && t.includes('тянет друг к другу') && t.includes('заметно'));
+    assert.ok(t.includes('turn-ons: рыжие') && t.includes('turn-offs: лживые') && t.includes('drawn to each other') && t.includes('clearly'));
     assert.equal(buildAttrInjection(st, 'Ева', 'none'), '');
     // по ключам: совместимость всегда, вкусы — только когда тема всплыла
     const quiet = buildAttrInjection(st, 'Ева', 'strong', { recent: 'Они молча смотрели в окно.' });
-    assert.ok(quiet.includes('тянет друг к другу') && !quiet.includes('рыжие') && !quiet.includes('лживые'));
+    assert.ok(quiet.includes('drawn to each other') && !quiet.includes('рыжие') && !quiet.includes('лживые'));
     const hits = [];
     const hair = buildAttrInjection(st, 'Ева', 'strong', { recent: 'Ева поправила рыжую прядь и соврала, что не устала.', hits });
-    assert.ok(hair.includes('привлекает: рыжие') && hair.includes('отталкивает: лживые'));
+    assert.ok(hair.includes('turn-ons: рыжие') && hair.includes('turn-offs: лживые'));
     assert.deepEqual(hits.map(h => h.tag), ['рыжие', 'лживые']);
     assert.ok(quiet.length < t.length);
 });
@@ -903,11 +903,12 @@ test('часы сцены: отметки, таймскипы, шаг, праз�
     const ans = C.parseCalendarAnswer({ calendar: { type: 'real', holidays: [{ name: 'Хэллоуин', month: 10, day: 31 }] }, now: { date: '1996-10-08', time: '02:50' } });
     assert.equal(ans.calendar.type, 'greg');
     assert.deepEqual([ans.now.y, ans.now.m, ans.now.d, ans.now.h], [1996, 10, 8, 2]);
-    assert.ok(C.clockInjection(g, t0, { lastSkip: 4320 }).includes('прошло 3 дня'));
+    assert.ok(C.clockInjection(g, t0, { lastSkip: 4320 }).includes('Elapsed since last scene: 3 days.'));
     // возраст идёт по часам сцены: прошло 10 лет — персонаж на 10 лет старше, чем в карточке
     assert.equal(C.ageNow(g, { y: 2006, m: 10, d: 8 }, { ageAt: { age: 27, y: 1996, m: 10, d: 8 } }), 37);
     assert.equal(C.ageNow(g, { y: 1996, m: 10, d: 8 }, { born: { d: 20, m: 8, y: 1969 } }), 27);
     assert.ok(C.clockInjection(g, { y: 2006, m: 10, d: 8, h: 12, mi: 0 }, { people: [{ name: 'Ева', born: { d: 20, m: 8, y: 1969 } }] }).includes('Ева — 37'));
+    assert.ok(C.clockInjection(g, t0, { lastSkip: 4320, lang: 'ru' }).includes('прошло 3 дня'));
 });
 
 test('общий кошелёк: монеты за успехи всех, в том числе персоны', () => {
@@ -1066,9 +1067,9 @@ test('связка с Love Score', () => {
     assert.ok(loveFor(love, 'Martha'));
     let { state } = applyAnalysis(emptyState(), one({ name: 'Роберт', mood: 'спокоен', impression: { label: 'странная', score: 0, why: 'x', now: 'тянет к ней' } }), all, {});
     const inj = buildInjection(state, all, 'Эвелин', 'medium', { love });
-    assert.ok(!inj.includes('из 3'));
+    assert.ok(!inj.includes('/3'));
     assert.ok(inj.includes('тянет к ней'));
-    assert.ok(buildInjection(state, all, 'Эвелин').includes('из 3'));
+    assert.ok(buildInjection(state, all, 'Эвелин').includes('/3'));
     const up = buildUserPrompt({ love, userName: 'Эвелин', botName: 'Роберт' }, state, all);
     assert.ok(up.includes('Love Score') && up.includes('54 из 100, романтика'));
     assert.ok(!cleanMessageText('Привет <!-- [LOVE_SCORE:47:признание > всё] --> мир').includes('LOVE'));
@@ -1081,7 +1082,7 @@ test('подарки от персонажа и лавка персоны', () =
     assert.equal(ch.buffs[0].kind, 'gift');
     const later = decayState(st, 3);
     assert.equal(later.characters.r.buffs.length, 1);
-    assert.ok(C2.buildBuyInjection(st, 'Эвелин').includes('получатель — Эвелин'));
+    assert.ok(C2.buildBuyInjection(st, 'Эвелин').includes('recipient: Эвелин'));
     const up = buildUserPrompt({ userName: 'Эвелин', botName: 'Роберт' }, st, all);
     assert.ok(up.includes('gift_pending'));
     assert.ok(buildSystemPrompt(DEFAULT_SETTINGS, { userName: 'Эвелин', botName: 'Роберт', hasGifts: true, trackNames: [], mainNames: ['Роберт'] }).includes('gift_given'));
@@ -1109,8 +1110,10 @@ test('обрыв ответа: хвост после закрытого JSON —
 test('думающие модели: новые версии тоже получают место на размышления', () => {
     const s = mergeSettings({ budgetCap: 20000 });
     const plain = responseBudget(s, { kind: 'chat', mains: 1, model: 'mistral-large-4' });
-    for (const m of ['google/gemini-4-argon', 'google/gemini-3.8-flash', 'z-ai/glm-5.3', 'deepseek/deepseek-v4-pro', 'moonshotai/kimi-k3', 'x-ai/grok-4.1'])
+    for (const m of ['google/gemini-4-argon', 'google/gemini-3.8-flash', 'deepseek/deepseek-v4-pro', 'moonshotai/kimi-k3', 'x-ai/grok-4.1'])
         assert.ok(responseBudget(s, { kind: 'chat', mains: 1, model: m }) > plain, m);
+    assert.equal(responseBudget(s, { kind: 'chat', mains: 1, model: 'z-ai/glm-5.3' }), plain, 'GLM low: без наценки на размышления');
+    assert.ok(responseBudget(mergeSettings({ budgetCap: 20000, thinking: 'medium' }), { kind: 'chat', mains: 1, model: 'z-ai/glm-5.3' }) > plain, 'GLM medium: с наценкой на размышления');
 });
 
 test('свёрнутые блоки: развёрнутые «Хочет / Боится» не уезжают наверх', () => {
@@ -1199,10 +1202,10 @@ test('брак и дети: заполняются один раз, меняют
     assert.equal(state.characters[k].life.marry, 'maybe');
     // к месту — только когда в сообщениях тема брака и детей
     const quiet = buildAttrInjection(state, 'Ева', 'medium', { mode: 'keys', recent: 'Они пили чай.' });
-    assert.ok(!quiet.includes('брак'));
+    assert.ok(!quiet.includes('marriage & kids'));
     const hits = [];
     const talk = buildAttrInjection(state, 'Ева', 'medium', { mode: 'keys', recent: 'А ты хочешь детей?', hits });
-    assert.ok(talk.includes('взгляды на брак и детей'));
+    assert.ok(talk.includes('marriage & kids:'));
     assert.equal(hits[0].side, 'life');
     const html = renderPanel({ state, settings: DEFAULT_SETTINGS, theme: 'diary', view: 'main:' + k, mains: [k], npcKeys: [] });
     assert.ok(html.includes('iw-b-life') && html.includes('data-iw-life="marry"'));
@@ -1284,10 +1287,10 @@ test('сквозной: лавка, баффы, событие, подарок, 
     assert.equal(state.purse, 110);
     let inj = buildInjection(state, all, 'Ева', 'medium', { mains: ['Марк'] });
     const shop = C2.buildBuyInjection(state, 'Ева');
-    assert.ok(shop.includes('сейчас действует: смелее с игроком (ещё 3 ответа)'));
-    assert.ok(shop.includes('В ЭТОМ ответе обязательно происходит: приходит письмо'));
-    assert.ok(shop.includes('(получатель — Ева): «Брошь»'));
-    assert.ok(inj.includes('кто они друг другу'));
+    assert.ok(shop.includes('Active effect on Марк: смелее с игроком (3 replies left)'));
+    assert.ok(shop.includes('MUST happen in THIS reply: приходит письмо'));
+    assert.ok(shop.includes('(recipient: Ева): "Брошь"'));
+    assert.ok(inj.includes('relationship:'));
     // через один ответ событие ушло, бафф ещё держится, подарок ждёт вручения
     state = decayState(state, 1);
     const c2 = state.characters[mk];
@@ -1472,7 +1475,7 @@ test('лавка: можно сразу несколько подарков, с�
     assert.equal(c.buffs.length, 6);
     assert.equal(st.purse, 440);
     const t = C2.buildBuyInjection(st, 'Ева');
-    for (const w of ['Кольцо', 'Брошь', 'начинается гроза', 'приглашение на бал', 'смелее обычного', 'везёт', 'В ЭТОМ ответе']) assert.ok(t.includes(w), w);
+    for (const w of ['Кольцо', 'Брошь', 'начинается гроза', 'приглашение на бал', 'смелее обычного', 'везёт', 'THIS reply']) assert.ok(t.includes(w), w);
     // после одного ответа: события прошли, подарки ждут вручения, длинный эффект ещё действует
     const after = C2.decayState(st, 1);
     const kinds = after.characters.m.buffs.map(b => b.id).sort();

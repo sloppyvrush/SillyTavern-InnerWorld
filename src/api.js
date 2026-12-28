@@ -144,10 +144,14 @@ export function stripRejectedParams(body, paramsOrKey) {
 
 export function geminiThinkingConfig(level, model, maxTokens) {
     if (!level || level === 'chat') return null;
+    const cleanModel = String(model || '').trim().replace(/^models\//i, '');
+    const isG3Plus = /^gemini-(?:[3-9]|\d{2,})(?:[^0-9]|$)/i.test(cleanModel);
+    if (level === 'off' || level === 'none') {
+        return isG3Plus ? { thinkingLevel: 'minimal' } : { thinkingBudget: 0 };
+    }
     const budget = { low: 1024, medium: 4096, high: 12000 }[level];
     if (!budget) return null;
-    const cleanModel = String(model || '').trim().replace(/^models\//i, '');
-    if (/^gemini-(?:[3-9]|\d{2,})(?:[^0-9]|$)/i.test(cleanModel)) return { thinkingLevel: level };
+    if (isG3Plus) return { thinkingLevel: level };
     const cap = Math.floor((Number(maxTokens) || 0) / 2);
     if (cap <= 0) return null;
     return { thinkingBudget: Math.min(budget, cap) };
@@ -228,7 +232,7 @@ async function readSse(res, onData) {
 
 // onText(весь текст на сейчас, размышления на сейчас) — если передан, ответ идёт потоком.
 export async function chatRequest(s, system, user, maxTokens, fetchImpl = fetch, onText = null) {
-    const reasoningFields = thinkingBodyFor(s.thinking, s.apiKind);
+    const reasoningFields = thinkingBodyFor(s.thinking, s.apiKind, s.apiModel);
     const key = cleanKey(s.apiKey);
     const base = baseUrl(s);
     const cacheKey = rejectedParamCacheKey(s, base);

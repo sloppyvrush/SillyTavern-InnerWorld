@@ -494,8 +494,9 @@ function narrativeOnly(text) {
     return String(text || '')
         .replace(/«[^»]*»/g, ' ')
         .replace(/“[^”]*”/g, ' ')
+        .replace(/„[^“”\n]*[“”]/g, ' ')
         .replace(/"[^"\n]*"/g, ' ')
-        .replace(/(^|\n)\s*[—–-]\s[^\n]*/g, '$1');
+        .replace(/(^|\n)[\t >*_~]*[—–-]\s+[^\n]*/g, '$1');
 }
 
 // Время суток, названное в повествовании: «вечером», «утром», «днём», «ночью» (первое по тексту).
@@ -513,8 +514,10 @@ export function partWordHour(text) {
 // Будущее время или модальный план в той же фразе: это план/мысль, а не скачок времени.
 const FUTURE_RE = /(исполнит|будет|будут|состоит|наступит|приедет|приедут|начнет|начнется|закончит|вернется|вернет|уедет|придет|придется|планир|собира|обеща|надо|нужно|долж|пора|успе|смож|хот|захоч|постара|наде|will |going to|have to|need to|must |should |want to|plan to)/;
 const PAST_RU_RE = /(^|[^а-я])[а-я]{2,}(?:л|ла|ло|ли|лся|лась|лись)(?=[^а-я]|$)/;
-const BACKSTORY_BEFORE_RE = /(?:с\s+тех\s+пор|с\s+момента|со\s+дня|с\s+того\s+дня|с\s+тех\s+времени|тогда\s+уже)\s*$/;
-const BACKSTORY_AFTER_RE = /^\s*(?:,\s*как(?=$|[^а-яёa-z])|(?:^|[^а-яёa-z])с\s+тех\s+пор(?=$|[^а-яёa-z])|(?:^|[^а-яёa-z])с\s+момента(?=$|[^а-яёa-z]))/;
+const BACKSTORY_BEFORE_RE = /(?:(?:^|[^а-яa-z])(?:с\s+тех\s+пор|с\s+момента|со?\s+дня|с\s+того\s+(?:дня|вечера|утра|года|момента|раза)|с\s+той\s+(?:ночи|встречи|ссоры|поры|весны|осени|зимы)|с\s+тех\s+времен\w*|со\s+времен\w*|тогда\s+уже|за\s+эти|все\s+эти|что|будто|словно|якобы|как\s+будто|казалось|кажется|чудилось|ощущение|мысль|понима\w*|помн\w*|знал\w*|знает|осозна\w*|верил\w*|верится|забыл\w*|вспомн\w*|дума\w*|счита\w*|даже|хотя|хоть|пусть|пускай|ведь|неужели|разве|и\s+вот|вот\s+и|и\s+теперь|теперь|сейчас|сегодня|впервые))\s*,?\s*$/;
+const BACKSTORY_AFTER_RE = /^\s*(?:,\s*)?(?:как(?=$|[^а-яёa-z])|(?:^|[^а-яёa-z])(?:с\s+тех\s+пор|с\s+момента|со?\s+дня|с\s+того|с\s+той|с\s+их|с\s+его|с\s+ее|с\s+наш\w*|со\s+времен\w*|со\s+свадьб\w*|с\s+развод\w*|с\s+расставан\w*|с\s+разрыв\w*|после|без\s+(?:нее|него|них|тебя|меня|нас|вас)|врозь|порознь|разлук\w*)(?=$|[^а-яёa-z]))/;
+const RETRO_AFTER_RE = /(?:,\s*(?:но|а|однако|только|да\s+только|хотя|хоть)\s|(?:^|[^а-яёa-z])(?:все\s+еще|все\s+так\s+же|по-прежнему|до\s+сих\s+пор|так\s+и\s+не|ничуть\s+не|снова)(?=$|[^а-яёa-z]))/;
+const SCENE_DIVIDER_RE = /(?:^|\n)\s*(?:\*\s*\*\s*\*+|-{3,}|_{3,}|═{3,}|[⁂✦◆❖]+)\s*$/;
 
 // Границы текущей клаузы вокруг совпадения: чтобы планы в соседнем предложении (или до «, но ») не мешали скачку.
 function skipClause(t, index, len) {
@@ -523,18 +526,48 @@ function skipClause(t, index, len) {
     const preSent = sentBreak >= 0 ? preRaw.slice(sentBreak + 1) : preRaw;
     const conj = preSent.match(/^[\s\S]*,\s+(?:а|но|однако|зато|и\s+уже)\s+/);
     const before = conj ? preSent.slice(conj[0].length) : preSent;
-    const postRaw = t.slice(index + len, index + len + 90).split(/[.!?…\n;]/)[0];
+    const tailFull = t.slice(index + len, index + len + 180);
+    const endM = /[.!?…\n;]/.exec(tailFull);
+    const postSent = endM ? tailFull.slice(0, endM.index) : tailFull;
+    const endCh = endM ? endM[0] : '';
+    const postRaw = postSent.slice(0, 90);
     const postConj = postRaw.search(/,\s+(?:а|но|однако|потом|затем)\s+/);
     const after = postConj >= 0 ? postRaw.slice(0, postConj) : postRaw;
     const startOk = /(?:^\s*|[.!?…»"*_)\n—–]\s*)$/.test(t.slice(Math.max(0, index - 20), index));
-    return { before, after, full: before + t.slice(index, index + len) + after, startOk };
+    return { before, after, postSent, isQuestion: endCh === '?', full: before + t.slice(index, index + len) + after, startOk };
 }
 
-// Возвращает самый большой найденный скачок: { add: минуты } или { at: час, next: true|false, same?: true }.
-export function findSkip(text) {
+function atSceneBreak(t, index) {
+    const head = t.slice(0, index);
+    if (head.replace(/[\s*_~`#>«»"()—–-]/g, '').length <= 12) return true;
+    return SCENE_DIVIDER_RE.test(head.replace(/[\s*_~`]+$/, ''));
+}
+
+function monthsOf(n, u) {
+    if (/^(?:месяц|month)/i.test(u)) return Math.round(n);
+    if (/^(?:год|лет|year)/i.test(u)) return Math.round(n * 12);
+    return 0;
+}
+
+// Время суток рядом со скачком (само предложение и следующее), чтобы далёкое «с утра» не сбивало час.
+function skipLocalTod(t, index, len) {
+    const tail = t.slice(index + len, index + len + 140);
+    const sents = tail.split(/[.!?…\n;]+/);
+    const local = sents.slice(0, 2).join(' ').slice(0, 120);
+    return partWordHour(local);
+}
+
+// Возвращает самый большой найденный скачок: { add: минуты, months? } или { at: час, next: true|false, same?: true }.
+export function findSkip(text, { withTod = false } = {}) {
     const t = ' ' + narrativeOnly(plainForClock(text)).toLowerCase().replace(/ё/g, 'е') + ' ';
     let best = null;
-    const take = (cand, size) => { if (!best || size > best.size) best = Object.assign({ size }, cand); };
+    const take = (cand, size, idx = -1, len = 0) => {
+        if (!best || size > best.size) {
+            const tod = withTod && idx >= 0 ? skipLocalTod(t, idx, len) : null;
+            best = Object.assign({ size, tod }, cand);
+        }
+    };
+    const isRetro = c => c.isQuestion || BACKSTORY_BEFORE_RE.test(c.before) || BACKSTORY_AFTER_RE.test(c.postSent) || RETRO_AFTER_RE.test(c.postSent);
     const clauseOk = re => {
         let m;
         while ((m = re.exec(t))) {
@@ -544,30 +577,38 @@ export function findSkip(text) {
         return false;
     };
     let r;
-    // «через два дня» и «два часа спустя» — скачок, только если с него начинается предложение (или дальше прошедшее время) и это не план на будущее
+    // «через два дня» и «два часа спустя» — скачок, только если с него начинается предложение (или дальше прошедшее время) и это не план на будущее/ретроспектива
     const re1 = new RegExp(`(?:через|спустя|after)\\s+(?:${NUM_RE}\\s+)?(?:с\\s+)?${UNIT_RE}`, 'g');
     while ((r = re1.exec(t))) {
         const c = skipClause(t, r.index, r[0].length);
-        if (FUTURE_RE.test(c.full)) continue;
+        if (FUTURE_RE.test(c.full) || isRetro(c)) continue;
         if (!c.startOk && !PAST_RU_RE.test(c.after)) continue;
-        const v = numOf(r[1]) * unitMin(r[2]);
-        take({ add: v }, v);
+        const n = numOf(r[1]);
+        const v = n * unitMin(r[2]);
+        if (v >= 43200 && !atSceneBreak(t, r.index)) continue;
+        const months = monthsOf(n, r[2]);
+        take(months >= 1 ? { add: v, months } : { add: v }, v, r.index, r[0].length);
     }
     const re2 = new RegExp(`(?:${NUM_RE}\\s+)?${UNIT_RE}\\s+(?:спустя|later)`, 'g');
     while ((r = re2.exec(t))) {
         const c = skipClause(t, r.index, r[0].length);
-        if (FUTURE_RE.test(c.full)) continue;
+        if (FUTURE_RE.test(c.full) || isRetro(c)) continue;
         if (!c.startOk && !PAST_RU_RE.test(c.after)) continue;
-        const v = numOf(r[1]) * unitMin(r[2]);
-        take({ add: v }, v);
+        const n = numOf(r[1]);
+        const v = n * unitMin(r[2]);
+        if (v >= 43200 && !atSceneBreak(t, r.index)) continue;
+        const months = monthsOf(n, r[2]);
+        take(months >= 1 ? { add: v, months } : { add: v }, v, r.index, r[0].length);
     }
     const re3 = new RegExp(`прош(?:ло|ла|ел|ли)\\s+(?:еще\\s+|целых\\s+|почти\\s+)?(?:${NUM_RE}\\s+)?${UNIT_RE}`, 'g');
     while ((r = re3.exec(t))) {
         const c = skipClause(t, r.index, r[0].length);
-        if (FUTURE_RE.test(c.full)) continue;
-        if (BACKSTORY_BEFORE_RE.test(c.before) || BACKSTORY_AFTER_RE.test(c.after)) continue;
-        const v = numOf(r[1]) * unitMin(r[2]);
-        take({ add: v }, v);
+        if (FUTURE_RE.test(c.full) || isRetro(c) || !c.startOk) continue;
+        const n = numOf(r[1]);
+        const v = n * unitMin(r[2]);
+        if (v >= 43200 && !atSceneBreak(t, r.index)) continue;
+        const months = monthsOf(n, r[2]);
+        take(months >= 1 ? { add: v, months } : { add: v }, v, r.index, r[0].length);
     }
     if (clauseOk(/(?:через|спустя)\s+полчаса|полчаса\s+спустя|half an hour later/g)) take({ add: 30 }, 30);
     if (clauseOk(/(?:через|спустя)\s+четверть\s+часа/g)) take({ add: 15 }, 15);
@@ -578,14 +619,22 @@ export function findSkip(text) {
     if (clauseOk(/(?:той же|этой же|этой)\s+ночью|к ночи|that night/g)) take({ at: 23, same: true }, 60);
     if (clauseOk(/к утру|под утро/g)) take({ at: 6 }, 60);
     if (!best) return null;
+    const tod = best.tod;
     delete best.size;
+    delete best.tod;
     // скачки больше 20 лет — скорее всего не про сцену
     if (best.add && best.add > 525600 * 20) return null;
+    if (withTod && tod !== null && tod !== undefined) best.tod = tod;
     return best;
 }
 
 export function applySkip(cal, t, skip) {
     if (!skip) return t;
+    if (skip.months && cal && cal.type !== 'days' && t && t.y !== undefined && t.m !== undefined) {
+        const nm = shiftMonth(cal, int(t.y), int(t.m), skip.months);
+        const d = Math.min(int(t.d, 1), monthDays(cal, nm.y, nm.m));
+        return normTime(cal, { y: nm.y, m: nm.m, d, h: int(t.h), mi: int(t.mi) });
+    }
     if (skip.add) return addMinutes(cal, t, skip.add);
     if (skip.at !== undefined) return atHour(cal, t, skip.at, { nextDay: !!skip.next, sameDay: !!skip.same });
     return t;
@@ -650,21 +699,18 @@ export function advance(cal, cur, texts, { step = 5, pace = 'normal' } = {}) {
     if (!cur) return null;
     let skip = null;
     for (const tx of all) {
-        const s = findSkip(tx);
+        const s = findSkip(tx, { withTod: true });
         if (!s) continue;
         const a = applySkip(cal, cur, s);
         const size = toMinutes(cal, a) - toMinutes(cal, cur);
         if (!skip || size > skip.size) skip = { t: a, size, raw: s };
     }
     if (skip && skip.size > 0) {
-        // «прошло два дня. Вечером…» — после скачка по длительности ставим названное время суток на целевой день
-        if (skip.size >= 1440 && skip.raw && skip.raw.at === undefined && !findStamp(botText, cal)) {
-            const tod = partWordHour(all.join('\n'));
-            if (tod !== null) {
-                const at = normTime(cal, Object.assign({}, skip.t, { h: tod, mi: 0 }));
-                const size = toMinutes(cal, at) - toMinutes(cal, cur);
-                if (size > 0) return { t: at, why: 'skip', size };
-            }
+        // «прошло два дня. Вечером…» — берём время суток только рядом со скачком, а не из далёкого абзаца
+        if (skip.size >= 1440 && skip.raw && skip.raw.at === undefined && skip.raw.tod !== undefined && !findStamp(botText, cal)) {
+            const at = normTime(cal, Object.assign({}, skip.t, { h: skip.raw.tod, mi: 0 }));
+            const size = toMinutes(cal, at) - toMinutes(cal, cur);
+            if (size > 0) return { t: at, why: 'skip', size };
         }
         return { t: skip.t, why: 'skip', size: skip.size };
     }
@@ -878,23 +924,80 @@ export function seasonOf(cal, t) {
 
 // ---------- Подсказка основной модели ----------
 
-export function clockInjection(cal, t, { people = [], lastSkip = 0, lang = 'ru' } = {}) {
+const WEEKDAYS_EN_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const MONTHS_EN_CAP = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function partOfDayEn(h) {
+    h = int(h);
+    if (h < 5) return 'night';
+    if (h < 7) return 'early morning';
+    if (h < 12) return 'morning';
+    if (h < 17) return 'afternoon';
+    if (h < 22) return 'evening';
+    return 'late evening';
+}
+function fmtSpanEn(min) {
+    const m = Math.abs(Math.round(min));
+    const pl = (n, s) => `${n} ${s}${n === 1 ? '' : 's'}`;
+    if (m < 60) return `${m} min`;
+    if (m < 1440) return pl(Math.round(m / 60), 'hour');
+    if (m < 10080 * 2) return pl(Math.round(m / 1440), 'day');
+    if (m < 43200 * 2) return pl(Math.round(m / 10080), 'week');
+    if (m < 525600) return pl(Math.round(m / 43200), 'month');
+    return pl(Math.round(m / 525600), 'year');
+}
+function weekdayOfEn(cal, t) {
+    if (!cal || cal.type === 'days') return '';
+    if (cal.type === 'custom') return weekdayOf(cal, t);
+    const i = ((dayIndex(cal, t) + 3) % 7 + 7) % 7; // 1 Jan 1970 = Thursday
+    return WEEKDAYS_EN_FULL[i];
+}
+function fmtDateEn(cal, t, { weekday = true, year = true } = {}) {
     if (!cal || !t) return '';
-    const when = cal.type === 'days'
-        ? `${fmtDate(cal, t)} истории, ${fmtTime(t)} — ${partOfDay(t.h)}`
-        : `${fmtDate(cal, t)}, ${fmtTime(t)} — ${partOfDay(t.h)}`;
-    const parts = [`Время сцены: ${when}.`];
+    if (cal.type === 'days') return `Day ${int(t.d, 1)}`;
+    const wd = weekday ? weekdayOfEn(cal, t) : '';
+    const m = int(t.m, 1);
+    const d = int(t.d, 1);
+    const mName = cal.type === 'custom' ? monthName(cal, m, false) : (MONTHS_EN_CAP[m - 1] || '');
+    let s = cal.type === 'custom' ? `${d} ${mName}` : `${mName} ${d}`;
+    if (year && t.y !== undefined) s += `${cal.type === 'greg' ? ', ' + t.y : ', ' + t.y}${cal.era ? ' ' + cal.era : ''}`;
+    return (wd ? wd + ', ' : '') + s;
+}
+function annivTextEn(e) {
+    const n = e.years || 0;
+    return `${e.name}: ${e.months ? '1 month' : `${n} ${n === 1 ? 'year' : 'years'}`} since meeting`;
+}
+
+export function clockInjection(cal, t, { people = [], lastSkip = 0, lang = 'en' } = {}) {
+    if (!cal || !t) return '';
     const ev = upcoming(cal, t, people, 7);
     const today = ev.filter(e => e.inDays === 0);
     const soon = ev.filter(e => e.inDays > 0).slice(0, 3);
-    const evText = e => e.kind === 'birthday' ? `${e.name} — день рождения${e.age ? ` (исполнится ${e.age})` : ''}` : (e.kind === 'anniv' ? annivText(e) : (e.kind === 'canon' && e.who ? `${e.who}: ${e.name}` : e.name));
-    if (today.length) parts.push(`Сегодня: ${today.map(evText).join(', ')}.`);
-    if (soon.length) parts.push(`Скоро: ${soon.map(e => `${evText(e)} — через ${fmtSpan(e.inDays * 1440)}`).join('; ')}.`);
-    if (lastSkip >= 180) parts.push(`С прошлой сцены прошло ${fmtSpan(lastSkip)}.`);
     const ages = (people || []).map(p => ({ name: p.name, age: ageNow(cal, t, p) })).filter(x => x.age !== null && x.age >= 0).slice(0, 10);
-    if (ages.length) parts.push(`Возраст сейчас: ${ages.map(x => `${x.name} — ${x.age}`).join(', ')} (это актуальный возраст на дату сцены — он важнее возраста, написанного в карточке и лорбуке).`);
-    if (cal.type === 'custom') parts.push(`Календарь мира свой${cal.name ? ` («${cal.name}»)` : ''}: месяцы — ${cal.months.map(x => x.name).join(', ')}${cal.weekdays && cal.weekdays.length ? `; дни недели — ${cal.weekdays.join(', ')}` : ''}.`);
-    parts.push('Это текущие часы сцены — держи их в голове всегда: учитывай время суток, день недели, погоду по сезону и сколько прошло. Если в последних сообщениях время сдвинулось («прошло два дня», «наутро», «через час»), считай уже от новой точки. Время в истории идёт только вперёд.');
+    if (lang === 'ru') {
+        const when = cal.type === 'days'
+            ? `${fmtDate(cal, t)} истории, ${fmtTime(t)} — ${partOfDay(t.h)}`
+            : `${fmtDate(cal, t)}, ${fmtTime(t)} — ${partOfDay(t.h)}`;
+        const parts = [`Время сцены: ${when}.`];
+        const evText = e => e.kind === 'birthday' ? `${e.name} — день рождения${e.age ? ` (исполнится ${e.age})` : ''}` : (e.kind === 'anniv' ? annivText(e) : (e.kind === 'canon' && e.who ? `${e.who}: ${e.name}` : e.name));
+        if (today.length) parts.push(`Сегодня: ${today.map(evText).join(', ')}.`);
+        if (soon.length) parts.push(`Скоро: ${soon.map(e => `${evText(e)} — через ${fmtSpan(e.inDays * 1440)}`).join('; ')}.`);
+        if (lastSkip >= 180) parts.push(`С прошлой сцены прошло ${fmtSpan(lastSkip)}.`);
+        if (ages.length) parts.push(`Возраст сейчас: ${ages.map(x => `${x.name} — ${x.age}`).join(', ')} (это актуальный возраст на дату сцены — он важнее возраста, написанного в карточке и лорбуке).`);
+        if (cal.type === 'custom') parts.push(`Календарь мира свой${cal.name ? ` («${cal.name}»)` : ''}: месяцы — ${cal.months.map(x => x.name).join(', ')}${cal.weekdays && cal.weekdays.length ? `; дни недели — ${cal.weekdays.join(', ')}` : ''}.`);
+        parts.push('Это текущие часы сцены — держи их в голове всегда: учитывай время суток, день недели, погоду по сезону и сколько прошло. Если в последних сообщениях время сдвинулось («прошло два дня», «наутро», «через час»), считай уже от новой точки. Время в истории идёт только вперёд.');
+        return `[${parts.join(' ')}]`;
+    }
+    const when = cal.type === 'days'
+        ? `${fmtDateEn(cal, t)} of the story, ${fmtTime(t)} — ${partOfDayEn(t.h)}`
+        : `${fmtDateEn(cal, t)}, ${fmtTime(t)} — ${partOfDayEn(t.h)}`;
+    const parts = [`Scene time: ${when}.`];
+    const evTextEn = e => e.kind === 'birthday' ? `${e.name}'s birthday${e.age ? ` (turning ${e.age})` : ''}` : (e.kind === 'anniv' ? annivTextEn(e) : (e.kind === 'canon' && e.who ? `${e.who}: ${e.name}` : e.name));
+    if (today.length) parts.push(`Today: ${today.map(evTextEn).join(', ')}.`);
+    if (soon.length) parts.push(`Upcoming: ${soon.map(e => `${evTextEn(e)} — in ${fmtSpanEn(e.inDays * 1440)}`).join('; ')}.`);
+    if (lastSkip >= 180) parts.push(`Elapsed since last scene: ${fmtSpanEn(lastSkip)}.`);
+    if (ages.length) parts.push(`Current age: ${ages.map(x => `${x.name} — ${x.age}`).join(', ')} (authoritative on this scene date; overrides card/lorebook age).`);
+    if (cal.type === 'custom') parts.push(`Custom world calendar${cal.name ? ` ("${cal.name}")` : ''}: months — ${cal.months.map(x => x.name).join(', ')}${cal.weekdays && cal.weekdays.length ? `; weekdays — ${cal.weekdays.join(', ')}` : ''}.`);
+    parts.push('Keep this scene clock in mind: time of day, weekday, seasonal weather, and elapsed time. If recent messages shift time ("two days later", "next morning", "an hour later"), count from the new point. Story time only moves forward.');
     return `[${parts.join(' ')}]`;
 }
 

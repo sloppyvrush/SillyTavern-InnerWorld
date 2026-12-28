@@ -33,8 +33,8 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.21';
-const UPDATED = '25.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
+const VERSION = '1.0.22';
+const UPDATED = '29.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
 
@@ -58,6 +58,8 @@ let noteBusy = '';   // 'ptype:<key>' | 'temper:<key>' — кому сейчас
 let noteSeq = 0;   // счётчик фоновых запросов заметки, чтобы старый запрос не перетирал и не сбрасывал новый
 const histOpen = {}; // раскрыты ли «прошлые сны / слухи»
 let shopBusy = false;
+let pendingAutoAnalyze = false;
+let lastAnalyzeAutoMeme = -1;
 let pending = null;
 let activeAnalyze = null;
 let view = '';
@@ -484,6 +486,7 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false, fillGaps 
     let sources = [];
     let loreScope = null;
     let loreFp = '';
+    let loreOk = false;
     try {
         sources = await collectLoreSources(book);
         if (my !== runId || (loreChatId && ctx().getCurrentChatId?.() !== loreChatId)) return;
@@ -507,7 +510,7 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false, fillGaps 
         const sameLore = fp.lore === loreFp;
         const last0 = lastBotMessageId();
         const sameChat = last0 < 0 || (!!recordOf((c.chat || [])[last0]) && fp.chat === chatFp(last0));
-        const needPersonaCheck = (mode === 'all' || loreScope.hasPersona || loreScope.hasPersonaBook) && missingPersona();
+        const needPersonaCheck = (mode === 'all' || loreScope.hasPersona || loreScope.hasPersonaBook) && (missingPersona() || personaHasGaps());
         if (!fillGaps && sameLore && (mode === 'lore' || sameChat) && !needPersonaCheck && currentState().order.length > 0 && curRos && (curRos.v || 0) >= ROSTER_V) {
             rosterBusy = false;
             busyKind = '';
@@ -634,14 +637,17 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false, fillGaps 
                 : 'Обычная карточка: у главного героя уже всё заполнено.');
             return;
         }
-        await analyze(last, { manual: true, fromLore: bookOnlySources, loreScope, kind: 'lore', fillGaps: true, keepLive: true });
+        loreOk = await analyze(last, { manual: true, fromLore: bookOnlySources, loreScope, kind: 'lore', fillGaps: true, keepLive: true });
     } else {
-        await analyze(last, { manual: true, fromLore: bookOnlySources, loreScope, kind: mode === 'all' ? 'all' : 'lore', keepLive: true });
+        loreOk = await analyze(last, { manual: true, fromLore: bookOnlySources, loreScope, kind: mode === 'all' ? 'all' : 'lore', keepLive: true, deferAutoMeme: true });
     }
     if (my !== runId || (loreChatId && ctx().getCurrentChatId?.() !== loreChatId)) return;
-    chatMeta().fp = Object.assign({}, chatMeta().fp, { lore: loreFp });
+    if (loreOk) {
+        chatMeta().fp = Object.assign({}, chatMeta().fp, { lore: loreFp });
+        ctx().saveMetadataDebounced?.();
+        if (mode === 'all') await flushAutoMeme(my);
+    }
     invalidateCardFillCache();
-    ctx().saveMetadataDebounced?.();
     if (!keepLive) setLive(null);
     busyKind = '';
     syncSettingsForm();
@@ -1703,6 +1709,7 @@ function updateInjection(beforeId) {
         // свежий сон (строго до следующего 1 ответа бота); сны персоны — только для игрока
         if (s.dreams !== false && s.dreamInject !== false) {
             try {
+                const DREAM_TONES_EN = { 'сладкий': 'sweet', 'тревожный': 'anxious', 'кошмар': 'nightmare', 'странный': 'strange', 'романтичный': 'romantic', 'вещий': 'prophetic' };
                 const fresh = Object.values(liveState(beforeId).characters || {}).filter(x => x && !x.persona).map(x => ({ c: x, d: (x.dreams || [])[(x.dreams || []).length - 1] }))
                     .filter(x => {
                         if (!x.d || x.d.mes === undefined || x.d.mes > bound || bound - x.d.mes > 2 || botRepliesBetween(x.d.mes, bound) !== 0) return false;
@@ -1710,14 +1717,15 @@ function updateInjection(beforeId) {
                         const hasPropBuff = Array.isArray(x.c.buffs) && x.c.buffs.some(b => b && b.kind === 'prophecy' && ((x.d.prophecyId && b.id === x.d.prophecyId) || (x.d.at && b.dreamAt === x.d.at)));
                         return !hasPropBuff;
                     });
-                if (fresh.length) worldParts.push(`[${fresh.map(x => `Прошлой ночью ${x.c.name} снилось: ${x.d.text}${x.d.tone ? ` (${x.d.tone} сон)` : ''}`).join('. ')}. Фоновая деталь: можно один раз мягко отразить в настроении утром; не пересказывай сон дословно и не повторяй, если уже упоминали.]`);
+                if (fresh.length) worldParts.push(`[Last night: ${fresh.map(x => `${x.c.name} dreamed: ${x.d.text}${x.d.tone ? ` (${DREAM_TONES_EN[x.d.tone] || x.d.tone} dream)` : ''}`).join('. ')}. Background detail: you may reflect it once softly in their morning mood; do not retell the dream verbatim or repeat it if already mentioned.]`);
             } catch { /* без сна */ }
         }
         // свежий слух — только 1 самый новый и строго на ближайший 1 ответ бота
         if (s.rumors !== false && s.rumorInject !== false) {
             try {
+                const RUMOR_FORMS_EN = { talk: 'gossip', whisper: 'whispers', dialog: 'overheard', report: 'report', news: 'newspaper', herald: 'crier', post: 'post', note: 'note' };
                 const rs = (chatMeta().rumors || []).filter(r => r && r.mes !== undefined && r.mes <= bound && bound - r.mes <= 2 && botRepliesBetween(r.mes, bound) === 0).slice(-1);
-                if (rs.length) worldParts.push(`[Свежий слух вокруг: ${rs.map(r => { const t = rumorPlain(r); const q = r.form === 'dialog' || r.form === 'news' ? t : `«${t}»`; return `${q}${r.who || r.source ? ` (${r.form && r.form !== 'dialog' ? (RUMOR_FORM_NAMES[r.form] + ', ') : 'болтает '}${r.source || r.who})` : ''}`; }).join('; ')}. Фоновая деталь: если к месту, кто-то может один раз мимоходом отреагировать или упомянуть; если об этом уже говорили в последних сообщениях или сцена про другое — пропусти, не повторяй и не делай главным в сцене.]`);
+                if (rs.length) worldParts.push(`[Fresh rumor going around: ${rs.map(r => { const t = rumorPlain(r); const q = r.form === 'dialog' || r.form === 'news' ? t : `"${t}"`; return `${q}${r.who || r.source ? ` (${r.form && r.form !== 'dialog' ? ((RUMOR_FORMS_EN[r.form] || RUMOR_FORM_NAMES[r.form] || r.form) + ', ') : 'from '}${r.source || r.who})` : ''}`; }).join('; ')}. Background detail: if natural, someone may react or mention it once in passing; if already discussed or off-topic for the scene, skip it and do not center the scene on it.]`);
             } catch { /* без слухов */ }
         }
         worldText = worldParts.join(' ');
@@ -1849,11 +1857,11 @@ function diagHtml(mes, id) {
             const m = line.match(/^([^:]{1,60}):\s*(.*)$/);
             if (!m) continue;
             const body = m[2];
-            const mood = (body.match(/сейчас ([^;.]+)/) || [])[1];
-            const soul = (body.match(/на душе: ([^.]+)/) || [])[1];
+            const mood = (body.match(/(?:сейчас |mood: )([^;.]+)/i) || [])[1];
+            const soul = (body.match(/(?:на душе:|feeling:) ([^.]+)/i) || [])[1];
             const feels = soul ? soul.split('; ').map(f => f.split(' — ')[0]).slice(0, 2) : [];
-            const att = (body.match(/отношение к игроку[^:]*: ([+−-]?\d+)/) || [])[1];
-            const what = [/хочет:/.test(body) && 'желания', /боится:/.test(body) && 'страхи', /только что сбылось то, чего боялся/.test(body) && 'страх сбылся!', /мечта:/.test(body) && 'мечта'].filter(Boolean);
+            const att = (body.match(/(?:отношение к игроку|attitude toward player)[^:]*: ([+−-]?\d+)/i) || [])[1];
+            const what = [/(?:хочет:|wants:)/i.test(body) && 'желания', /(?:боится:|fears:)/i.test(body) && 'страхи', /(?:только что сбылось то, чего боялся|fear just came true)/i.test(body) && 'страх сбылся!', /(?:мечта:|life goal:)/i.test(body) && 'мечта'].filter(Boolean);
             people.push({ who: m[1], text: [mood, feels.join(', '), att !== undefined ? `отн. ${att}` : '', what.join(', ')].filter(Boolean).join(' · ') });
         }
         const LEVELW = LEVEL[x.moodDepth] || 'обычно';
@@ -1870,11 +1878,11 @@ function diagHtml(mes, id) {
         for (const line of String(x.shop || '').split('\n').slice(1)) {
             const m = line.match(/^([^:]{1,60}):\s*(.*)$/);
             if (!m) continue;
-            const kinds = [/В ЭТОМ ответе обязательно происходит/.test(m[2]) && 'событие', /дарит/.test(m[2]) && 'подарок', /сейчас действует/.test(m[2]) && 'эффект'].filter(Boolean);
+            const kinds = [/(?:В ЭТОМ ответе обязательно происходит|MUST happen in THIS reply)/i.test(m[2]) && 'событие', /(?:дарит|gives (?:a gift|gifts))/i.test(m[2]) && 'подарок', /(?:сейчас действует|Active effect on)/i.test(m[2]) && 'эффект'].filter(Boolean);
             chip('shop', m[1].split(/\s+/)[0], `куплено: ${kinds.join(', ')}`, `${m[1]}: купленное в лавке → модели в этот ответ`);
         }
-        if (/снилось:/.test(x.world || x.clock || '')) chip('night', 'сон', 'свежий — на 1 ответ', 'свежий сон → модели: может мягко отозваться в настроении утром');
-        if (/слух вокруг:/i.test(x.world || '')) chip('rumor', 'слух', 'свежий — на 1 ответ', 'свежий слух → модели: мягкая фоновая деталь на ближайший ответ');
+        if (/(?:снилось:|dreamed:)/i.test(x.world || x.clock || '')) chip('night', 'сон', 'свежий — на 1 ответ', 'свежий сон → модели: может мягко отозваться в настроении утром');
+        if (/(?:слух вокруг:|Fresh rumor going around:)/i.test(x.world || '')) chip('rumor', 'слух', 'свежий — на 1 ответ', 'свежий слух → модели: мягкая фоновая деталь на ближайший ответ');
     }
     const after = d && d.after ? d.after : [];
     if (!chips.length && !after.length && !(d && d.sent)) return '';
@@ -2294,6 +2302,8 @@ function stopAnalysis(msg = '') {
     abortCtl = null;
     busy = false;
     activeAnalyze = null;
+    lastAnalyzeAutoMeme = -1;
+    pendingAutoAnalyze = false;
     rosterBusy = false;
     dreamBusy = false;
     wishBusy = '';
@@ -2322,16 +2332,17 @@ async function drainStream(gen, onText) {
 function mainStreamRequest(c, system, user, max, stream = true) {
     const o = c.chatCompletionSettings || {};
     const think = settings().thinking;
-    // свой адрес (custom) таверна шлёт как есть: «reasoning: effort» добавляем в тело запроса;
+    const mainModel = c.getChatCompletionModel ? c.getChatCompletionModel() : undefined;
+    // свой адрес (custom) таверна шлёт как есть: «reasoning: effort» / «thinking: { type: disabled }» добавляем в тело запроса;
     // остальным источникам таверна сама переводит reasoning_effort в нужный вид
-    const effort = think && think !== 'chat' ? think : o.reasoning_effort;
-    const includeBody = o.chat_completion_source === 'custom' ? includeBodyWithThinking(o.custom_include_body, think) : o.custom_include_body;
+    const effort = think && think !== 'chat' ? (think === 'off' ? undefined : think) : o.reasoning_effort;
+    const includeBody = o.chat_completion_source === 'custom' ? includeBodyWithThinking(o.custom_include_body, think, mainModel) : o.custom_include_body;
     const num = v => (v === undefined || v === null || v === '' || isNaN(Number(v)) ? undefined : Number(v));
     return {
         stream,
         messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
         max_tokens: max,
-        model: c.getChatCompletionModel ? c.getChatCompletionModel() : undefined,
+        model: mainModel,
         chat_completion_source: o.chat_completion_source,
         temperature: num(o.temp_openai),
         top_p: num(o.top_p_openai),
@@ -2350,23 +2361,24 @@ function mainStreamRequest(c, system, user, max, stream = true) {
     };
 }
 
-function stripReasoningFromIncludeBody(body) {
+function stripReasoningFromIncludeBody(body, key = 'reasoning') {
     const src = String(body || '');
     if (!src) return src;
     const t = src.trim();
     if (t.startsWith('{')) {
         try {
             const j = JSON.parse(t);
-            if (j && typeof j === 'object' && !Array.isArray(j) && 'reasoning' in j) {
-                delete j.reasoning;
+            if (j && typeof j === 'object' && !Array.isArray(j) && key in j) {
+                delete j[key];
                 return JSON.stringify(j);
             }
         } catch { /* не JSON */ }
     }
+    const re = new RegExp(`^(\\s*)["']?${key}["']?\\s*:`);
     const out = [];
     let skipIndent = -1;
     for (const line of src.split(/\r?\n/)) {
-        const m = line.match(/^(\s*)["']?reasoning["']?\s*:/);
+        const m = line.match(re);
         if (m) {
             skipIndent = m[1].length;
             continue;
@@ -2428,10 +2440,13 @@ async function callModelRaw(system, user, s, signal, onText = null) {
         const cacheKey = rejectedParamCacheKey({ apiKind: 'main', apiModel: mainModel }, `${o.chat_completion_source || ''}|${o.custom_url || o.reverse_proxy || ''}`);
         const applyCache = req => {
             const out = stripRejectedParams(req, cacheKey);
-            const probe = stripRejectedParams({ reasoning: 1 }, cacheKey);
+            const probe = stripRejectedParams({ reasoning: 1, thinking: 1 }, cacheKey);
             if (!('reasoning' in probe)) {
                 delete out.reasoning_effort;
-                if (out.custom_include_body) out.custom_include_body = stripReasoningFromIncludeBody(out.custom_include_body);
+                if (out.custom_include_body) out.custom_include_body = stripReasoningFromIncludeBody(out.custom_include_body, 'reasoning');
+            }
+            if (!('thinking' in probe) && out.custom_include_body) {
+                out.custom_include_body = stripReasoningFromIncludeBody(out.custom_include_body, 'thinking');
             }
             return out;
         };
@@ -2454,9 +2469,13 @@ async function callModelRaw(system, user, s, signal, onText = null) {
                         if (p === 'reasoning') {
                             if (req.reasoning_effort !== undefined) { delete next.reasoning_effort; stripped = true; }
                             if (next.custom_include_body) {
-                                const cleaned = stripReasoningFromIncludeBody(next.custom_include_body);
+                                const cleaned = stripReasoningFromIncludeBody(next.custom_include_body, 'reasoning');
                                 if (cleaned !== next.custom_include_body) { next.custom_include_body = cleaned; stripped = true; }
                             }
+                        }
+                        if (p === 'thinking' && next.custom_include_body) {
+                            const cleaned = stripReasoningFromIncludeBody(next.custom_include_body, 'thinking');
+                            if (cleaned !== next.custom_include_body) { next.custom_include_body = cleaned; stripped = true; }
                         }
                     }
                     if (!stripped) throw err;
@@ -2487,6 +2506,7 @@ async function callModelRaw(system, user, s, signal, onText = null) {
 // ---------- Живой листок ----------
 function setLive(next) {
     live = next;
+    syncFabWork();
     if (liveTimer) clearInterval(liveTimer);
     liveTimer = null;
     // секунды на листке тикают сами, без перерисовки всего дневника
@@ -2581,18 +2601,25 @@ function livePreview(raw, base, s, opts) {
     renderPanelNow();
 }
 
-async function analyze(messageId, { manual = false, catchUp = null, fromLore = null, loreScope = null, kind = 'chat', keepLive = false, study = null, force = false, fillGaps = false } = {}) {
+async function flushAutoMeme(myRun = runId) {
+    if (myRun !== runId || lastAnalyzeAutoMeme < 0 || settings().memes === false || !hasChat()) return;
+    const targetId = lastAnalyzeAutoMeme;
+    lastAnalyzeAutoMeme = -1;
+    await rerollMeme('new', { upto: targetId, quiet: true });
+}
+
+async function analyze(messageId, { manual = false, catchUp = null, fromLore = null, loreScope = null, kind = 'chat', keepLive = false, study = null, force = false, fillGaps = false, deferAutoMeme = false } = {}) {
     const s = settings();
     const c = ctx();
     if (!MODEL_MODULES.some(m => s.modules[m])) {
         if (manual) notice('Все блоки выключены — анализировать нечего.');
-        return;
+        return false;
     }
     if (kind === 'chat' && fromLore === null && !loreScope && !fillGaps && messageId >= 0) {
         const targetMes = (c.chat || [])[messageId];
         if (targetMes && isIgnoredChatMessage(targetMes)) {
             if (manual) notice('Служебное сообщение телефона (Phone-ST) — пропускаю.');
-            return;
+            return false;
         }
     }
     if (busy) {
@@ -2601,13 +2628,13 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         if (!manual && activeAnalyze && activeAnalyze.mesId === messageId && (curSid !== activeAnalyze.sid || force) && !activeAnalyze.manual && abortCtl) {
             try { abortCtl.abort(); } catch { /* прерываем устаревший свайп */ }
         }
-        return;
+        return false;
     }
     const isLoreRun = !!(fromLore !== null || loreScope);
     const isLoreOnly = kind === 'lore';
     const isFillGaps = !!fillGaps;
     // самый первый разбор этой карточки (даже автоматический после ответа бота) — сначала спросить, какая это карточка
-    if (!manual && !isLoreRun && !(await askCardMode())) return;
+    if (!manual && !isLoreRun && !(await askCardMode())) return false;
     ensureIsolatedRoster();
     const chatId = c.getCurrentChatId && c.getCurrentChatId();
     const startSid = (messageId >= 0 && c.chat && c.chat[messageId] && typeof c.chat[messageId].swipe_id === 'number') ? c.chat[messageId].swipe_id : 0;
@@ -2620,9 +2647,10 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
     if (manual) busyKind = kind;
     status = isFillGaps ? 'Дозаполняю недостающие блоки главных героев…' : (isLoreRun ? 'Дополняю дневник по карточке и лорбуку…' : 'Пишу в дневник…');
     setLive({ kind: isLoreRun ? kind : (catchUp ? 'catchup' : 'chat'), stage: 'prep', t0: (live && live.t0) || Date.now(), chars: [], len: 0, hidden: !!(live && live.hidden) });
-    // календаря у чата ещё нет — узнаём его одновременно с разбором, а не после: листок не закроется, пока всё не встанет
+    // При ручном разборе календарь узнаём параллельно; при авто-разборе откладываем на конец, чтобы не слать 2 запроса разом.
     let calP = null;
-    if (s.clock !== false && hasChat() && calendarNeedsModel(manual) && !clockBusy) {
+    const deferCal = !manual && s.clock !== false && hasChat() && calendarNeedsModel(manual) && !clockBusy;
+    if (manual && s.clock !== false && hasChat() && calendarNeedsModel(manual) && !clockBusy) {
         markCalendarTried();
         live.calendar = 'busy';
         calP = detectCalendar({ onlyCalendar: !!(chatMeta().calendar && clockNow() && clockNow().t) }).finally(() => { if (live) { live.calendar = 'done'; renderAll(); } });
@@ -2764,6 +2792,22 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
                 return (roll.length || gifted.length) ? { roll, gifted } : null;
             })(),
         };
+        // Если у персоны ещё нет записи или пуст блок «Брак и дети», подтягиваем её лорбук и в обычном разборе чата.
+        if (!fromLore && trackPersonaNow && s.modules.life !== false) {
+            const pbookName = c.powerUserSettings && c.powerUserSettings.persona_description_lorebook;
+            const pKey0 = personaKeyOf(base);
+            const pCh0 = pKey0 ? base.characters[pKey0] : null;
+            const needPersonaLife = !pCh0 || (!pCh0.lifeSet && lifeEmpty(pCh0.life) && !shouldSkipLife(pCh0, ageCtx));
+            if (pbookName && needPersonaLife && !offBooks().includes(pbookName) && !info.loreMain.some(t => String(t).includes(pbookName))) {
+                const pbSources = await collectLoreSources(pbookName).catch(() => []);
+                if (my !== runId || (chatId && ctx().getCurrentChatId && ctx().getCurrentChatId() !== chatId)) return false;
+                for (const pb of pbSources) {
+                    if (info.loreMain.length >= 6) break;
+                    info.loreMain.push(`[${pb.title}]\n${cleanMessageText(pb.text, 12000)}`);
+                    info.hasLore = true;
+                }
+            }
+        }
         logInfo('analyze', `Старт анализа (${kind})`, {
             mesId: messageId,
             sid: startSid,
@@ -2945,6 +2989,12 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             info.firstRun = isFillGaps || !(base.order || []).some(k => base.characters && base.characters[k]) || !(msgs && msgs.length);
             if (isFillGaps) { info.rumorDue = 'no'; info.memeDue = false; }
         } catch { /* без подсказок */ }
+        // Автомем выносим в отдельный быстрый запрос после разбора, чтобы он не тормозил основной анализ.
+        const autoMemeDue = !isFillGaps && !isLoreOnly && !(catchUp && catchUp.length) && Boolean(info.memeDue);
+        if (autoMemeDue) {
+            info.memeDue = false;
+            info.memeFirst = false;
+        }
         const system = buildSystemPrompt(s, info);
         const user = buildUserPrompt(info, base, s.modules, present);
         const cast = present || base.order;
@@ -2966,7 +3016,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             }
         });
         liveStage('done');
-        if (my !== runId || (chatId && c.getCurrentChatId && ctx().getCurrentChatId() !== chatId)) return; // чат сменился или разбор остановлен
+        if (my !== runId || (chatId && c.getCurrentChatId && ctx().getCurrentChatId() !== chatId)) return false; // чат сменился или разбор остановлен
         if (looksCut(raw)) {
             cutBoost = Math.min(TOKENS_MAX, cutBoost + 8000);
             console.warn('[Внутренний мир] ответ модели оборвался', String(raw || '').slice(-300));
@@ -3121,7 +3171,24 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         if (calP) {
             // ждём календарь, чтобы время встало вместе с записями
             await calP;
-            if (my !== runId || (chatId && ctx().getCurrentChatId && ctx().getCurrentChatId() !== chatId)) return;
+            if (my !== runId || (chatId && ctx().getCurrentChatId && ctx().getCurrentChatId() !== chatId)) return false;
+            if (info.clockNow === '' && s.clock !== false) {
+                try {
+                    pinAges(state, targetMesId);
+                    pinMeetings(state, targetMesId);
+                    writeRecord(targetMesId, state, targetSid);
+                    if (isLoreOnly && targetMesId === 0 && (chat || []).length <= 1) chatMeta().base = clone(state);
+                } catch { /* без возраста */ }
+            }
+        } else if (deferCal && s.clock !== false && hasChat() && !clockBusy) {
+            markCalendarTried();
+            if (live) { live.calendar = 'busy'; renderAll(); }
+            try {
+                await detectCalendar({ onlyCalendar: !!(chatMeta().calendar && clockNow() && clockNow().t) });
+            } finally {
+                if (live) { live.calendar = 'done'; renderAll(); }
+            }
+            if (my !== runId || (chatId && ctx().getCurrentChatId && ctx().getCurrentChatId() !== chatId)) return false;
             if (info.clockNow === '' && s.clock !== false) {
                 try {
                     pinAges(state, targetMesId);
@@ -3146,7 +3213,11 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
                 ctx().saveMetadataDebounced?.();
             }
         }
-        await ctx().saveChat();
+        if (!manual && document.querySelector('#chat .iig-loading-placeholder, #chat [data-iig-placeholder]')) {
+            saveChatSoon();
+        } else {
+            await ctx().saveChat();
+        }
         status = isFillGaps ? 'Недостающие блоки дозаполнены' : (isLoreOnly ? 'Дневник дополнен по карточке и лорбуку' : (catchUp ? `Дневник заполнен по истории чата (до сообщения #${messageId})` : `Обновлено после сообщения #${messageId}`));
         // сны, слухи, подарки, собранные по ходу разбора, — вместе с событиями дневника
         const extra = evBatch || [];
@@ -3160,37 +3231,44 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         }
         if (events.length && !isOpen()) markFab(true);
         if (!view) view = '';
+        lastAnalyzeAutoMeme = autoMemeDue ? messageId : -1;
+        return true;
     } catch (err) {
         if (evBatch && evBatch.length) { const left = evBatch; evBatch = null; flushEvents(left); }
         evBatch = null;
-        if (err && err.cancelled) return;
+        if (err && err.cancelled) return false;
         console.error('[Внутренний мир]', err);
         const info = classifyError(err, { raw, budget, cut: looksCut(raw) && /JSON|испорчен|персонаж/.test(String(err && err.message)), thinking: settings().thinking });
         logError('analyze', `Ошибка анализа (${kind}): ${info.title}`, { err, kind: info.kind, rawLen: (raw || '').length, budget, ms: Date.now() - t0 });
         status = 'Не получилось: ' + info.title;
         showError(info, { manual });
+        return false;
     } finally {
-        if (my !== runId) return; // этот разбор остановили — флаги уже сброшены
-        busy = false;
-        activeAnalyze = null;
-        if (live && live.previewPending) clearTimeout(live.previewPending);
-        // листок не закрываем, если следом пойдёт ещё работа (награды в лавку) — он закроется в самом конце
-        if (!keepLive) setLive(null);
-        else if (live) { live.stage = 'done'; live.preview = null; }
-        if (manual && kind === 'chat') busyKind = '';
-        updateInjection();
-        renderAll();
-        flushBuyQueue();
-        // пустые «привлекает / отталкивает» у главных — дозаполним отдельной короткой просьбой
-        if (!pending && !isLoreOnly) setTimeout(() => { if (!busy && !rosterBusy) fillAttractionGaps(); }, 1500);
-        if (pending) {
-            const p = pending;
-            pending = null;
-            if ((!chatId || ctx().getCurrentChatId?.() === chatId) && (p.messageId !== messageId || p.sid !== startSid || p.manual || p.force)) analyze(p.messageId, { manual: p.manual });
-        } else if (!calP && s.clock !== false && hasChat() && calendarNeedsModel()) {
-            // первый разбор в чате — заодно узнаём календарь истории (один раз); календарь «по метке времени» — уточняем праздники
-            markCalendarTried();
-            detectCalendar({ onlyCalendar: !!(chatMeta().calendar && clockNow() && clockNow().t) });
+        if (my === runId) { // если разбор остановили — флаги уже сброшены
+            busy = false;
+            activeAnalyze = null;
+            if (live && live.previewPending) clearTimeout(live.previewPending);
+            // листок не закрываем, если следом пойдёт ещё работа (награды в лавку) — он закроется в самом конце
+            if (!keepLive) setLive(null);
+            else if (live) { live.stage = 'done'; live.preview = null; }
+            if (manual && kind === 'chat') busyKind = '';
+            updateInjection();
+            renderAll();
+            flushBuyQueue();
+            // пустые «привлекает / отталкивает» у главных — дозаполним отдельной короткой просьбой
+            if (!pending && !isLoreOnly) setTimeout(() => { if (!isDiaryWorking()) fillAttractionGaps(); }, 1500);
+            if (pending) {
+                const p = pending;
+                pending = null;
+                if ((!chatId || ctx().getCurrentChatId?.() === chatId) && (p.messageId !== messageId || p.sid !== startSid || p.manual || p.force)) analyze(p.messageId, { manual: p.manual });
+            } else if (!calP && !deferCal && s.clock !== false && hasChat() && calendarNeedsModel()) {
+                // первый разбор в чате — заодно узнаём календарь истории (один раз); календарь «по метке времени» — уточняем праздники
+                markCalendarTried();
+                const cp = detectCalendar({ onlyCalendar: !!(chatMeta().calendar && clockNow() && clockNow().t) });
+                if (!deferAutoMeme && lastAnalyzeAutoMeme === messageId) cp.finally(() => { void flushAutoMeme(my); });
+            } else if (!deferAutoMeme && lastAnalyzeAutoMeme === messageId) {
+                void flushAutoMeme(my);
+            }
         }
     }
 }
@@ -3361,6 +3439,33 @@ function showError(info, { manual = false, what = '' } = {}) {
     setTimeout(close, 15000);
 }
 
+// Ждём, пока сообщение бота отрисуется (CHARACTER_MESSAGE_RENDERED), чтобы другие расширения (напр. автокартинки) стартовали первыми.
+function waitAfterCharacterRendered(settleMs = 250, maxWaitMs = 600) {
+    return new Promise(resolve => {
+        const c = ctx();
+        const ev = c && (c.eventTypes || c.event_types);
+        const es = c && c.eventSource;
+        const name = ev && ev.CHARACTER_MESSAGE_RENDERED;
+        let done = false;
+        let settleT = null;
+        const finish = () => {
+            if (done) return;
+            done = true;
+            clearTimeout(maxT);
+            if (settleT) clearTimeout(settleT);
+            try { if (es && name && es.removeListener) es.removeListener(name, onRendered); } catch { /* без снятия */ }
+            resolve();
+        };
+        const onRendered = () => {
+            if (settleT) return;
+            clearTimeout(maxT);
+            settleT = setTimeout(finish, settleMs);
+        };
+        const maxT = setTimeout(finish, maxWaitMs);
+        if (es && name && typeof es.on === 'function') es.on(name, onRendered);
+    });
+}
+
 async function onMessageReceived(messageId, type) {
     const s = settings();
     if (!s.enabled || !hasChat()) return;
@@ -3392,10 +3497,15 @@ async function onMessageReceived(messageId, type) {
         }
     }
     const my = runId;
-    // Запускаем авто-разбор в фоне, чтобы не блокировать очередь MESSAGE_RECEIVED (например, автогенерацию картинок).
+    pendingAutoAnalyze = true;
+    syncFabWork();
+    // Запускаем авто-разбор в фоне после отрисовки ответа, чтобы не мешать очереди MESSAGE_RECEIVED и автогенерации картинок.
     void (async () => {
         try {
-            await analyze(id, { force: type === 'swipe' || type === 'regenerate' });
+            await waitAfterCharacterRendered(250, 600);
+            if (my !== runId || !settings().enabled || !hasChat()) return;
+            const ok = await analyze(id, { force: type === 'swipe' || type === 'regenerate', deferAutoMeme: true });
+            if (ok) await flushAutoMeme(my);
             // лавка с автообновлением подбирается заново вместе с разбором, когда подошёл её срок
             if (my === runId && settings().shopAuto && needsRewards()) {
                 await autoRewards();
@@ -3404,6 +3514,11 @@ async function onMessageReceived(messageId, type) {
             }
         } catch (e) {
             console.warn('[Внутренний мир] авто-разбор', e);
+        } finally {
+            if (my === runId) {
+                pendingAutoAnalyze = false;
+                syncFabWork();
+            }
         }
     })();
 }
@@ -3769,7 +3884,7 @@ function renderPanelNow() {
     const seenOnly = hs.seen.filter(e => !isIgnored(e.name))
         .filter(e => !npcKeys.some(k => namesMatch(k, e.name) || rosterFind(roster(), k) === e))
         .map(e => Object.assign({}, e, { checked: !hs.pending.includes(e) }));
-    el.innerHTML = renderPanel({ state, settings: s, theme: currentTheme, view, busy, busyKind, dreamBusy, shopBusy, status, avatarFor, mains, npcKeys, persona, roster: roster(), rosterBusy, seenOnly, settingsHtml: view === 'settings' ? settingsFormHtml('diary') : '', books: worldNames, picked: pickedBooks(), linked: linkedBooks, off: offBooks(), live, attrMode, attrOpen, attrMore, working: busy || rosterBusy || dreamBusy || shopBusy || !!wishBusy, wishBusy: wishBusy && wishBusy === viewKey() ? wishBusy : '', noteBusy, mobile: isPhone(), clock: safeClockView(), nextIn: nextAnalysisIn(), showcase: showcaseModel(), ignored: hasChat() ? ignoredNames() : [], giftTo, love: loveScoreInfo(), rumors: hasChat() && settings().rumors !== false ? (chatMeta().rumors || []) : null, memes: hasChat() && settings().memes !== false ? { list: chatMeta().memes || [], rerolling: [...memeRerolling], every: Math.max(1, Number(settings().memeEvery) || 6) } : null, nights: settings().dreams !== false, histOpen, carDir, spoilersOpen: hasChat() ? (chatMeta().spoilersOpen || {}) : {}, isGroup: !!ctx().groupId });
+    el.innerHTML = renderPanel({ state, settings: s, theme: currentTheme, view, busy, busyKind, dreamBusy, shopBusy, status, avatarFor, mains, npcKeys, persona, roster: roster(), rosterBusy, seenOnly, settingsHtml: view === 'settings' ? settingsFormHtml('diary') : '', books: worldNames, picked: pickedBooks(), linked: linkedBooks, off: offBooks(), live, attrMode, attrOpen, attrMore, working: busy || rosterBusy || dreamBusy || shopBusy || !!wishBusy, wishBusy: wishBusy && wishBusy === viewKey() ? wishBusy : '', noteBusy, mobile: isPhone(), clock: safeClockView(), nextIn: nextAnalysisIn(), showcase: showcaseModel(), ignored: hasChat() ? ignoredNames() : [], giftTo, love: loveScoreInfo(), rumors: hasChat() && settings().rumors !== false ? (chatMeta().rumors || []) : null, memes: hasChat() && settings().memes !== false ? { list: chatMeta().memes || [], rerolling: [...memeRerolling], every: Math.max(1, Number(settings().memeEvery) || 6) } : null, nights: settings().dreams !== false, histOpen, carDir, spoilersOpen: hasChat() ? (chatMeta().spoilersOpen || {}) : {}, isGroup: !!ctx().groupId, writing: isDiaryWorking(), writeText: diaryWorkLabel() });
     carDir = '';
     for (const n of el.querySelectorAll('.iw-vk-st')) {
         const i = keepStickers.findIndex(o => o.className === n.className);
@@ -4178,7 +4293,7 @@ const memeRerolling = new Set();
 // «Другой мем»: отдельная короткая просьба к модели дневника — новый мем к той же сцене на месте старого
 // «Другой мем» (at — какой заменить) и «Сгенерировать мем» (at = 'new' — новый по последней сцене):
 // отдельная короткая просьба к модели дневника
-async function rerollMeme(at) {
+async function rerollMeme(at, { upto: uptoOverride = null, quiet = false } = {}) {
     if (!hasChat() || memeRerolling.has(at)) return;
     const fresh = at === 'new';
     const chatId = ctx().getCurrentChatId?.();
@@ -4186,13 +4301,18 @@ async function rerollMeme(at) {
     const m0 = fresh ? null : list0.find(x => x.at === at);
     if (!fresh && !m0) return;
     const lastBot = lastBotMessageId();
-    if (fresh && lastBot < 0) return notice('В чате ещё нет сцены — мем пока не из чего придумать.');
+    if (fresh && uptoOverride === null && lastBot < 0) {
+        if (!quiet) notice('В чате ещё нет сцены — мем пока не из чего придумать.');
+        return;
+    }
     memeRerolling.add(at);
     renderAll();
     try {
         const c = ctx();
         const chat = c.chat || [];
-        const upto = m0 && Number.isInteger(m0.mes) && m0.mes >= 0 ? Math.min(m0.mes, chat.length - 1) : (lastBot >= 0 ? lastBot : chat.length - 1);
+        const upto = m0 && Number.isInteger(m0.mes) && m0.mes >= 0
+            ? Math.min(m0.mes, chat.length - 1)
+            : (Number.isInteger(uptoOverride) && uptoOverride >= 0 ? Math.min(uptoOverride, chat.length - 1) : (lastBot >= 0 ? lastBot : chat.length - 1));
         const msgs = [];
         // побольше истории — чтобы «другой мем» мог взять другой момент, а не тот же самый
         for (let i = upto; i >= 0 && msgs.length < 12; i--) {
@@ -4221,7 +4341,7 @@ async function rerollMeme(at) {
     } catch (err) {
         if (err && err.cancelled) return;
         console.warn('[Внутренний мир] мем', err);
-        notice(`${fresh ? 'Мем' : 'Другой мем'} не получился: ${String(err && err.message || err).slice(0, 160)}`);
+        if (!quiet) notice(`${fresh ? 'Мем' : 'Другой мем'} не получился: ${String(err && err.message || err).slice(0, 160)}`);
     } finally {
         memeRerolling.delete(at);
         renderAll();
@@ -4675,9 +4795,39 @@ function fitLiveCard(el) {
     if (lim > 160) card.style.maxHeight = lim + 'px';
 }
 
+function diaryWorkLabel() {
+    if (rosterBusy || busyKind === 'lore') return 'Читаю лорбук…';
+    if (busy || pendingAutoAnalyze) return 'Пишу в дневник…';
+    if (memeRerolling && memeRerolling.size > 0) return 'Придумываю мем…';
+    if (shopBusy) return 'Обновляю лавку…';
+    if (dreamBusy) return 'Придумываю мечту…';
+    if (wishBusy) return 'Придумываю цели…';
+    if (clockBusy) return 'Сверяю часы…';
+    if (attrFilling || noteBusy) return 'Дописываю детали…';
+    return '';
+}
+
+function isDiaryWorking() {
+    return !!(busy || rosterBusy || dreamBusy || shopBusy || wishBusy || noteBusy || clockBusy || attrFilling || pendingAutoAnalyze || (memeRerolling && memeRerolling.size > 0));
+}
+
+function syncFabWork() {
+    const fab = document.getElementById('iw_fab');
+    if (!fab) return;
+    const work = isDiaryWorking();
+    const label = diaryWorkLabel();
+    const badge = fab.querySelector('.iw-fab-work');
+    if (badge) badge.hidden = !work;
+    fab.classList.toggle('iw-working', work);
+    if (!fab.dataset.idleTitle) fab.dataset.idleTitle = fab.title || 'Внутренний мир';
+    fab.title = work ? `Внутренний мир — ${label || 'пишу в дневник…'}` : fab.dataset.idleTitle;
+    fab.setAttribute('aria-busy', work ? 'true' : 'false');
+}
+
 function renderAll() {
     const fab = document.getElementById('iw_fab');
     if (fab) fab.classList.toggle('iw-noanim', settings().animations === false);
+    syncFabWork();
     renderPanelNow();
     try { renderDiagAll(); } catch (e) { console.warn('[Внутренний мир] теги', e); }
     try { renderInfobar(); } catch (e) { console.warn('[Внутренний мир] инфоблок', e); }
@@ -5139,7 +5289,7 @@ async function onPanelClick(e) {
         if (!(await askCardMode())) return;
         if (kind === 'chat') {
             const id0 = lastBotMessageId();
-            if (id0 >= 0 && recordOf(ctx().chat[id0]) && (chatMeta().fp || {}).chat === chatFp(id0) && !missingPersona() && !(settings().showNpc !== false && historySeen().pending.length)) return nothingNew('сообщения чата');
+            if (id0 >= 0 && recordOf(ctx().chat[id0]) && (chatMeta().fp || {}).chat === chatFp(id0) && !missingPersona() && !personaHasGaps() && !(settings().showNpc !== false && historySeen().pending.length)) return nothingNew('сообщения чата');
         }
         // карандаш «пишет» один раз — только на нажатие кнопки, не на автообновления
         if (!busy && s.sound !== false) playSound('write', currentTheme);
@@ -5148,7 +5298,8 @@ async function onPanelClick(e) {
             if (id < 0) return notice('В чате ещё нет ответа персонажа.');
             const my = runId;
             const more = needsRewards();
-            await analyze(id, { manual: true, kind: 'chat', keepLive: more });
+            const ok = await analyze(id, { manual: true, kind: 'chat', keepLive: more, deferAutoMeme: true });
+            if (ok && my === runId) await flushAutoMeme(my);
             if (my === runId) await autoRewards();
             if (live && !busy && !rosterBusy && !shopBusy) setLive(null);
             renderAll();
@@ -5694,6 +5845,20 @@ function missingPersona() {
     });
 }
 
+// Если у персоны игрока ещё нет записи или не заполнен блок «Брак и дети», разбор по лорбуку нельзя пропускать.
+function personaHasGaps() {
+    if (!hasChat() || settings().persona === false || !ctx().name1) return false;
+    const st = currentState();
+    const pk = personaKeyOf(st);
+    if (!pk) return (ctx().chat || []).some(m => m && m.is_user);
+    const ch = st.characters[pk];
+    if (!ch) return false;
+    const mods = settings().modules || {};
+    const clk = settings().clock !== false ? clockNow() : null;
+    const ageCtx = { clock: clk, now: clk && clk.t ? clk.t : null };
+    return mods.life !== false && !ch.lifeSet && lifeEmpty(ch.life) && !shouldSkipLife(ch, ageCtx);
+}
+
 // Ответ обрезан: JSON не закрыт (кончились токены, часто у думающих моделей).
 function nothingNew(what) {
     notice(`Ничего нового: ${what} не менялись с прошлого разбора. Мечту и награды можно придумать заново — кубиком у мечты и в магазине.`);
@@ -5930,6 +6095,7 @@ async function fillAttractionGaps() {
     });
     if (!keys.length) return;
     attrFilling = true;
+    syncFabWork();
     const my = runId;
     const attrChatId = ctx().getCurrentChatId?.();
     const anchor = holderAnchor();
@@ -5957,7 +6123,7 @@ async function fillAttractionGaps() {
         }
     } catch (err) {
         console.warn('[Внутренний мир] что привлекает', err);
-    } finally { attrFilling = false; }
+    } finally { attrFilling = false; syncFabWork(); }
 }
 
 // После выбора MBTI или темперамента вручную: короткий фоновый запрос, чтобы подогнать личную заметку под персонажа.
@@ -6778,7 +6944,7 @@ function syncSettingsForm() {
 }
 
 // Быстрые настройки на пустом дневнике: запас на ответ, сколько читать, какая модель.
-const QUICK_KEYS = { budgetMode: ['auto', 'fixed'], budgetCap: null, responseLength: null, contextMessages: null, catchUpMessages: null, npcLimit: null, source: ['main', 'custom'], thinking: ['low', 'medium', 'high', 'chat'], infobar: ['on', 'off'], infobarWhere: ['all', 'last'], spoilers: ['on', 'off'] };
+const QUICK_KEYS = { budgetMode: ['auto', 'fixed'], budgetCap: null, responseLength: null, contextMessages: null, catchUpMessages: null, npcLimit: null, source: ['main', 'custom'], thinking: ['low', 'medium', 'off', 'chat'], infobar: ['on', 'off'], infobarWhere: ['all', 'last'], spoilers: ['on', 'off'] };
 function onQuickSetting(spec) {
     const i = spec.indexOf(':');
     const key = spec.slice(0, i);
@@ -7140,6 +7306,8 @@ async function onChatChanged() {
     pending = null;
     busy = false;
     activeAnalyze = null;
+    lastAnalyzeAutoMeme = -1;
+    pendingAutoAnalyze = false;
     rosterBusy = false;
     dreamBusy = false;
     shopBusy = false;

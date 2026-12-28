@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, parseBorn, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildRewardsPrompt, buildInjection, buildAttrInjection, buildBuyInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS, hasPropheticGift, propheticChance, rollPropheticDream, attachProphecyBuff, buildProphecyInjection, decayState, cancelReward, cleanNightDream } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, parseBorn, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, THINKING_OPTIONS, includeBodyWithThinking, extractJson, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildRewardsPrompt, buildInjection, buildAttrInjection, buildBuyInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS, hasPropheticGift, propheticChance, rollPropheticDream, attachProphecyBuff, buildProphecyInjection, decayState, cancelReward, cleanNightDream } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
-import { memeBody, memePost, rumorBody, renderPanel, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop, renderToast, nightCard } from '../src/render.js';
-import { normCalendar, fmtDate, fmtTime, parseCalendarAnswer, sceneTimeFix, parseClockCommand, monthGrid, partOfDay, MONTHS_RU, findSkip, atHour, applySkip, buildCustomCalendar, advance, findStamp, guessStep } from '../src/clock.js';
+import { memeBody, memePost, rumorBody, renderPanel, renderHeader, layoutBlocks, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop, renderToast, nightCard, renderFab } from '../src/render.js';
+import { normCalendar, fmtDate, fmtTime, parseCalendarAnswer, sceneTimeFix, parseClockCommand, monthGrid, partOfDay, MONTHS_RU, findSkip, atHour, applySkip, buildCustomCalendar, advance, findStamp, guessStep, clockInjection } from '../src/clock.js';
 import { baseUrl, rejectedParamsFromError, rejectedParamFromError, rejectedParamCacheKey, rememberRejectedParam, clearRejectedParamCache, stripRejectedParams, geminiThinkingConfig, chatRequest } from '../src/api.js';
 import { THEME_IDS, themeFontUrls } from '../src/themes.js';
 
@@ -1868,8 +1868,8 @@ test('баг-репорт #Б-7, эльфийский возраст и анти
     assert.ok(!sys.includes('хочется её защитить'));
     assert.ok(!sys.includes('успел перехватить Эвелин'));
     const st = { order: ['Эскель'], characters: { 'Эскель': { name: 'Эскель', g: 'm', mood: 'хмур', traits: [{ name: 'сдержанный', kind: 'base' }], likes: ['тишина'], chem: { level: 'neutral' } } } };
-    assert.ok(buildInjection(st, DEFAULT_SETTINGS.modules, 'Илме').includes('«помогаторов»'));
-    assert.ok(buildAttrInjection(st, 'Илме', 'medium', { mode: 'always' }).includes('искусственно доброжелательными'));
+    assert.ok(buildInjection(st, DEFAULT_SETTINGS.modules, 'Илме').includes('eager helpers'));
+    assert.ok(buildAttrInjection(st, 'Илме', 'medium', { mode: 'always' }).includes('artificially friendly'));
 });
 
 test('система бесплодия: infertileFromText, cleanLife, lifeText, no_family, renderPanel, взрослая персона', () => {
@@ -2049,18 +2049,18 @@ test('часть E: Вещий сон — прок, закреплённый б�
     assert.equal(ch.buffs.length, 1);
 
     let st = { order: ['Гера'], purse: 50, characters: { 'Гера': ch } };
-    assert.ok(buildProphecyInjection(st, 'Игрок').includes('мягко подводить'));
+    assert.ok(buildProphecyInjection(st, 'Игрок').includes('Start subtly leading'));
     const compact = JSON.parse(compactState(st, DEFAULT_SETTINGS.modules, null, { mains: ['Гера'] }));
     assert.deepEqual(compact.characters[0].prophecy_pending, ['Придёт письмо с чёрной печатью']);
 
     st = decayState(st, 3);
     assert.equal(st.characters['Гера'].buffs.length, 1);
     assert.equal(st.characters['Гера'].buffs[0].age, 3);
-    assert.ok(buildProphecyInjection(st, 'Игрок').includes('в этом или ближайшем ответе'));
+    assert.ok(buildProphecyInjection(st, 'Игрок').includes('in this or the next reply'));
 
     st = decayState(st, 3);
     assert.equal(st.characters['Гера'].buffs[0].age, 6);
-    assert.ok(buildProphecyInjection(st, 'Игрок').includes('ОБЯЗАТЕЛЬНО воплоти'));
+    assert.ok(buildProphecyInjection(st, 'Игрок').includes('MUST fulfill this omen'));
 
     const sys = buildSystemPrompt(DEFAULT_SETTINGS, { botName: 'Гера', userName: 'Игрок', mainNames: ['Гера'], hasProphecies: true, propheticHint: { roll: ['Гера'], gifted: ['Гера'] } });
     assert.ok(sys.includes('prophecy_fulfilled'));
@@ -2430,6 +2430,236 @@ test('часы и кнопка галочки: скрытые summary/thinking/r
     for (const r of applyRules) {
         assert.ok(!r.includes('var(--iw-block-bg'), `Непрозрачный цвет галочки обязателен: ${r}`);
     }
+});
+
+test('GLM off/low thinking, repairJson, английские инъекции, персона life, мемы и бейдж работы', () => {
+    // 1. Упрощённый THINKING_OPTIONS (4 опции), миграция high → medium, умное 'авто' для любых моделей
+    assert.deepEqual(THINKING_OPTIONS.map(x => x[0]), ['low', 'medium', 'off', 'chat']);
+    assert.equal(mergeSettings({ thinking: 'high' }).thinking, 'medium');
+    assert.deepEqual(thinkingBodyFor('low', 'openai', 'mistral-large'), {});
+    assert.deepEqual(thinkingBodyFor('low', 'openai', 'claude-opus-4-6'), { reasoning_effort: 'low' });
+    assert.deepEqual(thinkingBodyFor('low', 'openai', 'glm-5.3'), { thinking: { type: 'disabled' } });
+    assert.deepEqual(thinkingBodyFor('off', 'openai', 'glm-5.4'), { thinking: { type: 'disabled' } });
+    assert.deepEqual(thinkingBodyFor('off', 'openrouter', 'glm-5.4'), { reasoning: { enabled: false } });
+    assert.equal(includeBodyWithThinking('', 'low', 'glm-5.3'), 'thinking:\n  type: disabled');
+    assert.equal(includeBodyWithThinking('top_k: 40', 'low', 'mistral-large'), 'top_k: 40');
+    assert.equal(includeBodyWithThinking('{"top_k":40}', 'off', 'glm-5.4'), '{"top_k":40,"thinking":{"type":"disabled"}}');
+    assert.deepEqual(geminiThinkingConfig('off', 'gemini-3.1-pro', 4000), { thinkingLevel: 'minimal' });
+    assert.deepEqual(geminiThinkingConfig('off', 'gemini-2.5-flash', 4000), { thinkingBudget: 0 });
+    const glmLow = responseBudget(mergeSettings({ budgetCap: 32000, thinking: 'low', source: 'custom', apiKind: 'openai' }), { kind: 'chat', mains: 1, npcs: 0, model: 'glm-5.4' });
+    const glmOff = responseBudget(mergeSettings({ budgetCap: 32000, thinking: 'off', source: 'custom', apiKind: 'openai' }), { kind: 'chat', mains: 1, npcs: 0, model: 'glm-5.4' });
+    assert.ok(glmLow < 16000, `GLM low не должен раздувать бюджет до 32000, получено ${glmLow}`);
+    assert.ok(glmOff < 16000, `GLM off не должен раздувать бюджет до 32000, получено ${glmOff}`);
+
+    // 2. repairJson: неэкранированные кавычки перед ':' и ',' в русском тексте
+    const broken = '{"characters":[{"name":"Олег","mood":"спокоен","wants":[{"text":"Сказать: "пойдём", потом уйти","why":"просто: "пора", устал"}]}]}';
+    const parsed = extractJson(broken);
+    assert.equal(parsed.characters[0].name, 'Олег');
+    assert.ok(parsed.characters[0].wants[0].text.includes('пойдём'));
+
+    // 3. Персона: «Брак и дети» (life + family_why) запрашивается, пишется, но не утекает в RP-инъекции
+    const evaSt = { order: ['Ева'], characters: { 'Ева': { name: 'Ева', persona: true, g: 'f', ageSaid: 24, mood: 'смущена' } } };
+    const evaCompact = JSON.parse(compactState(evaSt, DEFAULT_SETTINGS.modules, null, { mains: ['Олег'] }));
+    assert.equal(evaCompact.characters[0].no_family, true);
+    const evaSys = buildSystemPrompt(DEFAULT_SETTINGS, { botName: 'Олег', userName: 'Ева', trackPersona: true, mainNames: ['Олег'] });
+    assert.ok(/family_why/.test(evaSys) && /для взрослой персоны/i.test(evaSys));
+    const evaUp = buildUserPrompt({ botName: 'Олег', userName: 'Ева', trackPersona: true, mainNames: ['Олег'] }, evaSt, DEFAULT_SETTINGS.modules);
+    assert.ok(evaUp.includes('Ева:') && evaUp.includes('want_marry') && evaUp.includes('family_why'));
+    const evaApplied = applyAnalysis(evaSt, parseAnalysis(JSON.stringify({
+        characters: [{ name: 'Ева', family: { marry: 'yes', kids: 'love', can: 'yes', own: 'want', when: 'later', count: 3, why: 'Мечтает о тёплой семье' } }],
+    })), DEFAULT_SETTINGS.modules, { userName: 'Ева', persona: true, mains: ['Олег'] }).state;
+    assert.equal(evaApplied.characters['Ева'].life.marry, 'yes');
+    assert.equal(evaApplied.characters['Ева'].life.own, 'want');
+    assert.equal(buildInjection(evaApplied, DEFAULT_SETTINGS.modules, 'Ева'), '');
+    assert.equal(buildAttrInjection(evaApplied, 'Ева', 'strong', { mode: 'always' }), '');
+
+    // 4. Компактные английские RP-инъекции (часы, настроение, покупки, вещий сон)
+    const cal = normCalendar({ type: 'greg' });
+    const ci = clockInjection(cal, { y: 1996, m: 12, d: 28, h: 20, mi: 0 }, { lastSkip: 180 });
+    assert.ok(ci.includes('Scene time:') && ci.includes('Elapsed since last scene:'));
+    assert.ok(clockInjection(cal, { y: 1996, m: 12, d: 28, h: 20, mi: 0 }, { lastSkip: 180, lang: 'ru' }).includes('Время сцены:'));
+
+    // 5. Разметка мемов без обрезки/скролла/наслоений и тематический индикатор записи
+    const povHtml = memeBody({ format: 'pov', top: 'POV: проверяешь дневник', bottom: 'А мем наконец не обрезается' });
+    assert.ok(povHtml.includes('iw-mm-stage') && povHtml.includes('iw-mm-top') && povHtml.includes('iw-mm-bot'));
+    const mwHtml = memeBody({ format: 'meanwhile', top: 'Тем временем', bottom: 'два запроса в очереди' });
+    assert.ok(mwHtml.includes('iw-mmw-top') && mwHtml.includes('iw-mm-stage') && mwHtml.includes('iw-mmw-sub'));
+    const ttHtml = memeBody({ format: 'tiktok', who: '@user', text: 'длинное описание' });
+    assert.ok(ttHtml.includes('iw-mtt-top') && ttHtml.indexOf('iw-mtt-top') < ttHtml.indexOf('iw-mtt-cap'));
+    const trHtml = memeBody({ format: 'trolley', title: 'Выбор', lines: [{ text: 'А' }, { text: 'Б' }] });
+    assert.ok(trHtml.includes('iw-mtr-fork') && trHtml.includes('iw-mtr-tracks'));
+    const vnHtml = memeBody({ format: 'venn', text: 'Общее', lines: [{ text: 'Левое' }, { text: 'Правое' }] });
+    assert.ok(vnHtml.includes('iw-mvn-pair') && vnHtml.includes('iw-mvn-mid'));
+    const laid = layoutBlocks(['<section class="iw-block iw-b-rumors"></section>', '<section class="iw-block iw-b-memes"></section>'], {});
+    assert.ok(laid.includes('iw-b-rumors iw-solo'), 'rumors без пары растягивается, потому что memes полноширинный');
+    const hdrBusy = renderHeader(DEFAULT_SETTINGS, 'diary', true);
+    assert.ok(!hdrBusy.includes('iw-work-pill'), 'В шапке не должно быть iw-work-pill');
+    const panelLive = renderPanel({
+        state: { order: ['Олег'], characters: { 'Олег': { name: 'Олег Баринов', mood: 'спокоен' } } },
+        settings: DEFAULT_SETTINGS,
+        theme: 'diary',
+        view: 'main:Олег',
+        busy: true,
+        busyKind: 'chat',
+        avatarFor: () => '',
+        mains: ['Олег'],
+        npcKeys: [],
+        live: { hidden: true, stage: 'write', kind: 'chat', t0: Date.now() - 4000, chars: [{ name: 'Олег Баринов', parts: [] }] },
+    });
+    assert.ok(panelLive.includes('iw-peek-ring') && panelLive.includes('Пишу: Олег') && panelLive.includes('iw-live-secs'));
+    const panelTask = renderPanel({
+        state: { order: ['Олег'], characters: { 'Олег': { name: 'Олег Баринов', mood: 'спокоен' } } },
+        settings: DEFAULT_SETTINGS,
+        theme: 'diary',
+        view: 'main:Олег',
+        busy: false,
+        avatarFor: () => '',
+        mains: ['Олег'],
+        npcKeys: [],
+        live: null,
+        writing: true,
+        writeText: 'Придумываю мем…',
+    });
+    assert.ok(panelTask.includes('iw-live-peek iw-live-task') && panelTask.includes('Придумываю мем'));
+    const fabHtml = renderFab();
+    assert.ok(fabHtml.includes('iw-fab-work') && fabHtml.includes('iw-fab-spin'));
+    const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    assert.ok(uiCss.includes('overflow-x: clip') && uiCss.includes('overflow-y: visible !important'));
+    assert.ok(uiCss.includes('.iw-b-memes { grid-column: 1 / -1; }'));
+    assert.ok(!/\.iw-meme[^\{]*\{[^}]*overflow-wrap:\s*anywhere/.test(uiCss), 'В мемах не должно быть overflow-wrap: anywhere');
+    assert.ok(!/\.iw-meme :where\([^)]+\)\s*\{[^}]*overflow-x:\s*hidden/.test(uiCss), 'В :where(...) мемов не должно быть overflow-x: hidden');
+    assert.ok(uiCss.includes('.iw-peek-ring') && uiCss.includes('@keyframes iw-peek-spin') && !uiCss.includes('.iw-work-pill'));
+    const styleCss = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+    assert.ok(styleCss.includes('#iw_fab .iw-fab-work') && styleCss.includes('@keyframes iw-fab-spin'));
+    const idxSrc = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+    for (const needle of ["thinking: ['low', 'medium', 'off', 'chat']", 'function personaHasGaps()', 'function waitAfterCharacterRendered(', 'function diaryWorkLabel()', 'function isDiaryWorking()', 'function syncFabWork()', 'async function flushAutoMeme(', '!personaHasGaps()', 'autoMemeDue', 'if (loreOk)']) {
+        assert.ok(idxSrc.includes(needle), `В index.js отсутствует ${needle}`);
+    }
+});
+
+test('четвёртая волна CSS/SVG мемов: 12 форматов (bunnydream..verdict, без karaoke), алиасы, score и XSS', () => {
+    assert.ok(Object.keys(MEME_DEFS).length >= 161, `Ожидалось >= 161 формата, получено ${Object.keys(MEME_DEFS).length}`);
+    assert.equal(MEME_DEFS.karaoke, undefined, 'karaoke не должен добавляться');
+    const xss = '<img src=x onerror=alert(1)>';
+    const cases = [
+        { format: 'bunnydream', cls: 'iw-meme-bunnydream', input: { format: 'aobuta', top: 'Этот глупый ведьмак', title: 'не понимает мечту выспаться', text: 'Том о хроническом недосыпе.', source: 'ТОМ 1 · РАНОБЭ' } },
+        { format: 'sledstvie', cls: 'iw-meme-sledstvie', input: { format: 'kanevsky', top: '1996 год. Кухня.', text: 'Никто не догадывался, что чайник сгорит.', title: 'Впрочем, это уже совсем другая история.' } },
+        { format: 'mchs', cls: 'iw-meme-mchs', input: { format: 'rschs', top: 'ЭКСТРЕННО', title: 'Шквалистый пафос', text: 'Укройтесь под пледом.', source: 'RSCHS · 112' } },
+        { format: 'gosuslugi', cls: 'iw-meme-gosuslugi', input: { format: 'mfc', title: 'Спокойный вечер', top: 'Отказ · № 404', text: 'Нет справки о здравом смысле.', source: 'Канцелярия' } },
+        { format: 'pvz', cls: 'iw-meme-pvz', input: { format: 'ozon', title: 'Мешок терпения', top: 'Готов к выдаче', who: 'Код: 404-00', bottom: 'Пакет нужен?' } },
+        { format: 'feelslike', cls: 'iw-meme-feelslike', input: { format: 'weather', who: 'Кухня', title: '+18°', top: 'Ощущается как −45°', text: 'Ледяное молчание.', emoji: '🌨️' } },
+        { format: 'loadtip', cls: 'iw-meme-loadtip', input: { format: 'gametip', top: 'Глава 5', score: 150, text: 'Не верьте словам «всё нормально».' } },
+        { format: 'lyrics', cls: 'iw-meme-lyrics', input: { format: 'spotify', top: 'Свет гаснет…', text: 'Я опять всё испортил', title: 'Драма 2026', who: 'Внутренний голос' } },
+        { format: 'dashboard', cls: 'iw-meme-dashboard', input: { format: 'checkengine', who: 'Олег', lines: [{ who: 'CHECK КУКУХА', text: 'МИГАЕТ' }, { who: 'ЧАЙ', text: '0%' }], bottom: 'Едем на честном слове' } },
+        { format: 'notrobot', cls: 'iw-meme-notrobot', input: { format: 'recaptcha', title: 'Я спокойный человек', top: 'Проверка не пройдена', bottom: 'reDRAMA' } },
+        { format: 'match', cls: 'iw-meme-match', input: { format: 'itsamatch', score: 120, lines: [{ who: 'Герой', text: 'устал' }, { who: 'Драма', text: 'тут как тут' }], bottom: 'Написать первым' } },
+        { format: 'verdict', cls: 'iw-meme-verdict', input: { format: 'court', who: 'Герой', top: 'ст. 404', title: 'ВИНОВЕН', text: 'Приговорить ко сну и чаю.', source: 'Суд Здравого Смысла' } },
+    ];
+    for (const c of cases) {
+        const cleaned = cleanMeme(c.input);
+        assert.ok(cleaned, `${c.format} не должен возвращать null`);
+        assert.equal(cleaned.format, c.format);
+        if (c.format === 'loadtip' || c.format === 'match') assert.equal(cleaned.score, 100, `score у ${c.format} должен ограничиваться 0..100`);
+        const html = memeBody(cleaned);
+        assert.ok(html.includes(c.cls), `${c.format}: ожидался класс ${c.cls}`);
+        assert.ok(!html.includes('undefined') && !html.includes('NaN'), `${c.format}: не должно быть undefined/NaN`);
+        const dirty = cleanMeme({
+            format: c.format,
+            who: xss,
+            top: xss,
+            bottom: xss,
+            title: xss,
+            text: xss,
+            source: xss,
+            emoji: xss,
+            score: 50,
+            lines: [{ who: xss, text: xss, val: 1 }, { who: xss, text: xss, val: 0 }],
+        });
+        const dirtyHtml = memeBody(dirty);
+        assert.ok(!/<img/i.test(dirtyHtml), `${c.format}: XSS в HTML не экранирован!`);
+        assert.ok(/&lt;img/i.test(dirtyHtml), `${c.format}: ожидался экранированный текст &lt;img`);
+    }
+    const renderSrc = fs.readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
+    assert.ok(renderSrc.includes("'mchs', 'gosuslugi', 'pvz', 'feelslike', 'lyrics', 'notrobot', 'match'"));
+});
+
+test('Б-15: ложный 4-летний скачок времени в обычном диалоге, точные календарные годы и локальное время суток', () => {
+    const cal = normCalendar({ type: 'greg' });
+    const sep10 = { y: 2026, m: 9, d: 10, h: 20, mi: 21 };
+
+    // Обычные реплики и ретроспектива с «четыре года» НЕ должны двигать часы
+    const falseSkips = [
+        '*— Прошло четыре года!* — тихо выдохнул он.',
+        'Спустя четыре года он снова стоял перед ней на кухне, хотя с утра не спал.',
+        'И вот, спустя четыре года, они сидели друг напротив друга.',
+        'Даже через четыре года эта обида не остыла.',
+        'Четыре года спустя после их разрыва он всё так же отводил взгляд.',
+        'Прошло четыре года, а он так и не научился говорить прямо.',
+        'Прошло четыре года после расставания.',
+        'Он ответил тихо.\n\nПрошло четыре года с тех пор. Они просто молчали.',
+        'Разговор затянулся. „Прошло четыре года!“ — напомнила она.',
+    ];
+    for (const msg of falseSkips) {
+        assert.equal(findSkip(msg), null, `Не должно быть скачка для: ${msg}`);
+        const adv = advance(cal, sep10, [msg], { step: 'auto', pace: 'normal' });
+        assert.equal(adv.t.y, 2026, `Год не должен прыгать для: ${msg}`);
+        assert.equal(adv.t.m, 9, `Месяц не должен прыгать для: ${msg}`);
+        assert.equal(adv.t.d, 10, `День не должен прыгать для: ${msg}`);
+        assert.equal(adv.why, 'step', `Ожидался обычный step для: ${msg}`);
+    }
+
+    // Настоящий таймскип в начале сообщения или после разделителя сцены сохраняется с учётом високосного 2028
+    for (const real of ['*Прошло четыре года.*', '***\n\nПрошло четыре года.']) {
+        const adv = advance(cal, sep10, [real], { step: 'auto', pace: 'normal' });
+        assert.equal(adv.why, 'skip');
+        assert.deepEqual([adv.t.y, adv.t.m, adv.t.d, adv.t.h, adv.t.mi], [2030, 9, 10, 20, 21]);
+    }
+
+    // Далёкое «с утра» в другом абзаце не сбивает час скачка; рядом со скачком — срабатывает
+    const farTod = advance(cal, sep10, ['Прошло два дня. Они ехали молча.\n\nОн вспомнил, как тогда с утра шёл дождь.'], { step: 'auto', pace: 'normal' });
+    assert.deepEqual([farTod.t.y, farTod.t.m, farTod.t.d, farTod.t.h], [2026, 9, 12, 20]);
+    const nearTod = advance(cal, sep10, ['Прошло два дня. Утром он проснулся.'], { step: 'auto', pace: 'normal' });
+    assert.deepEqual([nearTod.t.y, nearTod.t.m, nearTod.t.d, nearTod.t.h], [2026, 9, 12, 8]);
+});
+
+test('пятая волна CSS/SVG мемов: 7 форматов (bsod..checkin), 168 всего, алиасы, score и XSS', () => {
+    assert.equal(Object.keys(MEME_DEFS).length, 168, `Ожидалось 168 форматов, получено ${Object.keys(MEME_DEFS).length}`);
+    const xss = '<img src=x onerror=alert(1)>';
+    const cases = [
+        { format: 'bsod', cls: 'iw-meme-bsod', input: { format: 'bluescreen', title: 'Перегрузка драмой', top: 'DRAMA_OVERFLOW', score: 150, text: 'Собираем оправдания.' } },
+        { format: 'millionaire', cls: 'iw-meme-millionaire', input: { format: 'wwtbam', title: 'Что выбрать?', top: '50:50', lines: [{ text: 'Поговорить' }, { text: 'Выспаться' }, { text: 'Промолчать' }, { text: 'Надумать', val: 1 }] } },
+        { format: 'polechudes', cls: 'iw-meme-polechudes', input: { format: 'yakubovich', top: 'Что мешает?', title: 'гордость', who: 'Сектор ДРАМА', text: 'Шкатулка!' } },
+        { format: 'kinopoisk', cls: 'iw-meme-kinopoisk', input: { format: 'letterboxd', title: 'Ссора на кухне', top: '2026 · драма', who: '9.2', bottom: 'Без титров', text: 'Шедевр.' } },
+        { format: 'antivirus', cls: 'iw-meme-antivirus', input: { format: 'kaspersky', title: 'Чувства.exe', top: 'КРИТИЧЕСКАЯ', text: 'Угроза сну.', lines: [{ text: 'В карантин' }, { text: 'Игнорировать' }] } },
+        { format: 'navigator', cls: 'iw-meme-navigator', input: { format: 'yandexnav', top: 'Поверните не туда', title: 'Перестроен', who: '+4 ч', text: 'Камера пафоса.' } },
+        { format: 'checkin', cls: 'iw-meme-checkin', input: { format: 'foursquare', who: 'Герой', title: 'Одни и те же грабли', top: 'Мэр · 48-й визит', text: 'Зашёл на минутку.' } },
+    ];
+    for (const c of cases) {
+        const cleaned = cleanMeme(c.input);
+        assert.ok(cleaned, `${c.format} не должен возвращать null`);
+        assert.equal(cleaned.format, c.format);
+        if (c.format === 'bsod') assert.equal(cleaned.score, 100, 'score у bsod должен ограничиваться 0..100');
+        const html = memeBody(cleaned);
+        assert.ok(html.includes(c.cls), `${c.format}: ожидался класс ${c.cls}`);
+        assert.ok(!html.includes('undefined') && !html.includes('NaN'), `${c.format}: не должно быть undefined/NaN`);
+        const dirty = cleanMeme({
+            format: c.format,
+            who: xss,
+            top: xss,
+            bottom: xss,
+            title: xss,
+            text: xss,
+            source: xss,
+            emoji: xss,
+            score: 50,
+            lines: [{ who: xss, text: xss, val: 1 }, { who: xss, text: xss, val: 0 }, { who: xss, text: xss, val: 0 }, { who: xss, text: xss, val: 0 }],
+        });
+        const dirtyHtml = memeBody(dirty);
+        assert.ok(!/<img/i.test(dirtyHtml), `${c.format}: XSS в HTML не экранирован!`);
+        assert.ok(/&lt;img/i.test(dirtyHtml), `${c.format}: ожидался экранированный текст &lt;img`);
+    }
+    const renderSrc = fs.readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
+    assert.ok(renderSrc.includes("'bsod', 'kinopoisk', 'antivirus', 'navigator', 'checkin'"));
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

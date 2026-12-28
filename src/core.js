@@ -605,9 +605,9 @@ export const TRAIT_GONE_TURNS = 2; // столько ответов ушедша
 // Сколько модели думать на разборах дневника. Разбор — извлечение по готовому тексту, долгие размышления ему почти не нужны,
 // а у Gemini 3/4 и похожих они съедают весь запас: ответ обрывается, сколько потолок ни поднимай.
 export const THINKING_OPTIONS = [
-    ['low', 'коротко — быстро и дёшево (если разбор поверхностный — ставь «средне»)'],
-    ['medium', 'средне'],
-    ['high', 'подольше'],
+    ['low', 'авто — быстро и качественно (рекомендуется)'],
+    ['medium', 'глубже — дать подумать подольше'],
+    ['off', 'выкл — сразу писать ответ без размышлений'],
     ['chat', 'как в основном чате'],
 ];
 
@@ -625,18 +625,49 @@ export function thinkingBody(level) {
     return { reasoning: { effort: level } };
 }
 
-// Поле размышлений в зависимости от вида API: OpenRouter ждёт reasoning.effort, стандартный OpenAI-совместимый прокси — reasoning_effort.
-export function thinkingBodyFor(level, apiKind = 'openrouter') {
-    if (!level || level === 'chat' || level === 'off' || level === 'none') return {};
+// Модели GLM 4.5+ / 5 на OpenAI-совместимых прокси игнорируют reasoning_effort: "low" и уходят в долгие размышления без thinking: { type: "disabled" }.
+export const GLM_THINKING_MODEL = /(?:^|[\/_-])glm-(?:4\.[5-9]|[5-9])/i;
+
+// Поле размышлений в зависимости от вида API и модели: OpenRouter ждёт reasoning.effort, стандартный OpenAI-совместимый прокси — reasoning_effort; GLM — thinking.type.
+export function thinkingBodyFor(level, apiKind = 'openrouter', model = '') {
+    if (!level || level === 'chat') return {};
+    const off = level === 'off' || level === 'none';
+    if (GLM_THINKING_MODEL.test(model || '')) {
+        if (apiKind === 'openai') {
+            return (off || level === 'low') ? { thinking: { type: 'disabled' } } : { thinking: { type: 'enabled' }, reasoning_effort: level };
+        }
+        if (apiKind === 'openrouter') {
+            return off ? { reasoning: { enabled: false } } : { reasoning: { effort: level } };
+        }
+    }
+    if (off) {
+        if (apiKind === 'openrouter' && model && THINKING_MODEL.test(model)) return { reasoning: { enabled: false } };
+        return {};
+    }
+    if (level === 'low' && model && !THINKING_MODEL.test(model)) return {};
     if (apiKind === 'openai') return { reasoning_effort: level };
     return { reasoning: { effort: level } };
 }
 
-// Добавить «reasoning: effort» к телу запроса таверны (custom_include_body: YAML или JSON), не трогая то, что там уже есть.
-export function includeBodyWithThinking(body, level) {
+// Добавить «reasoning: effort» (или «thinking: { type: disabled }» для GLM) к телу запроса таверны (custom_include_body: YAML или JSON), не трогая то, что там уже есть.
+export function includeBodyWithThinking(body, level, model = '') {
     const src = String(body || '');
-    if (!level || level === 'chat' || /(^|\n)\s*["']?reasoning["']?\s*:/.test(src)) return src;
+    if (!level || level === 'chat') return src;
+    const off = level === 'off' || level === 'none';
     const t = src.trim();
+    if (GLM_THINKING_MODEL.test(model || '') && (off || level === 'low')) {
+        if (/(^|\n)\s*["']?thinking["']?\s*:/.test(src)) return src;
+        if (t.startsWith('{')) {
+            try {
+                const j = JSON.parse(t);
+                if (j && typeof j === 'object' && !Array.isArray(j)) { j.thinking = { type: 'disabled' }; return JSON.stringify(j); }
+            } catch { /* не JSON — дописываем как YAML */ }
+        }
+        return (t ? t + '\n' : '') + 'thinking:\n  type: disabled';
+    }
+    if (off) return src;
+    if (level === 'low' && model && !THINKING_MODEL.test(model)) return src;
+    if (/(^|\n)\s*["']?reasoning["']?\s*:/.test(src)) return src;
     if (t.startsWith('{')) {
         try {
             const j = JSON.parse(t);
@@ -665,16 +696,17 @@ export function responseBudget(s, { kind = 'chat', mains = 1, npcs = 0, model = 
     }
     const isThinking = THINKING_MODEL.test(model || '');
     const isProfile = s.source === 'custom' && s.apiKind === 'profile';
+    const thinkOff = s.thinking === 'off' || s.thinking === 'none' || (s.thinking === 'low' && GLM_THINKING_MODEL.test(model || '') && !isProfile);
     // Думающие модели и подключения через «Профиль» (где таверна сама задаёт reasoning) тратят много токенов на размышления
-    if (isThinking) {
+    if (isThinking && !thinkOff) {
         const heavy = isProfile || s.thinking === 'chat';
         need += kind === 'test' ? 1500 : (kind === 'chat' ? (heavy ? 10000 : 6000) : (heavy ? 12000 : 8000));
     } else if (isProfile && kind !== 'test') {
         need += 4000;
     }
-    // Если пользователь сам поднял потолок выше 16 000 — для думающих моделей и профилей отдаём полный потолок,
-    // чтобы поднятие «Потолка на один ответ» реально помогало (платится всё равно только за написанное).
-    if (cap > 16000 && kind !== 'test' && (isThinking || isProfile)) {
+    // Если пользователь сам поднял потолок выше 16 000 — отдаём полный потолок только для профилей и реально долго думающих режимов
+    // (для thinking: low/off не раздуваем max_tokens до 32 000 на каждый ход).
+    if (cap > 16000 && kind !== 'test' && (isProfile || (isThinking && !thinkOff && s.thinking !== 'low'))) {
         need = Math.max(need, cap);
     }
     if (boost > 0 && kind !== 'test') need += boost;
@@ -715,7 +747,7 @@ export function classifyError(err, { raw = '', cut = false, budget = 0, thinking
     const tok = budget ? ` Сейчас запас: ${budget} токенов.` : '';
     const more = thinking === 'low'
         ? 'Подними потолок запаса в настройках дневника («Подключение»). Если модель всё равно обрывается — значит, её прокси не слушает «сколько думать»: выбери для дневника модель без размышлений.'
-        : 'В настройках дневника («Подключение») поставь «Сколько модели думать при разборе» → «коротко»: думающие модели тратят запас на размышления, и на запись не остаётся. Или подними потолок запаса.';
+        : 'В настройках дневника («Подключение») поставь «Режим размышлений» → «авто»: думающие модели тратят запас на размышления, и на запись не остаётся. Или подними потолок запаса.';
     if (cut) return { kind: 'cut', title: 'Не хватило запаса', text: 'Модель не успела дописать запись: ответ оборвался на середине. Сохранила то, что успело прийти.' + tok, hint: more, settings: true };
     if (/не заполнено|не выбран|выбери профиль/.test(low)) return { kind: 'settings', title: 'Подключение не настроено', text: msg, hint: 'Открой настройки дневника, раздел «Подключение».', settings: true };
     if (/\b(401|403)\b|unauthor|forbidden|invalid.*key|api key|ключ/.test(low)) return { kind: 'auth', title: 'Нет доступа к модели', text: 'Модель отказала в доступе: ключ не подошёл или закончился.', hint: 'Проверь ключ или профиль подключения.', settings: true };
@@ -729,7 +761,7 @@ export function classifyError(err, { raw = '', cut = false, budget = 0, thinking
     }
     const empty = !String(raw || '').trim();
     if (/пустой ответ|нет json/.test(low) && (empty || /<\/?think/i.test(raw))) return { kind: 'thinking', title: 'Не хватило запаса на ответ', text: 'Модель потратила весь запас на размышления, и до записи дело не дошло.' + tok, hint: more, settings: true };
-    if (/json|испорчен|списка персонажей/.test(low)) return { kind: 'format', title: 'Модель ответила не по форме', text: 'Ответ пришёл, но дневник не смог его прочитать.', hint: 'Попробуй ещё раз. Если повторяется — выбери другую модель для дневника.' + (thinking === 'low' ? '' : ' Думающей модели может не хватать запаса: в «Подключении» поставь «Сколько модели думать» → «коротко».'), settings: thinking !== 'low' };
+    if (/json|испорчен|списка персонажей/.test(low)) return { kind: 'format', title: 'Модель ответила не по форме', text: 'Ответ пришёл, но дневник не смог его прочитать.', hint: 'Попробуй ещё раз. Если повторяется — выбери другую модель для дневника.' + (thinking === 'low' ? '' : ' Думающей модели может не хватать запаса: в «Подключении» поставь «Режим размышлений» → «авто».'), settings: thinking !== 'low' };
     if (/ни одного персонажа/.test(low)) return { kind: 'nochars', title: 'В сцене никого не нашлось', text: 'Модель не вернула ни одного персонажа.', hint: 'Проверь в настройках, кого вести, или нажми «Всё сразу».' };
     return { kind: 'other', title: 'Что-то пошло не так', text: msg || 'Неизвестная ошибка.', hint: 'Попробуй ещё раз.' };
 }
@@ -1375,6 +1407,7 @@ export function mergeSettings(saved) {
     s.budgetCap = Math.max(2000, Math.min(TOKENS_MAX, Number(s.budgetCap) || 16000));
     // старый потолок 8000 думающим моделям мал — один раз поднимаем до 16000 (это только потолок: платишь за написанное)
     if (!s.capV2) { if (Number(s.budgetCap) === 8000) s.budgetCap = 16000; s.capV2 = true; }
+    if (s.thinking === 'high') s.thinking = 'medium';
     if (!THINKING_OPTIONS.some(([k]) => k === s.thinking)) s.thinking = 'low';
     if (!['all', 'last'].includes(s.infobarWhere)) s.infobarWhere = 'all';
     s.responseLength = Math.max(TOKENS_MIN, Math.min(TOKENS_MAX, Number(s.responseLength) || 4000));
@@ -1794,15 +1827,16 @@ export function extractJson(text) {
 export function repairJson(src) {
     let out = '';
     const stack = [];
+    const keyStack = []; // true внутри '{' пока ждём имя ключа, false после ':' и внутри '['
     let inStr = false;
     let esc = false;
     const cuts = []; // места, где можно безопасно обрезать: после завершённого значения
-    const nextSignificant = i => {
+    const nextSigPos = i => {
         for (let j = i; j < src.length; j++) {
             const ch = src[j];
-            if (!/\s/.test(ch)) return ch;
+            if (!/\s/.test(ch)) return { ch, pos: j };
         }
-        return '';
+        return { ch: '', pos: src.length };
     };
     for (let i = 0; i < src.length; i++) {
         const ch = src[i];
@@ -1811,8 +1845,25 @@ export function repairJson(src) {
             if (ch === '\\') { out += ch; esc = true; continue; }
             if (ch === '\n') { out += '\\n'; continue; }
             if (ch === '"') {
-                const nx = nextSignificant(i + 1);
-                if (nx === '' || nx === ',' || nx === ':' || nx === '}' || nx === ']') {
+                const { ch: nx, pos: nxPos } = nextSigPos(i + 1);
+                const top = stack[stack.length - 1];
+                const wantKey = keyStack[keyStack.length - 1];
+                let closes = false;
+                if (nx === '' || nx === '}' || nx === ']') {
+                    closes = true;
+                } else if (nx === ':') {
+                    closes = top === '{' && wantKey === true;
+                } else if (nx === ',') {
+                    const { ch: af, pos: afPos } = nextSigPos(nxPos + 1);
+                    if (top === '{') {
+                        closes = !wantKey && (af === '' || af === '"' || af === '}');
+                    } else if (top === '[') {
+                        closes = af === '' || af === '"' || af === '{' || af === '[' || af === ']' || af === '-' || (af >= '0' && af <= '9') || /^(?:true|false|null)(?=$|[\s,\]\}])/.test(src.slice(afPos, afPos + 6));
+                    } else {
+                        closes = true;
+                    }
+                }
+                if (closes) {
                     inStr = false;
                     out += ch;
                 } else {
@@ -1824,16 +1875,30 @@ export function repairJson(src) {
             continue;
         }
         if (ch === '"') { inStr = true; out += ch; continue; }
-        if (ch === '{' || ch === '[') { stack.push(ch); out += ch; continue; }
+        if (ch === '{' || ch === '[') {
+            stack.push(ch);
+            keyStack.push(ch === '{');
+            out += ch;
+            continue;
+        }
+        if (ch === ':' && stack[stack.length - 1] === '{') {
+            keyStack[keyStack.length - 1] = false;
+            out += ch;
+            continue;
+        }
         if (ch === '}' || ch === ']') {
             out = out.replace(/,\s*$/, '');
             stack.pop();
+            keyStack.pop();
             out += ch;
             cuts.push({ len: out.length, stack: stack.slice() });
             if (!stack.length) break;
             continue;
         }
-        if (ch === ',') cuts.push({ len: out.length, stack: stack.slice() });
+        if (ch === ',') {
+            if (stack[stack.length - 1] === '{') keyStack[keyStack.length - 1] = true;
+            cuts.push({ len: out.length, stack: stack.slice() });
+        }
         out += ch;
     }
     const close = (body, st) => body.replace(/,\s*$/, '') + st.slice().reverse().map(c => (c === '{' ? '}' : ']')).join('');
@@ -1849,7 +1914,7 @@ export function repairJson(src) {
         if (whole !== undefined) return whole;
     }
     // Оборванный ответ: откатываемся к последнему завершённому значению и закрываем скобки.
-    for (let k = cuts.length - 1; k >= 0 && k >= cuts.length - 60; k--) {
+    for (let k = cuts.length - 1; k >= 0 && k >= cuts.length - 500; k--) {
         const c = cuts[k];
         const res = tryParse(close(out.slice(0, c.len), c.stack));
         if (res !== undefined) return res;
@@ -3127,6 +3192,25 @@ export const MEME_DEFS = {
     unlock: { name: 'выпал персонаж (гача)', draw: true, spec: 'экран гача-игры «Вы выбили персонажа»: "title":"имя и версия («Герой (невыспавшаяся версия)»)", "score":1..5, "top":"редкость («ОБЫЧНЫЙ ДРОП», «ЛЕГЕНДАРНАЯ ДРАМА»)", "emoji":"значок", "text":"пассивка («ворчать на всё живое»)"' },
     shazam: { name: 'Shazam не распознал', spec: 'экран распознавания звука Shazam для сцены: "top":"статус («Совпадений не найдено · Похоже на:»)", "title":"что услышал («Тяжёлое молчание и хруст чужих надежд»)", "who":"исполнитель («Хор тараканов в голове»)"' },
     dsmsg: { name: 'надпись на земле (Dark Souls)', spec: 'оранжевая руническая подсказка на камне как в Dark Souls: "text":"фраза («Впереди неловкость, поэтому попробуй бегство»)", "score":число оценок' },
+    bunnydream: { name: 'обложка ранобэ («Этот глупый…»)', draw: true, spec: 'обложка аниме-ранобэ по мему «Этот глупый свин не понимает мечту девочки-зайки»: "top":"первая строка («Этот глупый [кто: свин / скуф / ведьмак / босс / имя героя]»)", "title":"вторая строка («не понимает мечту [кого или о чём: девочки-зайки / выспаться / уйти без драмы]»)", "text":"короткая невозмутимая аннотация тома по сцене", "source":"номер тома («ТОМ 1 · РАНОБЭ»)"' },
+    sledstvie: { name: '«Следствие вели…»', draw: true, spec: 'ретро-кадр телепередачи «Следствие вели…»: "top":"год и место («1996 год. Обычная кухня…»)", "text":"закадровый голос ведущего в плаще («Никто ещё не догадывался, какая драма разыграется здесь через пять минут…»)", "title":"жёлтый титр-вердикт внизу («Впрочем, это уже совсем другая история»)"' },
+    mchs: { name: 'оповещение МЧС', spec: 'экстренное СМС-оповещение об эмоциональной стихии: "top":"уровень угрозы («ЭКСТРЕННОЕ ПРЕДУПРЕЖДЕНИЕ»)", "title":"что надвигается («Ожидается шквалистый пафос и осадки из обид до 25 м/с»)", "text":"рекомендация («Воздержитесь от споров и укройтесь под пледом»)", "source":"отправитель («RSCHS · Служба спасения нервов»)"' },
+    gosuslugi: { name: 'Госуслуги: отказ в услуге', spec: 'уведомление портала госуслуг (или канцелярии по сеттингу): "title":"название услуги («Выдача адекватного решения», «Запись на спокойную жизнь»)", "top":"статус («Отказ в предоставлении услуги · № 404-ДР»)", "text":"официальная причина отказа («Отсутствует справка о наличии здравого смысла»)", "source":"ведомство («Ведомство душевного равновесия»)"' },
+    pvz: { name: 'заказ в ПВЗ (готов к выдаче)', spec: 'карточка заказа маркетплейса в пункте выдачи: "title":"товар («Мешок терпения, 1 шт.», «Новые грабли премиум»)", "top":"статус («Готов к выдаче» или «Отменён продавцом»)", "who":"код получения («Код: 404-00»)", "bottom":"подпись («Пакет нужен? · Хранение до первой ссоры»)"' },
+    feelslike: { name: 'погода: ощущается как…', spec: 'виджет погоды про атмосферу в сцене: "who":"место («На кухне», «В зале переговоров»)", "title":"температура («+21°» или «−15°»)", "top":"ощущается как («Ощущается как −45° и ледяное молчание»)", "text":"подробности («Вероятность неловкого взгляда 98%, без прояснений»)", "emoji":"значок погоды"' },
+    loadtip: { name: 'совет на экране загрузки', spec: 'тёмный загрузочный экран игры с полоской и ехидным советом: "top":"глава или локация («Загрузка: Глава, где всё пошло не так…»)", "score":0..100, "text":"бесполезно-жизненный совет («Если персонаж говорит „делай как хочешь“ — не делайте как хотите»)"' },
+    lyrics: { name: 'строчка из текста песни', spec: 'карточка шеринга строчки из Яндекс.Музыки или Spotify: "top":"предыдущая приглушённая строчка", "text":"главная выделенная строчка-панчлайн про сцену", "title":"название трека", "who":"исполнитель"' },
+    dashboard: { name: 'приборная панель (Check Кукуха)', need: 2, draw: true, spec: 'приборная панель авто с горящими индикаторами состояния героя: "who":"чья панель", "lines":[{"who":"индикатор («CHECK КУКУХА», «ДАВЛЕНИЕ ПАФОСА», «ТОПЛИВО: ЧАЙ»)","text":"значение («МИГАЕТ», «КРИТИЧЕСКОЕ», «0%»)"}] 2–4 индикатора, "bottom":"бортовое сообщение («Дальнейшее движение на честном слове»)"' },
+    notrobot: { name: 'проверка «Я не робот»', spec: 'плашка с галочкой верификации: "title":"условие («Подтвердите, что вы взрослый спокойный человек, а не комок тревоги»)", "top":"статус проверки («Проверка не пройдена: обнаружено додумывание»)", "bottom":"подпись («reDRAMA · Защита от импульсивных решений»)"' },
+    match: { name: 'It\'s a Match! (совпадение)', need: 2, spec: 'экран дейтинга «It\'s a Match!»: "score":0..100, "lines":[{"who":"первая сторона (герой)","text":"короткая подпись"},{"who":"вторая сторона («Плохие решения», «Чужие проблемы», другой герой)","text":"подпись"}] ровно 2, "bottom":"кнопка действия («Написать первым и пожалеть»)"' },
+    verdict: { name: 'судебный приговор', spec: 'официальный лист приговора именем Здравого Смысла: "who":"подсудимый (герой)", "top":"статья («ст. 404 УК Драмы — умышленное накручивание себя»)", "title":"вердикт («ПРИЗНАТЬ ВИНОВНЫМ»)", "text":"мера наказания («Приговорить к горячему ужину, восьми часам сна и разговору ртом»)", "source":"судья («Верховный суд Здравого Смысла»)"' },
+    bsod: { name: 'синий экран смерти (BSOD)', spec: 'синий экран Windows при поломке мозга героя: "title":"что сломалось («На вашем герое возникла проблема, и его нужно перезагрузить»)", "top":"код остановки капсом («CRITICAL_DRAMA_OVERFLOW», «BRAIN_NOT_FOUND»)", "score":0..100, "text":"подробность («Мы лишь собираем оправдания, а затем сделаем вид, что так и надо»)"' },
+    millionaire: { name: '«Кто хочет стать миллионером?»', need: 4, spec: 'телеигра с вопросом и 4 ответами: "title":"вопрос ведущего про поступок героя", "top":"подсказка («50:50 · Звонок здравому смыслу (не берёт трубку)»)", "lines":[{"text":"вариант A"},{"text":"вариант B"},{"text":"вариант C"},{"text":"вариант D","val":1}] ровно 4 варианта (val 1 — безумный вариант, который выбирает герой)' },
+    polechudes: { name: '«Поле чудес» (табло с буквами)', spec: 'телеигра с синим табло букв и барабаном: "top":"вопрос задания («Что мешает герою просто лечь спать вовремя?»)", "title":"слово-ответ капсом (до 12 букв, например «ГОРДОСТЬ» или «ПАФОС»)", "who":"сектор на барабане («Сектор ДРАМА на барабане!»)", "text":"реплика ведущего с усами («И вы открываете шкатулку с новыми проблемами!»)"' },
+    kinopoisk: { name: 'карточка фильма (Кинопоиск)', spec: 'страница сцены как фильма на Кинопоиске: "title":"название «фильма» про сцену", "top":"год, жанры и хронометраж («2026 · триллер, бытовая драма, кринж · 3 ч 40 мин»)", "who":"оценка («9.2» или «2.4»)", "bottom":"слоган («Основано на реальных додумываниях»)", "text":"короткая ехидная рецензия зрителя"' },
+    antivirus: { name: 'антивирус: обнаружена угроза', spec: 'тревожное окно антивируса: "title":"обнаруженный файл-угроза («Троян: Чувства.exe», «Вирус: Ночное_додумывание.dll»)", "top":"уровень опасности («КРИТИЧЕСКАЯ УГРОЗА · Карантин пробит»)", "text":"описание («Пытается отключить гордость и написать сообщение в два ночи»)", "lines":[{"text":"кнопка 1 («В карантин»)"},{"text":"кнопка 2 («Игнорировать и страдать»)"}] 0–2 кнопки' },
+    navigator: { name: 'навигатор: маршрут перестроен', spec: 'карточка навигатора про решения героя: "top":"манёвр и расстояние («Через 10 м резко поверните не туда»)", "title":"статус маршрута («Маршрут до спокойной жизни перестроен»)", "who":"прибавка времени («+4 ч 20 мин · впереди грабли»)", "text":"голос навигатора («Впереди камера контроля пафоса. Снизьте драму»)"' },
+    checkin: { name: 'мэр места (чек-ин)', spec: 'карточка чек-ина в локации: "who":"кто зачекинился (герой)", "title":"название локации («Одни и те же грабли», «Угол тихого страдания»)", "top":"титул и счётчик («Стал Мэром этого места · 48-й визит за месяц»)", "text":"подпись к чек-ину («Зашёл буквально на пять минут, остался на три часа»)"' },
     free: { name: 'свой формат', draw: true, spec: 'ПРИДУМАЙ СВОЙ формат по любому мему, который знаешь из интернета (ВК, пикабу, твиттер, тикток, рилсы, двач-юмор без грязи): "name":"как называется формат", "style":{"bg":"white|black|paper|pink|blue|yellow|green|purple|dark","font":"impact|comic|serif|hand|pixel|mono|lobster|round|bold"}, "blocks":[...] 2–8 блоков по порядку сверху вниз. Блоки: {"t":"text","text":"","size":"s|m|l|xl","align":"left|center"}, {"t":"draw","pose":"поза","label":"подпись"}, {"t":"emoji","emoji":"1–3 эмодзи"}, {"t":"row","items":[{"pose":"поза или пусто","emoji":"или эмодзи","label":"подпись"}]} (2–4 в ряд), {"t":"bubble","who":"","text":""}, {"t":"list","items":["",""]}, {"t":"bar","label":"","val":0–100}, {"t":"stamp","text":"печать капсом"}, {"t":"divider"}; позы человечков: stand, point, facepalm, shrug, cry, rage, happy, think, run, sit, read, buff, weak, smug, wave, dance, sleep, scared, love, cool' },
 };
 export const MEME_FORMATS = Object.keys(MEME_DEFS);
@@ -3144,7 +3228,7 @@ export function pickMemeFormats(recent = [], n = 7, rnd = Math.random) {
     if (!recent.slice(-4).includes('free')) out.push('free');
     return out;
 }
-const MEME_ALIAS = { 'custom': 'free', 'own': 'free', 'iq': 'bellcurve', 'bell': 'bellcurve', 'trolleyproblem': 'trolley', 'highway': 'exit', 'chart': 'graph', 'piechart': 'pie', 'tinder': 'dating', 'product': 'sale', 'avito': 'sale', 'tombstone': 'tombstone', 'grave': 'tombstone', 'pikabu': 'story', 'loveisnt': 'loveis', 'bebill': 'bebill', 'belike': 'bebill', 'comics': 'comic', 'meme': 'macro', 'image': 'macro', 'picture': 'macro', 'face': 'reaction', 'myface': 'reaction', 'beforeafter': 'before', 'howitstarted': 'started', 'starterpack': 'starter', 'tierlist': 'tier', 'alignment': 'align', 'redflag': 'redflags', 'greenflag': 'greenflags', 'todo': 'checklist', 'patchnotes': 'patch', 'mastercard': 'priceless', 'progress': 'loading', 'story': 'poll', 'post': 'tweet', 'dialog': 'chat', 'group': 'groupchat', 'google': 'autocomplete', 'voicemsg': 'voice', 'voicemessage': 'voice', 'audiomsg': 'voice', 'incoming': 'call', 'phonecall': 'call', 'incomingcall': 'call', 'otvety': 'mailru', 'answers': 'mailru', 'wikipedia': 'wiki', 'applenotes': 'notes', 'phonenotes': 'notes', 'prescription': 'rx', 'diagnosis': 'rx', 'monster': 'bestiary', 'codex': 'bestiary', 'bankpush': 'bank', 'liedetector': 'polygraph', 'uber': 'taxi', 'yandexgo': 'taxi', 'youdied': 'wasted', 'gta': 'wasted', 'sims': 'simsqueue', 'flightrecorder': 'blackbox', 'duolingo': 'owl', 'avitochat': 'haggle', 'penalty': 'fine', 'ticketfine': 'fine', 'directedby': 'credits', 'weide': 'credits', 'tarotcards': 'tarot', 'complaintbook': 'complaint', 'tracking': 'delivery', 'parcel': 'delivery', 'netflix': 'rating', 'agewarning': 'rating', 'googlemaps': 'gmaps', 'maps': 'gmaps', 'ticketqueue': 'queue', 'win98': 'wizard', 'installer': 'wizard', 'nutrition': 'ingredients', 'composition': 'ingredients', 'airport': 'departures', 'board': 'departures', 'cc': 'subtitles', 'closedcaptions': 'subtitles', 'gacha': 'unlock', 'summon': 'unlock', 'darksouls': 'dsmsg', 'eldenring': 'dsmsg' };
+const MEME_ALIAS = { 'custom': 'free', 'own': 'free', 'iq': 'bellcurve', 'bell': 'bellcurve', 'trolleyproblem': 'trolley', 'highway': 'exit', 'chart': 'graph', 'piechart': 'pie', 'tinder': 'dating', 'product': 'sale', 'avito': 'sale', 'tombstone': 'tombstone', 'grave': 'tombstone', 'pikabu': 'story', 'loveisnt': 'loveis', 'bebill': 'bebill', 'belike': 'bebill', 'comics': 'comic', 'meme': 'macro', 'image': 'macro', 'picture': 'macro', 'face': 'reaction', 'myface': 'reaction', 'beforeafter': 'before', 'howitstarted': 'started', 'starterpack': 'starter', 'tierlist': 'tier', 'alignment': 'align', 'redflag': 'redflags', 'greenflag': 'greenflags', 'todo': 'checklist', 'patchnotes': 'patch', 'mastercard': 'priceless', 'progress': 'loading', 'story': 'poll', 'post': 'tweet', 'dialog': 'chat', 'group': 'groupchat', 'google': 'autocomplete', 'voicemsg': 'voice', 'voicemessage': 'voice', 'audiomsg': 'voice', 'incoming': 'call', 'phonecall': 'call', 'incomingcall': 'call', 'otvety': 'mailru', 'answers': 'mailru', 'wikipedia': 'wiki', 'applenotes': 'notes', 'phonenotes': 'notes', 'prescription': 'rx', 'diagnosis': 'rx', 'monster': 'bestiary', 'codex': 'bestiary', 'bankpush': 'bank', 'liedetector': 'polygraph', 'uber': 'taxi', 'yandexgo': 'taxi', 'youdied': 'wasted', 'gta': 'wasted', 'sims': 'simsqueue', 'flightrecorder': 'blackbox', 'duolingo': 'owl', 'avitochat': 'haggle', 'penalty': 'fine', 'ticketfine': 'fine', 'directedby': 'credits', 'weide': 'credits', 'tarotcards': 'tarot', 'complaintbook': 'complaint', 'tracking': 'delivery', 'parcel': 'delivery', 'netflix': 'rating', 'agewarning': 'rating', 'googlemaps': 'gmaps', 'maps': 'gmaps', 'ticketqueue': 'queue', 'win98': 'wizard', 'installer': 'wizard', 'nutrition': 'ingredients', 'composition': 'ingredients', 'airport': 'departures', 'board': 'departures', 'cc': 'subtitles', 'closedcaptions': 'subtitles', 'gacha': 'unlock', 'summon': 'unlock', 'darksouls': 'dsmsg', 'eldenring': 'dsmsg', 'aobuta': 'bunnydream', 'ranobe': 'bunnydream', 'lightnovel': 'bunnydream', 'bunnygirl': 'bunnydream', 'kanevsky': 'sledstvie', 'sledstvievele': 'sledstvie', 'rschs': 'mchs', 'emergencyalert': 'mchs', 'mfc': 'gosuslugi', 'wildberries': 'pvz', 'ozon': 'pvz', 'pickup': 'pvz', 'weather': 'feelslike', 'loadingscreen': 'loadtip', 'gametip': 'loadtip', 'spotify': 'lyrics', 'yandexmusic': 'lyrics', 'checkengine': 'dashboard', 'carlights': 'dashboard', 'recaptcha': 'notrobot', 'iamnotarobot': 'notrobot', 'itsamatch': 'match', 'tindermatch': 'match', 'court': 'verdict', 'sentence': 'verdict', 'bluescreen': 'bsod', 'winbsod': 'bsod', 'wwtbam': 'millionaire', 'quizshow': 'millionaire', 'yakubovich': 'polechudes', 'wheeloffortune': 'polechudes', 'moviecard': 'kinopoisk', 'letterboxd': 'kinopoisk', 'imdb': 'kinopoisk', 'kaspersky': 'antivirus', 'virusalert': 'antivirus', 'trojan': 'antivirus', 'yandexnav': 'navigator', 'gps': 'navigator', 'reroute': 'navigator', 'foursquare': 'checkin', 'swarm': 'checkin', 'mayor': 'checkin' };
 // Позы нарисованных человечков в мемах
 export const MEME_POSES = ['stand', 'point', 'facepalm', 'shrug', 'cry', 'rage', 'happy', 'think', 'run', 'sit', 'read', 'buff', 'weak', 'smug', 'wave', 'dance', 'sleep', 'scared', 'love', 'cool'];
 const POSE_ALIAS = { idle: 'stand', standing: 'stand', pointing: 'point', crying: 'cry', sad: 'cry', angry: 'rage', mad: 'rage', joy: 'happy', thinking: 'think', running: 'run', sitting: 'sit', reading: 'read', strong: 'buff', muscle: 'buff', tired: 'weak', proud: 'smug', hello: 'wave', sleeping: 'sleep', fear: 'scared', shocked: 'scared', heart: 'love' };
@@ -3227,7 +3311,7 @@ export function cleanMeme(raw) {
     const sc = num(raw.score ?? raw.level ?? raw.percent ?? raw.stars);
     if (sc !== null && ['sale', 'taxi', 'gmaps', 'unlock'].includes(format)) out.score = Math.max(1, Math.min(5, sc));
     else if (sc !== null && (format === 'story' || format === 'dsmsg')) out.score = Math.max(format === 'dsmsg' ? 0 : -999, Math.min(99999, sc));
-    else if (sc !== null && ['meter', 'loading', 'review', 'battery'].includes(format)) out.score = format === 'review' ? Math.max(1, Math.min(5, sc)) : Math.max(0, Math.min(100, sc));
+    else if (sc !== null && ['meter', 'loading', 'review', 'battery', 'loadtip', 'match', 'bsod'].includes(format)) out.score = format === 'review' ? Math.max(1, Math.min(5, sc)) : Math.max(0, Math.min(100, sc));
     const n = v => { const x = Math.round(Number(v)); return Number.isFinite(x) && x > 0 ? Math.min(x, 9999999) : 0; };
     if (format === 'tweet' || format === 'tiktok') { if (n(raw.likes)) out.likes = n(raw.likes); if (n(raw.reposts)) out.reposts = n(raw.reposts); }
     return out;
@@ -3395,7 +3479,7 @@ export function buildSystemPrompt(settings, ctx) {
         ctx.onlyPersona
             ? `Кого вести: СЕЙЧАС ВЫБОРОЧНЫЙ РАЗБОР ТОЛЬКО ПЕРСОНЫ ИГРОКА (${user})${ctx.onlyPersonaHasBooks && settings.showNpc !== false ? ' и персонажей из её лорбука' : ''}. Главного персонажа карточки (${ctx.botName}) и других героев НЕ разбирай и в ответ НЕ включай. Заведи/обнови запись ${user} с name "${user}" (ровно так, полностью) строго по её описанию${ctx.onlyPersonaHasBooks ? ' и лорбуку' : ''}. У ${user} impression — её отношение к ${ctx.botName} (если оно упоминается).`
             : (ctx.trackPersona
-                ? `Кого вести: ${who}. Кроме них ВСЕГДА веди и ${user} — это персона игрока: отдельный персонаж с name "${user}" (имя пиши ровно так, полностью; запись игрока нужна в КАЖДОМ ответе, даже в самом первом разборе). Её состояние выводи только из её описания и из того, что она сама сказала и сделала в сообщениях; не придумывай ей поступков и мыслей. У ${user} impression — её отношение к ${ctx.botName} (а не к игроку).`
+                ? `Кого вести: ${who}. Кроме них ВСЕГДА веди и ${user} — это персона игрока: отдельный персонаж с name "${user}" (имя пиши ровно так, полностью; запись игрока нужна в КАЖДОМ ответе, даже в самом первом разборе). Её состояние и взгляды выводи из её описания, лорбука персоны игрока (если он есть в запросе) и из того, что она сама сказала и сделала в сообщениях; не придумывай ей чужих поступков и мыслей. У ${user} impression — её отношение к ${ctx.botName} (а не к игроку).`
                 : `Кого вести: ${who}. ${user} — это игрок: его внутренний мир не веди и в список не включай.`),
         ...(ctx.prevPersonas && ctx.prevPersonas.length ? [`Игрок сменил персону. Раньше он играл за ${ctx.prevPersonas.join(', ')} — теперь это обычные персонажи истории (их сообщения в чате — от них). Сейчас персона игрока — ${user}: впечатление (impression), отношения (rel), совместимость и всё «к игроку» пиши про ${user}, с чистого листа, если с ${user} ещё не знакомы; события и заслуги прежней персоны ${user} не приписывай.`] : []),
         'Если у персонажа уже есть пункты, повторяй их текст дословно, пока они не изменились. Ничего не выдумывай сверх того, что следует из текста и карточки.',
@@ -3450,7 +3534,7 @@ export function buildSystemPrompt(settings, ctx) {
     if (m.impression) rules.push(`impression — первое впечатление персонажа об игроке (${user}) при знакомстве — это МНЕНИЕ персонажа, а не описание сцены: label — каким игрок ему показался, 1–3 слова («тихая наблюдательница», «опасный тип»); why — что персонаж подумал о нём при встрече, его глазами («держалась в стороне и молча наблюдала — непонятно, что у неё на уме»), score от -3 до 3 (нейтральная встреча и обычная вежливость — 0, а не +1). chem — совместимость, как в «Симс»: насколько они подходят друг другу по чертам, типу личности и ценностям; level: amazing (родственные души), good (есть контакт), neutral (ровно), bad (не по душе), awful (как кошка с собакой); why — коротко, какие черты сходятся или сталкиваются. Если по карточке, лорбуку или чату персонаж и игрок уже давно знакомы (родня, друзья, коллеги, пара, супруги, бывшие) — это не первое впечатление: верни impression.known — кто они друг другу, 1–3 слова («супруги», «давние друзья», «бывшие»). known — только про них двоих: что связывает именно этого персонажа и игрока лично и ещё до начала истории. Если они впервые встретились в сообщениях чата или познакомились недавно — known не пиши, это обычное первое впечатление. Если же их связывает третий человек, которого игрок знает (персонаж — лучший друг главного героя, сестра её жениха, коллега её отца), — это не known, а impression.via: кем ЭТОТ персонаж приходится тому третьему, 2–5 слов, с его именем в родительном падеже («лучший друг Вити», «младшая сестра Кирилла»). via описывает самого персонажа, а не игрока («знакомая Кирилла» про игрока — ошибка). Пиши via, только если по карточке, лорбуку или чату персонаж действительно сам связан с этим человеком; не выводи связь через цепочку (если Лёша не знает Кирилла, никакого «через Кирилла» у Лёши быть не может); связи нет — via не пиши.  label и why — каким персонаж видит игрока с учётом их общей истории; chem — сложившаяся совместимость; chem_now — по их нынешним отношениям. Если они незнакомы — known не пиши. chem — это ПЕРВАЯ (или сложившаяся) совместимость, она не меняется: пиши её только при первом знакомстве и для тех, у кого no_chem: true. chem_now — как совместимость складывается сейчас по последнему сообщению относительно текущего chem_now в [Текущем состоянии]: score от -3 (сильное отторжение) до 3 (сильное притяжение), why — коротко, что их сейчас сближает или отталкивает (можно обновлять why по нюансам сцены, даже если score остался прежним). Двигай score постепенно: не больше ±1 за заметное событие (общий риск, забота, флирт, ссора, обман), а ±2 — ТОЛЬКО при по-настоящему переломном событии с changed: true и why. Если впечатление уже есть — label, score и why не меняй, обновляй только now (что думает об игроке теперь) и now_score (от -3 до 3). Каждый разбор честно оцени, сдвинулось ли отношение: обычная вежливость, бытовая помощь по роли или нейтральная реплика — это 0 (не завышай оценку автоматически); настоящая забота, честность, общее переживание, флирт, который зашёл, — повод подняться на 1; грубость, ложь, предательство — опуститься на 1 и больше. Отношения в долгой истории живые: если сближение идёт, отношение должно расти со временем, а не застревать на одном числе. now — переписывай, как только персонаж узнал или понял об игроке что-то новое (характер, привычки, прошлое, поступки), коротко и конкретно.`);
     if (m.attraction) rules.push(`turn_ons и turn_offs — что этого персонажа привлекает в других и что отталкивает (как в «Симс»): по 3–8 коротких тегов во множественном числе — телосложение, внешность, приметы, стиль, голос и запах, характер, образ жизни, увлечения («спортивные», «темноволосые», «со шрамами», «низкий голос», «надёжные», «с тёмным прошлым», «грубые»). Бери теги из этого списка, слово в слово: ${Object.entries(ATTRACT_CATALOG).map(([k, v]) => `${k}: ${v.join(', ')}`).join('; ')}. Своё — только если в списке совсем нет подходящего. Выводи из характера, вкусов и истории персонажа. Не дели механически «хорошее нравится, плохое отталкивает»: живых людей часто тянет к «тёмному» (опасные, властные, циничные, с тёмным прошлым) и раздражает «светлое» (слишком правильные, наивные, послушные, жизнерадостные) — если это в характере персонажа, так и пиши; в обоих списках могут быть любые черты характера. Для персонажей с no_attraction: true и для новых — ОБЯЗАТЕЛЬНО напиши оба списка (и для персонажа игрока тоже), даже если в истории о вкусах прямо не сказано: выведи из характера, прошлого, ценностей и того, как он ведёт себя с людьми. Детям младше 18 лет и близкой родне без романтики (formal: kin) turn_ons и turn_offs не пиши. У остальных не пиши — они уже сохранены, а игрок мог их поправить. Совместимость (chem) с игроком учитывай и по этим тегам: подходит ли ему игрок внешностью и характером.`);
     if (m.impression) rules.push(`rel — отношения персонажа с игроком (${user}), как шкалы в «Симс 4»: friend — дружба от -100 до 100 (≤ -85 заклятые враги, -85 враги, -60 неприязнь, -35 холодок, -10…18 знакомые, 18 приятели, 35 друзья, 55 хорошие друзья, 75 близкие друзья, 90 лучшие друзья — только после долгой общей истории); romance — романтика от -100 до 100 (≤ -65 отвращение, -65 неприятие, -35 неловкость, около 0 — нет романтики, 8 искра, 20 симпатия, 35 романтический интерес, 52 влюблённость, 72 любовь, 90 родственные души — редко и не быстро); formal — кто они формально: dating (встречаются), engaged (помолвлены), married (супруги), ex (бывшие), exspouse (бывшие супруги), kin (родня), rivals (соперники) или none; met: false — если лично ещё не встречались. Для тех, у кого no_rel: true, и для новых — задай по карточке, лорбуку и всей истории (давние супруги — married и высокие шкалы; подруга — дружба 50–70; бывший, который преследует, — дружба в минусе и formal ex; только познакомились — около 0); rel_guess — прикидка дневника, поправь её. Для остальных оценивай ТОЛЬКО самое последнее сообщение (предыдущие сообщения из [Последние сообщения] уже учтены в [Текущем состоянии] — не начисляй за них очки повторно): обычное продолжение тёплой, нежной или флиртующей сцены без нового сдвига, а также обычная вежливость или деловая помощь по роли — 0 (тогда rel не пиши вовсе и не завышай дружбу/романтику за счёт дежурной учтивости!); обычный заметный момент (помощь, забота, откровенный разговор, удачный флирт, ссора) — сдвиг на 1–3; по-настоящему поворотное событие (первый поцелуй, признание, спасение жизни, предательство) — 5–10 вверх (или до 15–20 вниз при предательстве), и ТОГДА changed: true и why — что именно случилось. Отношения строятся неделями истории, а не за пару реплик: обычные ласковые сообщения не должны быстро толкать шкалу к 50–80. formal меняй только по событию истории (предложение, свадьба, разрыв, развод) — тогда changed: true и why. Ничего не сдвинулось — rel не пиши. Персоне игрока rel не пиши.`);
-    if (settings.modules.life !== false) rules.push(`Брак и дети (как в «Симс») — плоскими полями персонажа: want_marry — хочет ли в брак: yes / maybe (не против) / no / unknown; kids_attitude — как относится к детям вообще: love / neutral / dislike / unknown; can_kids — может ли персонаж иметь своих биологических детей: yes / no (бесплодие, стерильность, ведьмачьи мутации, Испытание Травами и т. п.) / unknown; want_kids — хочет ли своих детей: want / maybe / no / unknown (независимо от can_kids: персонаж может хотеть детей, даже если не может их иметь); kids_when — когда: now / later / never / unknown; kids_count — сколько хотел бы, 0 — неизвестно (если want_kids: no или can_kids: no — kids_when и kids_count не пиши); family_why — коротко, откуда такие взгляды (и причина бесплодия, если оно есть). Бери из карточки, лорбука и чата; если не ясно — unknown, не выдумывай. Для персонажей с no_family: true и для новых главных эти поля пиши обязательно — даже если всё unknown; персоне игрока, животным и детям младше 18 лет — не пиши. Дальше взгляды меняются только по сильному событию истории (предложение, беременность, рождение, развод, потеря, диагноз/исцеление бесплодия, долгий серьёзный разговор): тогда верни эти поля с новыми значениями, family_changed: true и family_why — что случилось. Без такого события не пиши их.`);
+    if (settings.modules.life !== false) rules.push(`Брак и дети (как в «Симс») — плоскими полями персонажа: want_marry — хочет ли в брак: yes / maybe (не против) / no / unknown; kids_attitude — как относится к детям вообще: love / neutral / dislike / unknown; can_kids — может ли персонаж иметь своих биологических детей: yes / no (бесплодие, стерильность, ведьмачьи мутации, Испытание Травами и т. п.) / unknown; want_kids — хочет ли своих детей: want / maybe / no / unknown (независимо от can_kids: персонаж может хотеть детей, даже если не может их иметь); kids_when — когда: now / later / never / unknown; kids_count — сколько хотел бы, 0 — неизвестно (если want_kids: no или can_kids: no — kids_when и kids_count не пиши); family_why — коротко, откуда такие взгляды (и причина бесплодия, если оно есть). Бери из карточки, описания персоны игрока, лорбуков (включая лорбук персоны игрока) и чата; если не ясно — unknown, не выдумывай. Для персонажей с no_family: true, для новых главных героев и для взрослой персоны игрока (${user}) эти поля (включая family_why — короткую приписку, откуда такие взгляды на брак, семью и детей, и причину бесплодия, если оно есть) пиши ОБЯЗАТЕЛЬНО — даже если часть значений unknown; НПС, животным и детям младше 18 лет — не пиши. Дальше взгляды меняются только по сильному событию истории (предложение, беременность, рождение, развод, потеря, диагноз/исцеление бесплодия, долгий серьёзный разговор): тогда верни эти поля с новыми значениями, family_changed: true и family_why — что случилось. Без такого события не пиши их.`);
     if (ctx.clockNow) rules.push('scene_time — часы сцены, только по сообщениям чата (карточка и лорбук здесь не в счёт, даже если там написана другая дата): в запросе есть [Часы сцены] — какое время сейчас по дневнику. Верни scene_time на верхнем уровне JSON, рядом с characters, ТОЛЬКО если в САМОМ ПОСЛЕДНЕМ обмене репликами реально названы время или дата, явно сменилось время суток (наступило утро, стемнело, ночь), герои легли спать и проснулись, или случился скачок/долгая поездка во времени: {"time":"ЧЧ:ММ","date":"ГГГГ-ММ-ДД" или null,"said":"дословный кусок последнего сообщения с временем/датой/переходом, до 8 слов","flashback":false}. ВСЕГДА заполняй said дословной цитатой, если возвращаешь scene_time. Если дата прямо названа в последних сообщениях (в отметке, в повествовании, в письме или газете «сегодня», «наступило 9 мая») и она не совпадает с [Часами сцены] — обязательно верни её с said: дата из чата важнее часов дневника. Обычный непрерывный разговор, ужин, прогулка или сцена без прямого указания времени уже учтены шагом часов — НЕ выдумывай по ним скачки на часы вперёд и scene_time не пиши. Не округляй время из [Часов сцены] до круглых часов (например, 12:43 → 13:00), если новое время прямо не названо в тексте. Без прямо названной даты время только идёт вперёд. Дата в прямой речи о будущем или прошлом («в субботу 9 мая у меня…», «помнишь, в марте…») — не сегодняшняя, её не бери. Если сцена — воспоминание о прошлом, верни flashback: true. Если нового указания времени или скачка в последнем обмене нет — не пиши scene_time.');
     else if (ctx.clockMissing) rules.push('scene_time — часы сцены ещё не заведены. Если в карточке, описании или сообщениях чата (включая отметки времени, заголовки сцен, письма или OOC-указания) названы дата, год, день недели или время суток/час — обязательно верни на верхнем уровне JSON, рядом с characters: {"time":"ЧЧ:ММ" или null,"date":"ГГГГ-ММ-ДД" или null,"said":"дословный кусок до 8 слов","flashback":false}. Если ни дата, ни время нигде не угадываются — не пиши scene_time.');
     if (settings.achievements !== false && ctx.messages && ctx.messages.length && !ctx.fillGaps) {
@@ -3491,7 +3575,7 @@ export function buildUserPrompt(ctx, state, modules, onlyKeys) {
         parts.push(`[Раньше в истории — эпизоды с персонажами, которых ещё нет в дневнике]\n${ctx.history.join('\n\n')}`);
     }
     if (ctx.loreMain && ctx.loreMain.length) {
-        parts.push(`[Карточка и лорбуки — сведения о мире и главном персонаже]\n${ctx.loreMain.join('\n\n')}`);
+        parts.push(`[Карточка и лорбуки — сведения о мире, главных персонажах и персоне игрока]\n${ctx.loreMain.join('\n\n')}`);
     }
     if (ctx.lore && ctx.lore.length) {
         parts.push(`[Из лорбука: эти персонажи впервые появились в сцене — опирайся на описание, черты бери отсюда]\n${ctx.lore.join('\n')}`);
@@ -3519,6 +3603,7 @@ export function buildUserPrompt(ctx, state, modules, onlyKeys) {
             if (onlyKeys && !onlyKeys.includes(k)) continue;
             const miss = [];
             const isMainC = !c.persona && isMain(c.name, mainsList);
+            const isPersonaOrMain = Boolean(c.persona) || isMainC;
             const activeTraits = (c.traits || []).filter(t => t.kind !== 'gone').length;
             const activeWants = (c.wants || []).filter(w => w.status === 'active').length;
             const activeFears = (c.fears || []).filter(f => f.status === 'active').length;
@@ -3528,14 +3613,14 @@ export function buildUserPrompt(ctx, state, modules, onlyKeys) {
             if (ctx.fillGaps && modules.wants !== false && isMainC && !activeWants) miss.push('wants');
             if (ctx.fillGaps && modules.fears !== false && isMainC && !activeFears) miss.push('fears');
             if (ctx.fillGaps && modules.dream !== false && isMainC && !c.dream) miss.push('dream');
-            if (modules.ptype !== false && !c.persona && !(c.ptype && c.temper)) miss.push('ptype и temper');
+            if (modules.ptype !== false && isPersonaOrMain && !(c.ptype && c.temper)) miss.push('ptype и temper');
             if (ctx.fillGaps && modules.attraction !== false && isMainC && !c.attrSet && !(c.likes && c.likes.length) && !(c.dislikes && c.dislikes.length) && !shouldSkipAttraction(c, ageCtx)) miss.push('turn_ons и turn_offs');
             if (modules.impression && !c.persona && (!c.rel || c.rel.seeded) && c.impression) miss.push('rel');
-            if (modules.life !== false && isMainC && !c.lifeSet && !(c.life && (c.life.marry || c.life.kids || c.life.own)) && !shouldSkipLife(c, ageCtx)) miss.push('want_marry, kids_attitude, can_kids, want_kids, kids_when, kids_count, family_why');
-            if (modules.traits !== false && isMainC && activeTraits < 4 && (activeTraits > 0 || !ctx.fillGaps)) miss.push('traits (добрать до 4–5)');
-            if (modules.wants !== false && isMainC && activeWants < 2 && (activeWants > 0 || !ctx.fillGaps)) miss.push('wants (добрать до 2–3)');
-            if (modules.fears !== false && isMainC && activeFears < 2 && (activeFears > 0 || !ctx.fillGaps)) miss.push('fears (добрать до 2–3)');
-            if (modules.dream !== false && isMainC && ((c.dream && dreamSteps < 3) || (!c.dream && !ctx.fillGaps))) miss.push('dream (с 3–5 этапами)');
+            if (modules.life !== false && isPersonaOrMain && !c.lifeSet && !(c.life && (c.life.marry || c.life.kids || c.life.own)) && !shouldSkipLife(c, ageCtx)) miss.push('want_marry, kids_attitude, can_kids, want_kids, kids_when, kids_count, family_why');
+            if (modules.traits !== false && isPersonaOrMain && activeTraits < 4 && (activeTraits > 0 || !ctx.fillGaps)) miss.push('traits (добрать до 4–5)');
+            if (modules.wants !== false && isPersonaOrMain && activeWants < 2 && (activeWants > 0 || !ctx.fillGaps)) miss.push('wants (добрать до 2–3)');
+            if (modules.fears !== false && isPersonaOrMain && activeFears < 2 && (activeFears > 0 || !ctx.fillGaps)) miss.push('fears (добрать до 2–3)');
+            if (modules.dream !== false && isPersonaOrMain && ((c.dream && dreamSteps < 3) || (!c.dream && !ctx.fillGaps))) miss.push('dream (с 3–5 этапами)');
             if (modules.ptype !== false && (!c.born || (!c.born.y && !c.ageAt && !c.ageSaid)) && !c.bornManual && (!c.bornChecked || recheckBorn || (hasLore && c.bornChecked !== 'lore'))) miss.push('born, age');
             if (modules.ptype !== false && !c.orient && !c.orientManual && (!c.orientChecked || recheckBorn || (hasLore && c.orientChecked !== 'lore'))) miss.push('orient');
             if (miss.length) need.push(`${c.name}: ${miss.join(', ')}`);
@@ -3626,7 +3711,7 @@ export function compactState(state, modules, onlyKeys, opts = {}) {
             } else if (!shouldSkipAttraction(c, opts)) o.no_attraction = true;
         }
         if (modules.life !== false) {
-            if (!c.persona && !npc) {
+            if (!npc) {
                 const hasViews = !!(c.life && (c.life.marry || c.life.kids || c.life.own));
                 if (!lifeEmpty(c.life)) o.family = { marry: c.life.marry || 'unknown', kids: c.life.kids || 'unknown', can: c.life.can || 'unknown', own: c.life.own || 'unknown', when: c.life.when || 'unknown', count: c.life.count || 0 };
                 if (!hasViews && !shouldSkipLife(c, opts)) o.no_family = true;
@@ -3656,6 +3741,51 @@ export function loveFor(love, name) {
     return all.find(x => sameName(x.name, name) || (x.nameEn && sameName(x.nameEn, name)) || namesMatch(x.name, name)) || null;
 }
 
+const REL_STATUS_EN_MAP = {
+    strangers: 'strangers', know: 'acquaintances', pal: 'casual friends', friend: 'friends',
+    good: 'good friends', close: 'close friends', best: 'best friends',
+    cool: 'coolness', dislike: 'dislike', enemy: 'enemies', nemesis: 'sworn enemies',
+    soul: 'soulmates', love: 'in love', smitten: 'infatuated', crush: 'romantic interest',
+    fond: 'fondness', spark: 'spark', none: 'no romance', awkward: 'awkwardness',
+    repel: 'repulsion', despise: 'revulsion',
+    dating: 'dating', engaged: 'engaged', married: 'married', ex: 'exes',
+    exspouse: 'ex-spouses', kin: 'relatives', rivals: 'rivals',
+};
+const CHEM_NOW_EN = {
+    3: 'strong attraction', 2: 'drawn to each other', 1: 'mild chemistry',
+    0: 'neutral', '-1': 'coolness', '-2': 'repelled', '-3': 'strong aversion',
+};
+const LIFE_EN_OPTS = {
+    marry: { yes: 'wants', maybe: 'open', no: 'against' },
+    kids: { love: 'loves', neutral: 'neutral', dislike: 'dislikes' },
+    own: { want: 'wants', maybe: 'maybe', no: 'no' },
+    when: { now: 'now', later: 'later', never: 'never' },
+};
+function relStatusEn(rel, met = true) {
+    const st = relStatus(rel, met);
+    return REL_STATUS_EN_MAP[st.key] || st.label;
+}
+function lifeTextEn(life) {
+    if (!life) return '';
+    const bits = [];
+    if (life.marry && LIFE_EN_OPTS.marry[life.marry]) bits.push(`marriage: ${LIFE_EN_OPTS.marry[life.marry]}`);
+    if (life.kids && LIFE_EN_OPTS.kids[life.kids]) bits.push(`kids: ${LIFE_EN_OPTS.kids[life.kids]}`);
+    if (life.can === 'no') {
+        const tail = life.own === 'want'
+            ? 'wants, but infertile'
+            : (life.own === 'maybe' ? 'maybe, but infertile' : 'infertile');
+        bits.push(`own kids: ${tail}`);
+    } else {
+        const own = [
+            life.own && LIFE_EN_OPTS.own[life.own] ? LIFE_EN_OPTS.own[life.own] : '',
+            life.when && life.own !== 'no' && LIFE_EN_OPTS.when[life.when] ? LIFE_EN_OPTS.when[life.when] : '',
+            life.count && life.own !== 'no' ? String(life.count) : '',
+        ].filter(Boolean);
+        if (own.length) bits.push(`own kids: ${own.join(', ')}`);
+    }
+    return bits.join('; ');
+}
+
 export function buildInjection(state, modules, userName, influence = 'medium', opts = {}) {
     const minRank = INFLUENCE_MIN[influence] ?? 2;
     if (!state || !state.order || !state.order.length) return '';
@@ -3667,49 +3797,48 @@ export function buildInjection(state, modules, userName, influence = 'medium', o
         const bits = [];
         if (modules.mood && c.mood) {
             const ml = (c.moodlets || []).filter(m => (WEIGHT_RANK[m.weight] || 2) >= minRank)
-                .map(m => `${m.emotion}${m.weight === 'deep' ? ' (сильно)' : ''}${m.why ? ` — ${m.why}` : ''}`).join('; ');
-            bits.push(`сейчас ${c.mood}${ml ? `; на душе: ${ml}` : ''}`);
+                .map(m => `${m.emotion}${m.weight === 'deep' ? ' (strong)' : ''}${m.why ? ` — ${m.why}` : ''}`).join('; ');
+            bits.push(`mood: ${c.mood}${ml ? `; feeling: ${ml}` : ''}`);
         }
         if (modules.wants) {
             const w = (c.wants || []).filter(x => x.status === 'active').map(x => x.text);
-            if (w.length) bits.push(`хочет: ${w.join('; ')}`);
+            if (w.length) bits.push(`wants: ${w.join('; ')}`);
             const got = (c.wants || []).filter(x => x.status === 'done').map(x => x.text);
-            if (got.length) bits.push(`только что исполнилось (это всё ещё радует): ${got.join('; ')}`);
+            if (got.length) bits.push(`just fulfilled (still pleased): ${got.join('; ')}`);
         }
         if (modules.fears) {
             const f = (c.fears || []).filter(x => x.status === 'active').map(x => x.text);
-            if (f.length) bits.push(`боится: ${f.join('; ')}`);
+            if (f.length) bits.push(`fears: ${f.join('; ')}`);
             const hit = (c.fears || []).filter(x => x.status === 'realized').map(x => x.text);
-            if (hit.length) bits.push(`только что сбылось то, чего боялся, — это заметно выбивает из колеи и сказывается на поведении: ${hit.join('; ')}`);
+            if (hit.length) bits.push(`fear just came true (visibly shaken, affects behavior): ${hit.join('; ')}`);
         }
         if (modules.dream && c.dream) {
             const next = c.dream.steps.find(s => !s.done);
-            bits.push(`мечта: ${c.dream.title}${c.dream.plus ? ` ${c.dream.plus}` : ''}${next ? ` (следующий шаг: ${next.text})` : ''}`);
+            bits.push(`life goal: ${c.dream.title}${c.dream.plus ? ` ${c.dream.plus}` : ''}${next ? ` (next step: ${next.text})` : ''}`);
         }
         if (modules.traits && c.traits && c.traits.length) {
-            bits.push(`черты: ${c.traits.filter(t => t.kind !== 'down' && t.kind !== 'gone').map(t => t.name).join(', ')}`);
+            bits.push(`traits: ${c.traits.filter(t => t.kind !== 'down' && t.kind !== 'gone').map(t => t.name).join(', ')}`);
         }
         // если отношение к игроку уже ведёт Love Score — не дублируем его своей цифрой (иначе две подсказки спорят)
         if (modules.impression && c.impression && !loveFor(opts.love, c.name)) {
-            bits.push(`отношение к игроку${userName ? ` (${userName})` : ''}: ${signed(c.impression.nowScore ?? c.impression.score)} из 3 — ${c.impression.now || c.impression.label}`);
+            bits.push(`attitude toward player${userName ? ` (${userName})` : ''}: ${signed(c.impression.nowScore ?? c.impression.score)}/3 — ${c.impression.now || c.impression.label}`);
         } else if (modules.impression && c.impression && c.impression.now) {
-            bits.push(`что думает об игроке: ${c.impression.now}`);
+            bits.push(`thoughts on player: ${c.impression.now}`);
         }
         if (modules.impression && c.rel && !c.persona) {
-            const stt = relStatus(c.rel, !!c.impression);
-            bits.push(`кто они друг другу: ${stt.label} (дружба ${signed(c.rel.friend || 0)}, романтика ${c.rel.romance || 0} из 100)`);
+            bits.push(`relationship: ${relStatusEn(c.rel, !!c.impression)} (friendship ${signed(c.rel.friend || 0)}, romance ${c.rel.romance || 0}/100)`);
         }
         if (bits.length) lines.push(`${c.name}: ${bits.join('. ')}.`);
     }
     if (!lines.length) return '';
-    return `[Внутренний мир персонажей. Пусть это влияет на их поведение и реплики, но не пересказывай это напрямую. Не сглаживай углы и не превращай персонажей в «помогаторов»: держи их характер, личные границы и дистанцию по отношению к игроку.]\n${lines.join('\n')}`;
+    return `[Characters' inner state. Let this shape their behavior and dialogue naturally without stating it outright. Do not soften rough edges or turn characters into eager helpers: keep their personality, personal boundaries, and distance toward the player.]\n${lines.join('\n')}`;
 }
 
 // Купленное в лавке — отдельной подсказкой у самого конца чата: это выбор игрока, модель обязана
 // учесть его прямо в следующем ответе. Идёт модели всегда, даже если «Влияние на ролевую» выключено.
 export function buildBuyInjection(state, userName) {
     if (!state || !state.order) return '';
-    const user = userName || 'игрок';
+    const user = userName || 'player';
     const lines = [];
     for (const key of state.order) {
         const c = state.characters[key];
@@ -3718,16 +3847,16 @@ export function buildBuyInjection(state, userName) {
         const live = c.buffs.filter(b => b && b.kind !== 'prophecy' && (b.kind === 'gift' || (b.left ?? 1) > 0));
         const bare = t => String(t || '').replace(/\s+/g, ' ').trim().replace(/[.!…;,\s]+$/u, '');
         const events = live.filter(b => b.kind === 'event').map(b => bare(b.effect || b.title));
-        const gifts = live.filter(b => b.kind === 'gift').map(b => `«${bare(b.title)}»${b.effect && b.effect !== b.title ? ` (${bare(b.effect)})` : ''}`);
-        const lasting = live.filter(b => b.kind !== 'event' && b.kind !== 'gift').map(b => `${bare(b.effect || b.title)}${(b.left ?? 1) > 1 ? ` (ещё ${b.left} ${plural(b.left, 'ответ', 'ответа', 'ответов')})` : ' (последний ответ)'}`);
+        const gifts = live.filter(b => b.kind === 'gift').map(b => `"${bare(b.title)}"${b.effect && b.effect !== b.title ? ` (${bare(b.effect)})` : ''}`);
+        const lasting = live.filter(b => b.kind !== 'event' && b.kind !== 'gift').map(b => `${bare(b.effect || b.title)}${(b.left ?? 1) > 1 ? ` (${b.left} replies left)` : ' (last reply)'}`);
         const bits = [];
-        if (events.length) bits.push(`В ЭТОМ ответе обязательно происходит: ${events.join('; ')}. Покажи это прямо в тексте, не откладывай`);
-        if (gifts.length) bits.push(`${c.name} дарит ${gifts.length > 1 ? 'подарки' : 'подарок'} (получатель — ${user}): ${gifts.join(', ')} — в этом ответе, если в сцене это хоть как-то возможно (иначе в самый ближайший момент). Как вручит — по их отношениям и характеру: тепло, неловко, нехотя, с подколкой или холодно`);
-        if (lasting.length) bits.push(`На ${c.name} сейчас действует: ${lasting.join('; ')}. Это должно быть заметно в его поведении и репликах`);
+        if (events.length) bits.push(`MUST happen in THIS reply: ${events.join('; ')}. Show it directly in the text without delay`);
+        if (gifts.length) bits.push(`${c.name} gives ${gifts.length > 1 ? 'gifts' : 'a gift'} (recipient: ${user}): ${gifts.join(', ')} — in this reply if at all possible in the scene (otherwise at the earliest moment), in a way fitting their relationship and personality (warmly, awkwardly, reluctantly, teasingly, or coldly)`);
+        if (lasting.length) bits.push(`Active effect on ${c.name}: ${lasting.join('; ')}. Reflect this in behavior and dialogue`);
         if (bits.length) lines.push(`${c.name}: ${bits.join('. ')}.`);
     }
     if (!lines.length) return '';
-    return `[Выбор игрока — обязательно учесть в следующем ответе, естественно, внутри сцены, не упоминая игру, покупки и дневник.]\n${lines.join('\n')}`;
+    return `[Player choice — weave naturally into the next reply inside the scene without mentioning games, purchases, or a diary.]\n${lines.join('\n')}`;
 }
 
 // Вещие сны — отдельной подсказкой с 3-ступенчатой эскалацией по возрасту баффа.
@@ -3743,20 +3872,20 @@ export function buildProphecyInjection(state, userName) {
             const effect = String(b.effect || b.title || '').replace(/\s+/g, ' ').trim();
             if (!effect) continue;
             const age = b.age || 0;
-            if (age <= 1) lines.push(`Вещий сон ${c.name}: «${effect}». Начни мягко подводить сюжет к этому предзнаменованию (примета, деталь или само событие, если к месту в сцене).`);
-            else if (age <= 4) lines.push(`Вещий сон ${c.name}: «${effect}». Подведи сцену так, чтобы это предзнаменование сбылось в этом или ближайшем ответе, естественно внутри истории.`);
-            else lines.push(`Вещий сон ${c.name}: «${effect}». ОБЯЗАТЕЛЬНО воплоти это предзнаменование прямо в ЭТОМ ответе, естественно внутри сцены, не откладывай больше.`);
+            if (age <= 1) lines.push(`${c.name}'s prophetic dream: "${effect}". Start subtly leading the story toward this omen (a sign, detail, or the event itself if fitting).`);
+            else if (age <= 4) lines.push(`${c.name}'s prophetic dream: "${effect}". Steer the scene so this omen comes true in this or the next reply, naturally within the story.`);
+            else lines.push(`${c.name}'s prophetic dream: "${effect}". MUST fulfill this omen directly in THIS reply, naturally inside the scene, do not delay further.`);
         }
     }
     if (!lines.length) return '';
-    return `[Вещий сон — предзнаменование, которое должно сбыться в истории естественно, внутри сцены, не упоминая игру, баффы и дневник.]\n${lines.join('\n')}`;
+    return `[Prophetic dream — an omen that must come true naturally in the story inside the scene, without mentioning games, buffs, or a diary.]\n${lines.join('\n')}`;
 }
 
 // Подсказка про притяжение: что привлекает и отталкивает персонажа и как он сейчас относится к игроку по совместимости.
 const ATTR_TONE = {
-    strong: 'Учитывай это заметно: персонаж реагирует на то, что его привлекает или отталкивает, — во взглядах, тоне, решениях и в том, к кому тянется.',
-    medium: 'Пусть это проскальзывает в реакциях персонажа, когда к месту.',
-    light: 'Это лишь лёгкий оттенок — не выпячивай.',
+    strong: 'Let this show clearly: the character reacts to what attracts or repels them in glances, tone, choices, and who they gravitate toward.',
+    medium: 'Let this slip into the character\'s reactions where it fits.',
+    light: 'Keep this only as a faint nuance — do not overplay it.',
 };
 // mode 'keys' — теги только к месту (по последним сообщениям recent), совместимость — всегда; 'always' — все теги всегда.
 // hits (если передан массив) — сюда пишется, какие теги сработали и на каком слове: для тегов влияния.
@@ -3788,24 +3917,24 @@ export function buildAttrInjection(state, userName, level = 'medium', { mode = '
             if (hits) for (const x of [...act.likes.map(v => Object.assign({ who: c.name, side: 'like' }, v)), ...act.dislikes.map(v => Object.assign({ who: c.name, side: 'dislike' }, v))]) hits.push(x);
         }
         if (c.life && !(mains && !isMain(c.name, mains))) {
-            const word = mode === 'keys' ? lifeHit(recent) : 'всегда';
-            const lt = lifeText(c.life);
+            const word = mode === 'keys' ? lifeHit(recent) : 'always';
+            const lt = lifeTextEn(c.life);
             if (word && lt) {
-                bits.push(`взгляды на брак и детей — ${lt}`);
+                bits.push(`marriage & kids: ${lt}`);
                 if (hits && mode === 'keys') hits.push({ who: c.name, side: 'life', tag: 'брак и дети', word });
             }
         }
-        if (likes.length) bits.push(`привлекает: ${likes.join(', ')}`);
-        if (dislikes.length) bits.push(`отталкивает: ${dislikes.join(', ')}`);
+        if (likes.length) bits.push(`turn-ons: ${likes.join(', ')}`);
+        if (dislikes.length) bits.push(`turn-offs: ${dislikes.join(', ')}`);
         if (c.chem && CHEM_NAMES[c.chem.level]) {
             const now = c.chemNow ? c.chemNow.score : (CHEM_SCORE[c.chem.level] ?? 0);
-            bits.push(`совместимость с игроком${userName ? ` (${userName})` : ''} сейчас: ${String(CHEM_NOW_NAMES[now] || '').toLowerCase()}${c.chemNow && c.chemNow.why ? ` — ${c.chemNow.why}` : ''}`);
+            bits.push(`chemistry with player${userName ? ` (${userName})` : ''}: ${CHEM_NOW_EN[now] || 'neutral'}${c.chemNow && c.chemNow.why ? ` — ${c.chemNow.why}` : ''}`);
         }
         if (bits.length) lines.push(`${c.name}: ${bits.join('; ')}.`);
     }
     if (!lines.length) return '';
-    const head = mode === 'keys' ? 'Притяжение: что из вкусов персонажей сейчас к месту и как они настроены к игроку.' : 'Притяжение: кого и что персонажи находят привлекательным.';
-    return `[${head} ${ATTR_TONE[level]} Не пересказывай это напрямую и не делай персонажей искусственно доброжелательными к игроку вопреки их характеру и границам.]\n${lines.join('\n')}`;
+    const head = mode === 'keys' ? 'Attraction: relevant tastes right now and current chemistry toward the player.' : 'Attraction: what characters find appealing or off-putting.';
+    return `[${head} ${ATTR_TONE[level]} Do not state this outright or make characters artificially friendly against their personality and boundaries.]\n${lines.join('\n')}`;
 }
 
 // Пол персонажа для склонений: из лорбука или ответа модели (m/f), иначе догадка
