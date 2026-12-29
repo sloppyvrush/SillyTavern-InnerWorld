@@ -10,7 +10,7 @@ import {
     purseOf, claimWant,
     cancelReward,
     loveToAttitude, loveFor, npcWeight, isShortRecord, cleanWeather, cleanNightDream, cleanNightDreams, cleanRumor, bornFromText, ageFromText,
-    eventTitle, signed, WEIGHT_NAMES, moodFaces, settleMood, CHEM_NOW_NAMES, relStatus, seedRel, genderOf, gw,
+    eventTitle, signed, WEIGHT_NAMES, moodFaces, settleMood, CHEM_NOW_NAMES, relStatus, seedRel, genderOf, gw, declineName,
     orientFromText, cleanPtype, cleanTemper, buildPersonaNotePrompt, parsePersonaNote,
     PTYPES, PTYPE_GROUPS, TEMPERS, ptypeGroup, applyPersonaChoice,
     achGate, memePublicGate, pickMemeAngle, pickMemeTone, pickMemeHook, cleanArt, buildArtPrompt, ACH_RATE_NAMES, buildWishesPrompt, parseWishes, buildAttractionPrompt, parseAttraction,
@@ -20,7 +20,7 @@ import {
     hasPropheticGift, rollPropheticDream, attachProphecyBuff, buildProphecyInjection,
     extractPersonaAliases, isPersonaMatch, healSplitPersona,
 } from './src/core.js';
-import { cleanAchievement, addAchievement } from './src/showcase.js';
+import { cleanAchievement, addAchievement, TIER_ACH_PTS, cleanKeepsakes } from './src/showcase.js';
 import {
     normCalendar, normTime, advance, findStamp, stampToTime, addMinutes, atHour, toMinutes, fmtDate, fmtTime, fmtSpan, partOfDay, seasonOf,
     upcoming, monthGrid, monthMarks, shiftMonth, monthName, monthCount, monthDays, clockInjection, buildCalendarPrompt, parseCalendarAnswer, sceneTimeFix,
@@ -34,7 +34,7 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.25';
+const VERSION = '1.0.26';
 const UPDATED = '29.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
@@ -1763,7 +1763,7 @@ function updateInjection(beforeId) {
         if (s.rumors !== false && s.rumorInject !== false) {
             try {
                 const RUMOR_FORMS_EN = { talk: 'gossip', whisper: 'whispers', dialog: 'overheard', report: 'report', news: 'newspaper', herald: 'crier', post: 'post', note: 'note' };
-                const rs = (chatMeta().rumors || []).filter(r => r && r.mes !== undefined && r.mes <= bound && bound - r.mes <= 2 && botRepliesBetween(r.mes, bound) === 0).slice(-1);
+                const rs = (chatMeta().rumors || []).filter(r => r && isActiveMesSwipe(r, c.chat || []) && r.mes !== undefined && r.mes <= bound && bound - r.mes <= 2 && botRepliesBetween(r.mes, bound) === 0).slice(-1);
                 if (rs.length) worldParts.push(`[Fresh rumor going around: ${rs.map(r => { const t = rumorPlain(r); const q = r.form === 'dialog' || r.form === 'news' ? t : `"${t}"`; return `${q}${r.who || r.source ? ` (${r.form && r.form !== 'dialog' ? ((RUMOR_FORMS_EN[r.form] || RUMOR_FORM_NAMES[r.form] || r.form) + ', ') : 'from '}${r.source || r.who})` : ''}`; }).join('; ')}. Background detail: if natural, someone may react or mention it once in passing; if already discussed or off-topic for the scene, skip it and do not center the scene on it.]`);
             } catch { /* без слухов */ }
         }
@@ -2164,6 +2164,14 @@ function personaText(c) {
     return cleanMessageText(p || '', 4000);
 }
 
+function personaGenderOf(state) {
+    const c = ctx();
+    const pk = state ? splitCast(state).personaKey : null;
+    const pCh = pk && state.characters && state.characters[pk];
+    const pDesc = (c.powerUserSettings && c.powerUserSettings.persona_description) || '';
+    return genderOf(pCh && pCh.g, c.name1 || '', (pCh && pCh.who) || pDesc);
+}
+
 function trackNames(s) {
     return String(s.trackList || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
 }
@@ -2172,6 +2180,7 @@ function trackNames(s) {
 // а запрос к своему API обрывается сразу.
 let runId = 0;
 let abortCtl = null;
+let memeAbortCtl = null;
 
 function cancelledError() {
     const e = new Error('остановлено');
@@ -2339,6 +2348,8 @@ function stopAnalysis(msg = '') {
     setLive(null);
     if (abortCtl) abortCtl.abort();
     abortCtl = null;
+    if (memeAbortCtl) memeAbortCtl.abort();
+    memeAbortCtl = null;
     busy = false;
     activeAnalyze = null;
     lastAnalyzeAutoMeme = -1;
@@ -2641,6 +2652,33 @@ function livePreview(raw, base, s, opts) {
     renderPanelNow();
 }
 
+function isActiveMesSwipe(item, chat = (ctx().chat || [])) {
+    if (!item || !Number.isInteger(item.mes) || item.sid === undefined) return true;
+    const m = chat[item.mes];
+    if (!m || typeof m.swipe_id !== 'number') return true;
+    return m.swipe_id === item.sid;
+}
+
+function isAutoMemeDueAt(messageId, { force = false, sid = null } = {}) {
+    const s = settings();
+    if (!hasChat() || s.memes === false || messageId < 0) return false;
+    const chat = ctx().chat || [];
+    const meta = chatMeta();
+    const hasMsgs = chat.slice(0, messageId + 1).some(m => m && !isIgnoredChatMessage(m));
+    if (!hasMsgs) return false;
+    const memes = (meta.memes || []).filter(x => x && isActiveMesSwipe(x, chat) && x.mes !== undefined && x.mes <= messageId);
+    const curMeme = (meta.memes || [])[(meta.memes || []).length - 1] || null;
+    const capLast = Number.isInteger(meta.memeLast) && meta.memeLast <= messageId ? meta.memeLast : -1;
+    const lastM = Math.max(memes.reduce((m, x) => Math.max(m, Number(x.mes) || 0), -1), capLast);
+    const every = Math.max(1, Number(s.memeEvery) || 6);
+    const fromCap = meta.memeFrom !== undefined && Number(meta.memeFrom) <= messageId ? Number(meta.memeFrom) : undefined;
+    const since = lastM < 0 ? (fromCap === undefined ? Infinity : messageId - fromCap) : messageId - lastM;
+    const startSid = sid !== null ? sid : (chat[messageId] && typeof chat[messageId].swipe_id === 'number' ? chat[messageId].swipe_id : 0);
+    const swipeRefresh = (curMeme && curMeme.mes === messageId && (force || (curMeme.sid !== undefined && curMeme.sid !== startSid)))
+        || (every === 1 && force && capLast === messageId);
+    return since >= every || swipeRefresh;
+}
+
 async function flushAutoMeme(myRun = runId) {
     if (myRun !== runId || lastAnalyzeAutoMeme < 0 || settings().memes === false || !hasChat()) return;
     const targetId = lastAnalyzeAutoMeme;
@@ -2769,7 +2807,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
                     if (i < firstInWindow || cleanMessageText(m.mes, 100000).length > CATCHUP_MSG_CHARS) hits.push(i);
                 }
                 // одного отрывка на персонажа хватает, чтобы понять, был ли он в сцене
-                for (const i of hits.slice(0, 1)) history.push(`#${i} ${chat[i].name} (про ${name}): ${excerptAround(chat[i].mes, names, 250)}`);
+                for (const i of hits.slice(0, 1)) history.push(`#${i} ${chat[i].name} (про ${declineName(name, 'acc', entry && entry.g)}): ${excerptAround(chat[i].mes, names, 250)}`);
                 if (history.length >= CATCHUP_EXCERPTS) break;
             }
         }
@@ -2819,6 +2857,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             clockNow: clockNowText,
             clockMissing: !isFillGaps && kind !== 'lore' && s.clock !== false && !clockNowText,
             achTitles: myAchievements(chatMeta().achList).filter(x => x.mes !== messageId).map(x => x.title).slice(-15),
+            keptTitles: [...new Set(Object.values(base.characters || {}).flatMap(ch => (ch && Array.isArray(ch.collection) ? ch.collection : [])).map(x => x && x.title).filter(Boolean))].slice(-25),
             love: loveScoreInfo(),
             hasGifts: !isFillGaps && Object.values(base.characters || {}).some(ch => ch && (ch.buffs || []).some(b => b.kind === 'gift')),
             hasProphecies: !isFillGaps && Object.values(base.characters || {}).some(ch => ch && (ch.buffs || []).some(b => b.kind === 'prophecy')),
@@ -2957,7 +2996,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
                 if (isIgnored(e.name)) continue;
                 if (base.order.some(k => rosterFind(ros, k) === e || namesMatch(k, e.name))) continue;
                 const al = e.aliases || [], tr = e.traits || [];
-                info.acquainted.push(`${e.name}${al.length ? ` (${al.join(', ')})` : ''}: ${e.who || ''}${e.rel ? `; для ${c.name2} — ${e.rel}` : ''}${e.relUser ? `; для ${c.name1} — ${e.relUser}` : ''}${e.dead ? '; нет в живых' : ''}${tr.length ? `; черты: ${tr.join(', ')}` : ''}`);
+                info.acquainted.push(`${e.name}${al.length ? ` (${al.join(', ')})` : ''}: ${e.who || ''}${e.rel ? `; для ${declineName(c.name2, 'gen')} — ${e.rel}` : ''}${e.relUser ? `; для ${declineName(c.name1, 'gen')} — ${e.relUser}` : ''}${e.dead ? '; нет в живых' : ''}${tr.length ? `; черты: ${tr.join(', ')}` : ''}`);
                 acqEntries.push(e);
                 npcRoom--;
                 if (info.acquainted.length >= 8) break;
@@ -3013,22 +3052,20 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             info.rumorEra = ((meta.rumors || []).slice().reverse().find(r => r && r.era) || {}).era || '';
             // слухи — время от времени: давно не было — пора, только что был — не надо
             {
-                const lastR = (meta.rumors || []).filter(r => r && r.mes !== undefined && r.mes <= messageId).reduce((m, r) => Math.max(m, Number(r.mes) || 0), -1);
+                const activeRumors = (meta.rumors || []).filter(r => r && isActiveMesSwipe(r, chat) && !(r.mes === messageId && (force || (r.sid !== undefined && r.sid !== startSid))));
+                const lastR = activeRumors.filter(r => r.mes !== undefined && r.mes <= messageId).reduce((m, r) => Math.max(m, Number(r.mes) || 0), -1);
                 const since = lastR < 0 ? (meta.rumorSkip ? messageId - meta.rumorSkip : messageId) : messageId - lastR;
                 info.rumorDue = since >= 14 ? 'now' : (since >= 7 ? 'maybe' : 'no');
             }
             // мемы — раз в выбранное число сообщений
             {
-                const memes = (meta.memes || []).filter(x => x && x.mes !== undefined && x.mes <= messageId);
                 const seen = memeSeenOf(meta);
+                const memes = (meta.memes || []).filter(x => x && isActiveMesSwipe(x, chat) && x.mes !== undefined && x.mes <= messageId);
                 const capLast = Number.isInteger(meta.memeLast) && meta.memeLast <= messageId ? meta.memeLast : -1;
                 const lastM = Math.max(memes.reduce((m, x) => Math.max(m, Number(x.mes) || 0), -1), capLast);
                 const every = Math.max(1, Number(s.memeEvery) || 6);
-                // мемов ещё нет — первый пишется сразу (в том числе при самом первом разборе), дальше — раз в выбранное число сообщений
-                const fromCap = meta.memeFrom !== undefined && Number(meta.memeFrom) <= messageId ? Number(meta.memeFrom) : undefined;
-                const since = lastM < 0 ? (fromCap === undefined ? Infinity : messageId - fromCap) : messageId - lastM;
                 info.memeEvery = every;
-                info.memeDue = s.memes !== false && since >= every && !!(msgs && msgs.length);
+                info.memeDue = s.memes !== false && !!(msgs && msgs.length) && isAutoMemeDueAt(messageId, { force, sid: startSid });
                 info.memeFirst = info.memeDue && lastM < 0;
                 info.memeRecent = seen.slice(-24).map(x => x.f);
                 info.memeTexts = seen.slice(-12).map(x => String(x.t || '').slice(0, 90)).filter(Boolean);
@@ -3242,9 +3279,10 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         logInfo('analyze', `Анализ завершён (${kind})`, { mesId: messageId, sid: startSid, chars: fresh.map(x => x.name), rel: relLog, rawLen: (raw || '').length, budget, ms: Date.now() - t0 });
         if ((info.clockNow || info.clockMissing) && messageId >= 0) applySceneTime(messageId, raw);
         if (!isLoreOnly && info.hasGifts) try { takeGifts(raw, state); } catch (e) { console.warn('[Внутренний мир] подарок', e); }
+        if (!isLoreOnly && !isFillGaps) try { takeKeepsakes(raw, state, messageId, personaAliases); } catch (e) { console.warn('[Внутренний мир] памятная вещь', e); }
         if (!isLoreOnly && info.hasProphecies) try { takeProphecies(raw, state, messageId); } catch (e) { console.warn('[Внутренний мир] вещий сон', e); }
-        if (!isLoreOnly) try { takeAchievement(raw, messageId); } catch (e) { console.warn('[Внутренний мир] достижение', e); }
-        if (!isLoreOnly) try { takeExtras(raw, state, messageId); } catch (e) { console.warn('[Внутренний мир] погода, сны, слухи', e); }
+        if (!isLoreOnly) try { takeAchievement(raw, messageId, state); } catch (e) { console.warn('[Внутренний мир] достижение', e); }
+        if (!isLoreOnly) try { takeExtras(raw, state, messageId, startSid); } catch (e) { console.warn('[Внутренний мир] погода, сны, слухи', e); }
         const targetMesId = isFillGaps ? holder.index : messageId;
         const targetSid = isFillGaps ? (holder.index >= 0 ? holderSid : null) : startSid;
         try { pinAges(state, targetMesId); } catch (e) { console.warn('[Внутренний мир] возраст', e); }
@@ -3353,7 +3391,8 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             if (pending) {
                 const p = pending;
                 pending = null;
-                if ((!chatId || ctx().getCurrentChatId?.() === chatId) && (p.messageId !== messageId || p.sid !== startSid || p.manual || p.force)) analyze(p.messageId, { manual: p.manual });
+                lastAnalyzeAutoMeme = -1;
+                if ((!chatId || ctx().getCurrentChatId?.() === chatId) && (p.messageId !== messageId || p.sid !== startSid || p.manual || p.force)) analyze(p.messageId, { manual: p.manual, force: p.force });
             } else if (!calP && !deferCal && s.clock !== false && hasChat() && calendarNeedsModel()) {
                 // первый разбор в чате — заодно узнаём календарь истории (один раз); календарь «по метке времени» — уточняем праздники
                 markCalendarTried();
@@ -3570,9 +3609,19 @@ async function onMessageReceived(messageId, type) {
     try { stepClock(id); } catch (e) { console.warn('[Внутренний мир] часы', e); }
     if (pendingDiag) { try { writeDiag(id, { sent: pendingDiag, after: [] }); } catch { /* без тегов */ } pendingDiag = null; }
     updateInjection();
-    // режим «пока бот пишет»: дневник уже разобран в начале генерации — здесь только часы
+    // режим «пока бот пишет»: дневник уже разобран в начале генерации — здесь часы и мем на готовый ответ бота
     if (s.analyzeWhen === 'parallel') {
         renderAll();
+        if (isAutoMemeDueAt(id, { force: type === 'swipe' || type === 'regenerate' })) {
+            const my = runId;
+            void (async () => {
+                try {
+                    await waitAfterCharacterRendered(250, 600);
+                    if (my !== runId || !settings().enabled || !hasChat()) return;
+                    await rerollMeme('new', { upto: id, quiet: true });
+                } catch (e) { console.warn('[Внутренний мир] авто-мем', e); }
+            })();
+        }
         return;
     }
     const every = Number(s.every) || 0;
@@ -3586,6 +3635,16 @@ async function onMessageReceived(messageId, type) {
         ctx().saveMetadataDebounced?.();
         if (meta.counter % every !== 0) {
             renderAll();
+            if (isAutoMemeDueAt(id)) {
+                const my = runId;
+                void (async () => {
+                    try {
+                        await waitAfterCharacterRendered(250, 600);
+                        if (my !== runId || !settings().enabled || !hasChat()) return;
+                        await rerollMeme('new', { upto: id, quiet: true });
+                    } catch (e) { console.warn('[Внутренний мир] авто-мем', e); }
+                })();
+            }
             return;
         }
     }
@@ -3684,7 +3743,7 @@ function onGenerationStarted(type, _options, dryRun) {
     meta.counter = (meta.counter || 0) + 1;
     ctx().saveMetadataDebounced?.();
     if (meta.counter % every !== 0) return;
-    setTimeout(() => analyze(lastId), 0);
+    setTimeout(() => analyze(lastId, { deferAutoMeme: true }), 0);
 }
 
 // ---------- Тема ----------
@@ -3956,7 +4015,7 @@ function renderPanelNow() {
     const { mains, npcKeys, personaKey } = splitCast(state);
     const showNpc = s.showNpc !== false;
     const personaOn = s.persona !== false && hasChat();
-    const persona = personaOn ? { key: personaKey, name: ctx().name1 || 'Ты', avatar: personaAvatarUrl() } : null;
+    const persona = personaOn ? { key: personaKey, name: ctx().name1 || 'Ты', g: personaGenderOf(state), avatar: personaAvatarUrl() } : null;
     // страница персоны — только текущей: после смены персоны старая запись открывается как НПС
     if (personaOn && view.startsWith('me:') && view !== 'me:' + (personaKey || '')) {
         const was = view.slice(3);
@@ -3977,7 +4036,7 @@ function renderPanelNow() {
     const seenOnly = hs.seen.filter(e => !isIgnored(e.name))
         .filter(e => !npcKeys.some(k => namesMatch(k, e.name) || rosterFind(roster(), k) === e))
         .map(e => Object.assign({}, e, { checked: !hs.pending.includes(e) }));
-    el.innerHTML = renderPanel({ state, settings: s, theme: currentTheme, view, busy, busyKind, dreamBusy, shopBusy, status, avatarFor, mains, npcKeys, persona, roster: roster(), rosterBusy, seenOnly, settingsHtml: view === 'settings' ? settingsFormHtml('diary') : '', books: worldNames, picked: pickedBooks(), linked: linkedBooks, off: offBooks(), live, attrMode, attrOpen, attrMore, working: busy || rosterBusy || dreamBusy || shopBusy || !!wishBusy, wishBusy: wishBusy && wishBusy === viewKey() ? wishBusy : '', noteBusy, mobile: isPhone(), clock: safeClockView(), nextIn: nextAnalysisIn(), showcase: showcaseModel(), ignored: hasChat() ? ignoredNames() : [], giftTo, love: loveScoreInfo(), rumors: hasChat() && settings().rumors !== false ? (chatMeta().rumors || []) : null, memes: hasChat() && settings().memes !== false ? { list: chatMeta().memes || [], rerolling: [...memeRerolling], every: Math.max(1, Number(settings().memeEvery) || 6) } : null, nights: settings().dreams !== false, histOpen, carDir, spoilersOpen: hasChat() ? (chatMeta().spoilersOpen || {}) : {}, isGroup: !!ctx().groupId, writing: isDiaryWorking(), writeText: diaryWorkLabel() });
+    el.innerHTML = renderPanel({ state, settings: s, theme: currentTheme, view, busy, busyKind, dreamBusy, shopBusy, status, avatarFor, mains, npcKeys, persona, roster: roster(), rosterBusy, seenOnly, settingsHtml: view === 'settings' ? settingsFormHtml('diary') : '', books: worldNames, picked: pickedBooks(), linked: linkedBooks, off: offBooks(), live, attrMode, attrOpen, attrMore, working: busy || rosterBusy || dreamBusy || shopBusy || !!wishBusy, wishBusy: wishBusy && wishBusy === viewKey() ? wishBusy : '', noteBusy, mobile: isPhone(), clock: safeClockView(), nextIn: nextAnalysisIn(), showcase: showcaseModel(), ignored: hasChat() ? ignoredNames() : [], giftTo, love: loveScoreInfo(), rumors: hasChat() && settings().rumors !== false ? (chatMeta().rumors || []).filter(r => isActiveMesSwipe(r)) : null, memes: hasChat() && settings().memes !== false ? { list: (chatMeta().memes || []).filter(m => isActiveMesSwipe(m)), rerolling: [...memeRerolling], every: Math.max(1, Number(settings().memeEvery) || 6) } : null, nights: settings().dreams !== false, histOpen, carDir, spoilersOpen: hasChat() ? (chatMeta().spoilersOpen || {}) : {}, isGroup: !!ctx().groupId, writing: isDiaryWorking(), writeText: diaryWorkLabel() });
     carDir = '';
     for (const n of el.querySelectorAll('.iw-vk-st')) {
         const i = keepStickers.findIndex(o => o.className === n.className);
@@ -4105,7 +4164,7 @@ function showcaseModel() {
     if (!hasChat()) return null;
     const meta = chatMeta();
     const s = settings();
-    return { got: myAchievements(meta.achList), sel: caseSel, fresh: (meta.achNew || []).length, fold: s.caseFold || {}, art: s.caseArt !== false, artBusy, view: ['grid', 'cards'].includes(s.caseView) ? 'grid' : 'list' };
+    return { got: myAchievements(meta.achList), sel: caseSel, fresh: (meta.achNew || []).length, fold: s.caseFold || {}, art: s.caseArt !== false, artBusy, view: ['grid', 'cards'].includes(s.caseView) ? 'grid' : 'list', pointsOn: s.points !== false };
 }
 
 // ---------- Картинки памятных вещей ----------
@@ -4242,15 +4301,89 @@ function takeGifts(raw, state) {
             if (!b) continue;
             ch.buffs = ch.buffs.filter(x => x !== b);
             ch.shop = (ch.shop || []).filter(r => r.id !== b.id && norm(r.title) !== norm(b.title));
+            const cleanGiftDesc = (() => {
+                const parts = [];
+                const how = g.how ? String(g.how).replace(/\s+/g, ' ').trim() : '';
+                const meaning = g.meaning ? String(g.meaning).replace(/\s+/g, ' ').trim() : '';
+                const baseDesc = b.desc ? String(b.desc).replace(/^В ближайшей сцене [^.]*\.\s*/i, '').replace(/\s+/g, ' ').trim() : '';
+                if (how) parts.push(how.replace(/\.$/, '') + '.');
+                if (meaning) parts.push(meaning);
+                else if (baseDesc && (!how || !how.toLowerCase().includes(baseDesc.toLowerCase().slice(0, 20)))) parts.push(baseDesc);
+                return parts.join(' ').slice(0, 260);
+            })();
+            const pG = personaGenderOf(state);
+            const fromGen = declineName(ch.name, 'gen', ch.g);
+            const forUserGen = ctx().name1 ? declineName(ctx().name1, 'gen', pG) : 'игрока';
+            const pcGen = pc ? declineName(pc.name, 'gen', pG) : '';
             if (pc) {
-                pc.collection = (pc.collection || []).concat([Object.assign({ title: b.title, icon: b.icon, desc: `Подарок от ${ch.name}${g.how ? `: ${String(g.how).slice(0, 140)}` : ''}`, got: Date.now(), gift: true }, b.art ? { art: b.art } : {})]).slice(-30);
+                pc.collection = (pc.collection || []).concat([Object.assign({ title: b.title, icon: b.icon, desc: cleanGiftDesc || `Подарок от ${fromGen}`, origin: `Подарок от ${fromGen}`, from: ch.name, how: 'gifted', got: Date.now(), gift: true }, b.art ? { art: b.art } : {})]).slice(-40);
                 if (!b.art) drawNewItem(pc, 'gift', 6000);
             } else {
-                ch.collection = (ch.collection || []).concat([Object.assign({ title: b.title, icon: b.icon, desc: `Подарок для ${uName}${g.how ? `: ${String(g.how).slice(0, 140)}` : ''}`, got: Date.now(), gift: true }, b.art ? { art: b.art } : {})]).slice(-30);
+                ch.collection = (ch.collection || []).concat([Object.assign({ title: b.title, icon: b.icon, desc: cleanGiftDesc || `Подарок для ${forUserGen}`, origin: `Подарок для ${forUserGen}`, from: ch.name, how: 'gifted', got: Date.now(), gift: true }, b.art ? { art: b.art } : {})]).slice(-40);
             }
-            showEvent({ type: 'reward', who: ch.name, text: `«${b.title}» — подарено${pc ? `, теперь в коллекции ${pc.name}` : ''}`, icon: b.icon }, 300);
+            showEvent({ type: 'reward', who: ch.name, text: `«${b.title}» — подарено${pc ? `, теперь в коллекции ${pcGen}` : ''}`, icon: b.icon }, 300);
             break;
         }
+    }
+}
+
+// Сюжетные памятные вещи из последних сообщений: подаренное, переданное, найденное или оставленное на память
+function takeKeepsakes(raw, state, messageId, personaAliases = []) {
+    if (!state || !state.characters) return;
+    let data = null;
+    try { data = extractJson(raw); } catch { return; }
+    const items = cleanKeepsakes(data && !Array.isArray(data) ? data.keepsakes : null);
+    if (!items.length) return;
+    const norm = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    const c = ctx();
+    const uName = c.name1 || '';
+    const cast = splitCast(state);
+    const order = state.order || Object.keys(state.characters);
+    const existing = new Set();
+    for (const ch of Object.values(state.characters)) {
+        if (!ch) continue;
+        for (const x of (ch.collection || [])) if (x && x.title) existing.add(norm(x.title));
+        for (const b of (ch.buffs || [])) if (b && b.kind === 'gift' && b.title) existing.add(norm(b.title));
+    }
+    for (const item of items) {
+        const keyTitle = norm(item.title);
+        if (!keyTitle || existing.has(keyTitle)) continue;
+        let targetKey = '';
+        const isMe = uName && (sameName(item.owner, uName) || isPersonaMatch(item.owner, uName, personaAliases));
+        if (isMe) {
+            if (cast.personaKey && state.characters[cast.personaKey]) {
+                targetKey = cast.personaKey;
+            } else if (settings().persona !== false) {
+                targetKey = uName;
+                state.characters[targetKey] = { name: uName, g: 'n', persona: true, collection: [] };
+                if (!state.order) state.order = [];
+                if (!state.order.includes(targetKey)) state.order.push(targetKey);
+            }
+        }
+        if (!targetKey) {
+            targetKey = order.find(k => { const ch = state.characters[k]; return ch && (sameName(ch.name, item.owner) || namesMatch(ch.name, item.owner)); })
+                || cast.mains[0]
+                || order[0]
+                || '';
+        }
+        const target = targetKey && state.characters[targetKey];
+        if (!target) continue;
+        const rec = {
+            id: `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
+            title: item.title,
+            icon: item.icon,
+            desc: item.desc,
+            origin: item.origin,
+            from: item.from,
+            how: item.how,
+            got: Date.now(),
+            mes: messageId,
+            story: true,
+        };
+        target.collection = (target.collection || []).concat([rec]).slice(-40);
+        existing.add(keyTitle);
+        drawNewItem(target, 'collect', 6500);
+        showEvent({ type: 'reward', who: target.name, text: `Памятная вещь: «${item.title}»`, icon: item.icon }, 500);
     }
 }
 
@@ -4313,7 +4446,7 @@ function weatherText(w) {
     if (!w) return '';
     return [w.sky, w.temp !== null && w.temp !== undefined ? `${w.temp > 0 ? '+' : ''}${w.temp}°` : '', w.note].filter(Boolean).join(', ');
 }
-function takeExtras(raw, state, messageId) {
+function takeExtras(raw, state, messageId, sid = null) {
     let data = null;
     try { data = extractJson(raw); } catch { return; }
     if (!data || Array.isArray(data)) return;
@@ -4355,14 +4488,18 @@ function takeExtras(raw, state, messageId) {
         delay += 600;
     }
     const r = s.rumors !== false && cleanRumor(data.rumor);
-    if (r && !(meta.rumors || []).some(x => x.text === r.text)) {
-        meta.rumors = [...(meta.rumors || []), Object.assign(r, { date: dateText, mes: messageId, at: Date.now() })].slice(-12);
+    const sidObj = typeof sid === 'number' ? { sid } : {};
+    if (r && !(meta.rumors || []).some(x => x && isActiveMesSwipe(x) && x.text === r.text)) {
+        const nextRumors = [...(meta.rumors || []), Object.assign(r, { date: dateText, mes: messageId, at: Date.now() }, sidObj)];
+        const activeRumors = nextRumors.filter(x => isActiveMesSwipe(x));
+        meta.rumors = activeRumors.length > 12 ? activeRumors.slice(-12) : nextRumors.slice(-24);
         changed = true;
         showEvent({ type: 'rumor', who: r.who || r.source || 'Слухи', text: r.text, icon: 'chat', rumor: r, plain: r.form === 'dialog' || r.form === 'news' ? rumorPlain(r) : '' }, 1200);
     }
     const mm = s.memes !== false && memePublicGate(cleanMeme(data.meme), memeSeenOf(meta).map(x => ({ public: x.p })));
-    if (mm && !memeSeenOf(meta).some(x => x.t === memePlain(mm))) {
-        const rec = Object.assign(mm, { date: dateText, mes: messageId, at: Date.now(), angle: (meta.memeNext || {}).angle, tone: (meta.memeNext || {}).tone, hook: (meta.memeNext || {}).hook });
+    const mp = memePlain(mm);
+    if (mm && (!mp || !memeSeenOf(meta).some(x => x.t && x.t === mp))) {
+        const rec = Object.assign(mm, { date: dateText, mes: messageId, at: Date.now(), angle: (meta.memeNext || {}).angle, tone: (meta.memeNext || {}).tone, hook: (meta.memeNext || {}).hook }, sidObj);
         setMeme(meta, rec);
         changed = true;
         // без всплывашки: мем виден в блоке «Мемы» и, если включено, в инфоблоке этого ответа; картинка — только по кнопке
@@ -4398,6 +4535,9 @@ async function rerollMeme(at, { upto: uptoOverride = null, quiet = false } = {})
         if (!quiet) notice('В чате ещё нет сцены — мем пока не из чего придумать.');
         return;
     }
+    const myMemeRun = runId;
+    const myMemeCtl = new AbortController();
+    memeAbortCtl = myMemeCtl;
     memeRerolling.add(at);
     renderAll();
     try {
@@ -4418,29 +4558,54 @@ async function rerollMeme(at, { upto: uptoOverride = null, quiet = false } = {})
         const seen = memeSeenOf(chatMeta());
         const angle = pickMemeAngle(seen), tone = pickMemeTone(seen), hook = pickMemeHook(seen);
         const { system, user } = buildMemePrompt({ messages: msgs, cast, recent: seen.slice(-24).map(x => x.f), texts: seen.slice(-12).map(x => String(x.t || '').slice(0, 90)).filter(Boolean), was: m0 ? memePlain(m0) : '', angle, tone, hook }, settings().language || 'русском');
-        const raw = await callModel(system, user, withBudget('rewards'));
-        const data = extractJson(raw);
-        const mm = cleanMeme((data && data.meme) || data);
-        if (!mm) throw new Error('модель не прислала мем');
+        const curThink = settings().thinking;
+        const memeAsk = Object.assign({}, withBudget('meme'), { thinking: curThink === 'medium' ? 'low' : curThink });
+        const retryableErr = err => {
+            const msg = String((err && err.message) || err || '');
+            if (/\b(?:401|403|404)\b/.test(msg)) return false;
+            return /(?:502|503|504|429|timeout|timed out|network|fetch|event-stream|json|пустой ответ|не прислала мем|испорчен|время ожидания)/i.test(msg);
+        };
+        let mm = null;
+        let lastErr = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+                const raw = await callModelRaw(system, user, memeAsk, myMemeCtl.signal, () => {});
+                if (myMemeRun !== runId || myMemeCtl.signal.aborted) throw cancelledError();
+                const data = extractJson(raw);
+                mm = cleanMeme((data && data.meme) || data);
+                if (!mm) throw new Error('модель не прислала мем');
+                break;
+            } catch (e) {
+                lastErr = e;
+                if (myMemeRun !== runId || myMemeCtl.signal.aborted || (e && e.cancelled) || attempt >= 1 || !retryableErr(e)) throw e;
+                await new Promise(r => setTimeout(r, 700));
+            }
+        }
+        if (!mm) throw lastErr || new Error('модель не прислала мем');
         if (ctx().getCurrentChatId?.() !== chatId) return;
         const meta = chatMeta();
         memePublicGate(mm, memeSeenOf(meta).map(x => ({ public: x.p })));
         // мем всегда один: новый встаёт на место прежнего
         const now = clockNow(upto + 1);
         const date = m0 ? m0.date : (now && now.cal && now.t ? fmtDate(now.cal, now.t) : '');
-        setMeme(meta, Object.assign(mm, { date, mes: m0 ? m0.mes : upto, at: Date.now(), angle, tone, hook }));
+        const targetMes = m0 ? m0.mes : upto;
+        const targetSid = m0 ? (m0.sid !== undefined ? m0.sid : (chat[targetMes] && typeof chat[targetMes].swipe_id === 'number' ? chat[targetMes].swipe_id : undefined)) : (chat[targetMes] && typeof chat[targetMes].swipe_id === 'number' ? chat[targetMes].swipe_id : undefined);
+        const memeRec = Object.assign(mm, { date, mes: targetMes, at: Date.now(), angle, tone, hook }, targetSid !== undefined ? { sid: targetSid } : {});
+        setMeme(meta, memeRec);
         ctx().saveMetadataDebounced?.();
         renderInfobar();
     } catch (err) {
-        if (err && err.cancelled) return;
+        if ((err && err.cancelled) || myMemeCtl.signal.aborted) return;
         console.warn('[Внутренний мир] мем', err);
+        logWarn('meme', 'Не удалось сгенерировать мем', { at, upto: uptoOverride, err: String((err && err.message) || err).slice(0, 200) });
         if (!quiet) notice(`${fresh ? 'Мем' : 'Другой мем'} не получился: ${String(err && err.message || err).slice(0, 160)}`);
     } finally {
+        if (memeAbortCtl === myMemeCtl) memeAbortCtl = null;
         memeRerolling.delete(at);
         renderAll();
     }
 }
-function takeAchievement(raw, messageId) {
+function takeAchievement(raw, messageId, state = null) {
     if (settings().achievements === false) return;
     let data = null;
     try { data = extractJson(raw); } catch { return; }
@@ -4455,9 +4620,17 @@ function takeAchievement(raw, messageId) {
     const { list, added } = addAchievement(meta.achList, a, { mes: messageId, scene, persona: ctx().name1 || '' });
     meta.achList = list;
     if (!added) return;
+    const achPts = settings().points !== false ? (TIER_ACH_PTS[added.tier] || 25) : 0;
+    if (achPts) added.points = achPts;
+    if (achPts && state) {
+        const prevEarned = state.purseAt === messageId ? (state.purseEarned || 0) : 0;
+        state.purse = purseOf(state) + achPts;
+        state.purseEarned = prevEarned + achPts;
+        state.purseAt = messageId;
+    }
     meta.achNew = [...(meta.achNew || []).filter(id => list.some(x => x.id === id)), added.id].slice(-30);
     ctx().saveMetadataDebounced?.();
-    showEvent({ type: 'achievement', who: 'Витрина', text: added.title, desc: added.desc, icon: added.icon, tier: added.tier, kind: added.kind }, 600);
+    showEvent({ type: 'achievement', who: 'Витрина', text: added.title, desc: added.desc, icon: added.icon, tier: added.tier, kind: added.kind, points: achPts }, 600);
 }
 
 function safeClockView() {
@@ -4524,7 +4697,7 @@ function infobarModelFor(id) {
             const night = (c.dreams || [])[(c.dreams || []).length - 1];
             const dreamHidden = s.spoilers && !persona && !spoilersOpen[`dream:${String(k).trim().toLowerCase()}`];
             cast.push({
-                key: k, name: c.name, mood: c.mood || '', face, face2, persona,
+                key: k, name: c.name, g: genderOf(c.g, c.name, c.who), mood: c.mood || '', face, face2, persona,
                 feels: byWeight.slice(0, 3).map(m => ({ e: m.emotion, w: m.weight, why: m.why || '' })),
                 status: !persona ? relStatus(c.rel || seedRel(c), !!c.impression).label : '',
                 rel: !persona && c.impression && !c.unmet ? (c.rel || seedRel(c)) : null,
@@ -4579,8 +4752,8 @@ function infobarModelFor(id) {
     let rumor = null, meme = null;
     try {
         const meta = hasChat() ? chatMeta() : {};
-        if (show.rumor) rumor = (meta.rumors || []).slice().reverse().find(r => r && r.mes === id) || null;
-        if (show.meme) meme = (meta.memes || []).slice().reverse().find(m => m && m.mes === id) || null;
+        if (show.rumor) rumor = (meta.rumors || []).slice().reverse().find(r => r && isActiveMesSwipe(r, chat) && r.mes === id) || null;
+        if (show.meme) meme = (meta.memes || []).slice().reverse().find(m => m && isActiveMesSwipe(m, chat) && m.mes === id) || null;
     } catch { /* без слухов и мемов */ }
     if (s.dreams === false) show.night = false;
     show.clockOn = s.clock !== false;
@@ -4749,14 +4922,14 @@ function renderInfobar() {
     }
     const rumorByMes = new Map();
     for (const r of meta.rumors || []) {
-        if (!r || r.mes === undefined) continue;
+        if (!r || r.mes === undefined || !isActiveMesSwipe(r, chat)) continue;
         const list = rumorByMes.get(r.mes) || [];
         list.push(r.at || r.text);
         rumorByMes.set(r.mes, list);
     }
     const memeByMes = new Map();
     for (const m of meta.memes || []) {
-        if (!m || m.mes === undefined) continue;
+        if (!m || m.mes === undefined || !isActiveMesSwipe(m, chat)) continue;
         const list = memeByMes.get(m.mes) || [];
         list.push(m.at || m.format);
         memeByMes.set(m.mes, list);
@@ -5394,7 +5567,13 @@ async function onPanelClick(e) {
         if (!(await askCardMode())) return;
         if (kind === 'chat') {
             const id0 = lastBotMessageId();
-            if (id0 >= 0 && recordOf(ctx().chat[id0]) && (chatMeta().fp || {}).chat === chatFp(id0) && !missingPersona() && !personaHasGaps() && !(settings().showNpc !== false && historySeen().pending.length)) return nothingNew('сообщения чата');
+            if (id0 >= 0 && recordOf(ctx().chat[id0]) && (chatMeta().fp || {}).chat === chatFp(id0) && !missingPersona() && !personaHasGaps() && !(settings().showNpc !== false && historySeen().pending.length)) {
+                if (isAutoMemeDueAt(id0)) {
+                    await rerollMeme('new', { upto: id0, quiet: false });
+                    return;
+                }
+                return nothingNew('сообщения чата');
+            }
         }
         // карандаш «пишет» один раз — только на нажатие кнопки, не на автообновления
         if (!busy && s.sound !== false) playSound('write', currentTheme);
@@ -5548,6 +5727,20 @@ async function onPanelClick(e) {
         if (!(await confirmDelete(a0 && a0.title, 'Достижение уйдёт с витрины.'))) return;
         meta.achList = (meta.achList || []).filter(x => x.id !== t.dataset.iwAchdel);
         ctx().saveMetadataDebounced?.();
+        caseSel = '';
+        return renderPanelNow();
+    }
+    if (t.dataset.iwItemdel) {
+        const at = t.dataset.iwItemdel.lastIndexOf(':');
+        const k = t.dataset.iwItemdel.slice(0, at);
+        const idx = Number(t.dataset.iwItemdel.slice(at + 1));
+        const st = currentState();
+        const ch = st.characters && st.characters[k];
+        const it = ch && Array.isArray(ch.collection) ? ch.collection[idx] : null;
+        if (!it) return;
+        if (!(await confirmDelete(it.title, 'Памятная вещь уйдёт с витрины.'))) return;
+        ch.collection.splice(idx, 1);
+        await saveEditedState(st);
         caseSel = '';
         return renderPanelNow();
     }
@@ -5841,9 +6034,10 @@ async function onPanelClick(e) {
             const entry = rObj && (rObj.npc || []).find(e => sameName(e.name, key));
             const name = (entry && entry.name) || key;
             if (!entry) return;
+            const accName = declineName(name, 'acc', entry && entry.g);
             const res = await iwDialog({
-                title: `Убрать ${name} из списка НПС?`,
-                html: `<p class="iw-modal-text"><b>Скрыть в этом чате</b> — ${esc(name)} уйдёт в «Забыты навсегда» и больше не будет показываться здесь (можно вернуть внизу списка НПС).</p><p class="iw-modal-text"><b>Удалить из ростера</b> — убрать ${esc(name)} из изученного списка лорбука целиком (полезно, если модель выдумала лишнее имя или неправильную фамилию).</p>`,
+                title: `Убрать ${accName} из списка НПС?`,
+                html: `<p class="iw-modal-text"><b>Скрыть в этом чате</b> — ${esc(name)} уйдёт в «Забыты навсегда» и больше не будет показываться здесь (можно вернуть внизу списка НПС).</p><p class="iw-modal-text"><b>Удалить из ростера</b> — убрать ${esc(accName)} из изученного списка лорбука целиком (полезно, если модель выдумала лишнее имя или неправильную фамилию).</p>`,
                 buttons: [{ text: 'Скрыть в этом чате', value: 1, kind: 'main' }, { text: 'Удалить из ростера', value: 2, kind: 'danger' }, { text: 'Отмена', value: null }],
             });
             if (res !== 1 && res !== 2) return;
@@ -5861,7 +6055,7 @@ async function onPanelClick(e) {
             notice(res === 2 ? `${name}: удалён из списка лорбука` : `${name}: скрыт в этом чате`);
             return renderAll();
         }
-        const res = await iwDialog({ title: `Убрать ${ch.name} из дневника?`, html: `<p class="iw-modal-text"><b>Только сейчас</b> — запись пропадёт, но если ${esc(ch.name)} снова появится в сцене, она заведётся заново.</p><p class="iw-modal-text"><b>Навсегда</b> — в этом чате ${esc(ch.name)} больше не попадёт ни в записи, ни в списки. Вернуть можно внизу списка НПС или в настройках, раздел «Этот чат», — с чистого листа.</p>`, buttons: [{ text: 'Только сейчас', value: 1, kind: 'main' }, { text: 'Навсегда', value: 2, kind: 'danger' }, { text: 'Отмена', value: null }] });
+        const res = await iwDialog({ title: `Убрать ${declineName(ch.name, 'acc', ch.g)} из дневника?`, html: `<p class="iw-modal-text"><b>Только сейчас</b> — запись пропадёт, но если ${esc(ch.name)} снова появится в сцене, она заведётся заново.</p><p class="iw-modal-text"><b>Навсегда</b> — в этом чате ${esc(ch.name)} больше не попадёт ни в записи, ни в списки. Вернуть можно внизу списка НПС или в настройках, раздел «Этот чат», — с чистого листа.</p>`, buttons: [{ text: 'Только сейчас', value: 1, kind: 'main' }, { text: 'Навсегда', value: 2, kind: 'danger' }, { text: 'Отмена', value: null }] });
         if (res !== 1 && res !== 2) return;
         delete state.characters[key];
         state.order = state.order.filter(k => k !== key);
@@ -6558,8 +6752,14 @@ async function enterCheat() {
         const { list, added } = addAchievement(meta.achList, { title: 'Читер поганый', desc: 'Ввести чит-код и надеяться, что никто не заметит. Мы заметили.', icon: 'guilt', tier: 'bronze', kind: 'funny' }, { scene: now && now.cal && now.t ? fmtDate(now.cal, now.t) : '', persona: ctx().name1 || '' });
         meta.achList = list;
         if (added) {
+            const achPts = settings().points !== false ? (TIER_ACH_PTS[added.tier] || 25) : 0;
+            if (achPts) {
+                added.points = achPts;
+                st.purse = purseOf(st) + achPts;
+                await saveEditedState(st);
+            }
             meta.achNew = [...(meta.achNew || []), added.id].slice(-30);
-            showEvent({ type: 'achievement', who: 'Витрина', text: added.title, desc: added.desc, icon: added.icon, tier: added.tier, kind: added.kind }, 1400);
+            showEvent({ type: 'achievement', who: 'Витрина', text: added.title, desc: added.desc, icon: added.icon, tier: added.tier, kind: added.kind, points: achPts }, 1400);
         }
         ctx().saveMetadataDebounced?.();
     }
@@ -6615,7 +6815,8 @@ async function buy(id, keyArg = null, queued = false) {
     }
     await saveEditedState(st);
     updateInjection();
-    const persName = ctx().name1 || 'тебе';
+    const rawPers = ctx().name1;
+    const persName = rawPers ? declineName(rawPers, 'dat', personaGenderOf(st)) : 'тебе';
     if (reward.kind === 'collect') drawNewItem(target);
     // подарок рисуется сразу, пока ждёт вручения; при вручении картинка переходит на витрину
     if (reward.kind === 'gift' && artAuto('gift')) {
@@ -7019,7 +7220,7 @@ function settingsFormHtml(variant) {
         const st = currentState();
         forgetHtml = (st.order || []).filter(k => st.characters[k]).map(k => `<button type="button" class="iw-btn iw-forget-chip" data-iw-forget="${esc(k)}" title="Забыть ${esc(st.characters[k].name)}">${esc(st.characters[k].name)} <span aria-hidden="true">×</span></button>`).join('');
         const ign = ignoredNames();
-        if (ign.length) forgetHtml += `<div class="iw-forget-ignored"><span class="iw-muted">Забыты навсегда:</span> ${ign.map(n => `<button type="button" class="iw-btn iw-forget-chip iw-unignore" data-iw-unignore="${esc(n)}" title="Вернуть: дневник снова будет замечать ${esc(n)}">${esc(n)} <span aria-hidden="true">↺</span></button>`).join('')}</div>`;
+        if (ign.length) forgetHtml += `<div class="iw-forget-ignored"><span class="iw-muted">Забыты навсегда:</span> ${ign.map(n => `<button type="button" class="iw-btn iw-forget-chip iw-unignore" data-iw-unignore="${esc(n)}" title="Вернуть: дневник снова будет замечать ${esc(declineName(n, 'acc'))}">${esc(n)} <span aria-hidden="true">↺</span></button>`).join('')}</div>`;
     }
     return renderSettingsForm(s, { variant, profiles: profileList(), apiStatus, books: worldNames, studied: studiedBooks(), open: sectionOpen[variant], booksHtml, forgetHtml, version: VERSION, updated: UPDATED });
 }
@@ -7415,6 +7616,8 @@ async function onChatChanged() {
     runId++;
     if (abortCtl) abortCtl.abort();
     abortCtl = null;
+    if (memeAbortCtl) memeAbortCtl.abort();
+    memeAbortCtl = null;
     pending = null;
     busy = false;
     activeAnalyze = null;

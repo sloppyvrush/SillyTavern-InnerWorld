@@ -79,7 +79,7 @@ const PARAM_RULES = [
     ['reasoning', /\breasoning\b(?!\s+tokens?\b)/i],
     ['thinking', /\bthinking\b(?!\s+tokens?\b)/i],
 ];
-const REJECT_HINT_RE = /(deprecat|unsupport|not\s+support|not\s+allowed|not\s+permitted|unrecognized|unknown|extra\s+inputs?|unexpected|invalid|cannot\s+be|must\s+not|not\s+enabled|disabled|forbidden|not\s+valid|устарел|не\s+поддержива|недопустим|неизвестн|лишн)/i;
+const REJECT_HINT_RE = /(deprecat|unsupport|not\s+support|not\s+allowed|not\s+permitted|unrecognized|unknown|extra\s+inputs?|unexpected|invalid|cannot\s+be|must\s+not|must\s+be\s+enabled|cannot\s+be\s+turned\s+off|not\s+enabled|disabled|forbidden|not\s+valid|устарел|не\s+поддержива|недопустим|неизвестн|лишн)/i;
 
 // Выявляет все необязательные параметры запроса, отклонённые в тексте HTTP 400.
 export function rejectedParamsFromError(errText) {
@@ -96,6 +96,10 @@ export function rejectedParamsFromError(errText) {
         const quoted = /[`'"]$/.test(before) || /^[`'"]/.test(after);
         const fieldLike = /^\s*(?::|is\b|are\b|parameter\b|field\b|option\b|argument\b)/i.test(after);
         if (hasHint || quoted || fieldLike) found.push(name);
+    }
+    if (/(must\s+be\s+enabled|cannot\s+be\s+turned\s+off)/i.test(text)) {
+        if (found.includes('reasoning') && !found.includes('thinking')) found.push('thinking');
+        if (found.includes('thinking') && !found.includes('reasoning')) found.push('reasoning');
     }
     return found;
 }
@@ -210,6 +214,9 @@ async function postWithParamFallback(url, headers, baseBody, cacheKey, fetchImpl
             if (params.length) {
                 for (const p of params) rememberRejectedParam(cacheKey, p);
                 body = stripRejectedParams(body, params);
+                if (/(must\s+be\s+enabled|cannot\s+be\s+turned\s+off)/i.test(errText) && typeof body.max_tokens === 'number' && body.max_tokens < 4900) {
+                    body.max_tokens = 4900;
+                }
                 continue;
             }
         }
@@ -350,7 +357,7 @@ export async function chatRequest(s, system, user, maxTokens, fetchImpl = fetch,
             ...(onText ? { stream: true } : {}),
         };
         const res = await postWithParamFallback(`${base}/chat/completions`, headers, body, cacheKey, fetchImpl, key, wd.signal);
-        if (onText && res.body && /event-stream/i.test(res.headers.get('content-type') || '')) {
+        if (res.body && /event-stream/i.test(res.headers.get('content-type') || '')) {
             let text = '';
             let think = '';
             await readSse(res, d => {
@@ -360,7 +367,7 @@ export async function chatRequest(s, system, user, maxTokens, fetchImpl = fetch,
                 else if (Array.isArray(c)) text += c.map(x => x.text || '').join('');
                 const r = delta.reasoning || delta.reasoning_content;
                 if (typeof r === 'string') think += r;
-                onText(text, think);
+                if (onText) onText(text, think);
             }, wd.arm, stallMs, wd.isTimedOut);
             if (!text) throw new Error('модель вернула пустой ответ');
             return text;

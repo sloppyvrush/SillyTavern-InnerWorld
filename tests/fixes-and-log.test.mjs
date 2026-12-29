@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, extractPersonaAliases, isPersonaMatch, healSplitPersona, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, parseBorn, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, THINKING_OPTIONS, includeBodyWithThinking, extractJson, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildRewardsPrompt, buildInjection, buildAttrInjection, buildBuyInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS, hasPropheticGift, propheticChance, rollPropheticDream, attachProphecyBuff, buildProphecyInjection, decayState, cancelReward, cleanNightDream } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, extractPersonaAliases, isPersonaMatch, healSplitPersona, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, memePlain, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, parseBorn, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, THINKING_OPTIONS, includeBodyWithThinking, extractJson, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildRewardsPrompt, parseRewards, buildInjection, buildAttrInjection, buildBuyInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS, hasPropheticGift, propheticChance, rollPropheticDream, attachProphecyBuff, buildProphecyInjection, decayState, cancelReward, cleanNightDream, declineName, prepO, prepS, proseName, genderOf } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
-import { memeBody, memePost, rumorBody, renderPanel, renderHeader, layoutBlocks, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop, renderToast, nightCard, renderFab } from '../src/render.js';
+import { memeBody, memePost, rumorBody, rumorCard, achIcon, renderPanel, renderHeader, layoutBlocks, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop, renderToast, nightCard, renderFab } from '../src/render.js';
 import { normCalendar, fmtDate, fmtTime, parseCalendarAnswer, sceneTimeFix, parseClockCommand, monthGrid, partOfDay, MONTHS_RU, findSkip, atHour, applySkip, buildCustomCalendar, advance, findStamp, guessStep, clockInjection } from '../src/clock.js';
 import { baseUrl, rejectedParamsFromError, rejectedParamFromError, rejectedParamCacheKey, rememberRejectedParam, clearRejectedParamCache, stripRejectedParams, geminiThinkingConfig, chatRequest } from '../src/api.js';
-import { THEMES, THEME_IDS, THEME_CARDS, validTheme, themeFontUrls } from '../src/themes.js';
+import { THEMES, THEME_IDS, THEME_CARDS, THEME_SWATCHES, validTheme, themeLabels, themeFontUrls, icon, pictIcon, setIconTheme, currencyWord } from '../src/themes.js';
+import { ACH_ICON_MEANING, TIER_SIMS_PTS, TIER_ACH_PTS, cleanKeepsakes } from '../src/showcase.js';
+import { ICQ_PICT } from '../src/icq-smiles.js';
 import { PATTERNS, SOUND_TEST_ITEMS } from '../src/sound.js';
 
 let n = 0;
@@ -2956,6 +2958,418 @@ test('UI-полировка: тест звуков, защита лавки на
     assert.ok(/@media \(min-width: 761px\)\s*\{\s*\.iw-panel \.iw-head \.iw-shop-tool\s*\{\s*display:\s*none\s*!important;/.test(uiCss), 'на ПК круглая кнопка лавки должна быть скрыта');
     assert.match(uiCss, /\.iw-dark \.iw-merr-btns span\s*\{[^}]*#f6f6f6[^}]*color:\s*#111111/, 'в тёмной теме кнопки WinXP-мема должны быть светлыми с тёмным текстом');
     assert.match(uiCss, /\.iw-theme-cyber\s*\{[^}]*--iw-scroll-glow:\s*none/, 'в cyber скроллбар не должен иметь outer glow');
+});
+
+test('Б-17: слухи общие на всю ролевую (одинаковая лента у бота, героев мультибота и персоны + грамотная плашка about)', () => {
+    const state = {
+        order: ['Никита Тоскарев', 'Кирилл Ветров', 'Faina'],
+        characters: {
+            'Никита Тоскарев': { name: 'Никита Тоскарев', g: 'm', mood: 'умиротворён' },
+            'Кирилл Ветров': { name: 'Кирилл Ветров', g: 'm', mood: 'спокоен' },
+            'Faina': { name: 'Faina', g: 'f', persona: true, mood: 'умиротворена' },
+        },
+    };
+    const rumors = [
+        { form: 'post', era: 'modern', source: 'Соседка по подъезду', about: 'Никита Тоскарев', text: 'Девчат, у художницы с третьего всё серьёзно!', truth: 'half', date: 'четверг, 10 сентября 2026', at: 1 },
+        { form: 'post', era: 'modern', source: '@berlin_beats_insider', via: 'Telegram', about: '', text: 'Инсайдеры шепчутся, что студия REALLY¿WHY обрастает детскими рисунками на скотче.', truth: 'true', date: 'четверг, 10 сентября 2026', at: 2 },
+    ];
+    const baseArgs = {
+        state, settings: DEFAULT_SETTINGS, theme: 'dark', busy: false, status: '',
+        mains: ['Никита Тоскарев'], npcKeys: [],
+        roster: { multi: false, main: ['Никита Тоскарев', 'Kit'], npc: [] },
+        persona: { key: 'Faina', name: 'Faina' },
+        rumors,
+    };
+    const botHtml = renderPanel({ ...baseArgs, view: 'main:Никита Тоскарев' });
+    const meHtml = renderPanel({ ...baseArgs, view: 'me:Faina' });
+    for (const [label, html] of [['бот', botHtml], ['персона', meHtml]]) {
+        assert.ok(html.includes('REALLY¿WHY'), `${label}: должен быть свежий общий слух`);
+        assert.ok(html.includes('Прошлые слухи'), `${label}: должен быть блок прошлых слухов`);
+        assert.ok(html.indexOf('REALLY¿WHY') < html.indexOf('художницы с третьего'), `${label}: свежий слух должен идти первым`);
+    }
+
+    // Мультибот: оба главных героя и персона видят единую ленту слухов (в т.ч. с about: Kit / Faina / о Никите)
+    const multiRumors = [
+        { form: 'talk', who: 'Бариста', about: 'Kit', text: 'Кит вчера забыл наушники.', truth: 'true', at: 10 },
+        { form: 'talk', who: 'Соседка', about: 'Faina', text: 'Фаина принесла рисунки.', truth: 'true', at: 11 },
+        { form: 'talk', who: 'Случайный', about: 'о Никите', text: 'В студии опять ночная сессия.', truth: 'half', at: 12 },
+    ];
+    const multiBase = {
+        ...baseArgs,
+        mains: ['Никита Тоскарев', 'Кирилл Ветров'],
+        roster: { multi: true, main: ['Никита Тоскарев', 'Кирилл Ветров'], npc: [] },
+        rumors: multiRumors,
+    };
+    for (const view of ['main:Никита Тоскарев', 'main:Кирилл Ветров', 'me:Faina']) {
+        const html = renderPanel({ ...multiBase, view });
+        assert.ok(html.includes('ночная сессия') && html.includes('принесла рисунки') && html.includes('забыл наушники'), `${view}: должны отображаться все слухи ролевой`);
+    }
+
+    // Плашка about: не подставляет «о » перед именительным падежом и не удваивает «о о»
+    const cardNom = rumorCard({ about: 'Никита Тоскарев', text: 'Слух 1', truth: 'true', at: 21 }, 'Никита Тоскарев', false);
+    assert.ok(cardNom.includes('<span class="iw-rumor-about">Никита Тоскарев</span>'), 'для именительного падежа не должно быть «о Никита Тоскарев»');
+    assert.ok(!cardNom.includes('о Никита Тоскарев'), 'неграмотное «о Никита Тоскарев» запрещено');
+    const cardPrep = rumorCard({ about: 'о Никите', text: 'Слух 2', truth: 'true', at: 22 }, 'Faina', true);
+    assert.ok(cardPrep.includes('<span class="iw-rumor-about">о Никите</span>'), 'уже склонённое «о Никите» должно сохраняться без удвоения');
+    assert.ok(!cardPrep.includes('о о Никите'), 'удвоение предлога «о о» запрещено');
+    const cardEmpty = rumorCard({ about: '', text: 'Слух 3', truth: 'true', at: 23 }, 'Faina', true);
+    assert.ok(!cardEmpty.includes('iw-rumor-about'), 'пустой about не должен рисовать плашку');
+    const cardTown = rumorCard({ about: 'город', town: true, text: 'Слух 4', truth: 'true', at: 24 }, 'Faina', true);
+    assert.ok(!cardTown.includes('iw-rumor-about'), 'town-слух не должен рисовать плашку about');
+    const cardWordTown = rumorCard({ about: 'Весь город', text: 'Слух 5', truth: 'true', at: 25 }, 'Никита Тоскарев', false);
+    assert.ok(!cardWordTown.includes('iw-rumor-about'), 'общие слова вроде «Весь город» не должны рисовать плашку about');
+
+    // Промпт и защита очереди авто-мемов/свайпов
+    const sysPrompt = buildSystemPrompt(DEFAULT_SETTINGS, { userName: 'Faina', botName: 'Никита', mainNames: ['Никита'], rumorDue: 'now' });
+    assert.ok(sysPrompt.includes('в именительном падеже'), 'в промпте должно быть уточнение про именительный падеж about');
+    const idxSrc = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+    assert.ok(idxSrc.includes('function isActiveMesSwipe('), 'должен быть хелпер фильтрации по активному свайпу');
+    assert.ok(idxSrc.includes('takeExtras(raw, state, messageId, startSid)'), 'takeExtras должен получать startSid');
+    assert.ok(idxSrc.includes('lastAnalyzeAutoMeme = -1;\n                if ((!chatId'), 'перед запуском pending analyze должен сбрасываться lastAnalyzeAutoMeme');
+});
+
+test('авто-мемы: непустой memePlain у free, компактный бюджет meme и снятие thinking при 400 от glm-5.3', () => {
+    const freeMeme = cleanMeme({
+        format: 'free',
+        name: 'Объявление в общаге',
+        blocks: [
+            { t: 'text', text: 'Не трогать кота на мониторе' },
+            { t: 'bubble', who: 'Никита', text: 'Он хотя бы попадает в ритм' },
+            { t: 'list', items: ['Чай', 'Фломастер'] },
+        ],
+    });
+    assert.ok(freeMeme && freeMeme.format === 'free');
+    const plain = memePlain(freeMeme);
+    assert.ok(plain.includes('Объявление в общаге') && plain.includes('Не трогать кота') && plain.includes('Никита: Он хотя бы попадает в ритм') && plain.includes('Чай'), `memePlain(free) не должен быть пустым: ${plain}`);
+
+    const params = rejectedParamsFromError('400: Reasoning must be enabled for this endpoint and cannot be turned off.');
+    assert.ok(params.includes('reasoning') && params.includes('thinking'), `должны сниматься и reasoning, и thinking: ${params}`);
+    const stripped = stripRejectedParams({ model: 'z-ai/glm-5.3@main', thinking: { type: 'disabled' }, temperature: 0.7 }, params);
+    assert.equal('thinking' in stripped, false, 'thinking должен удаляться при 400');
+
+    const memeMax = responseBudget({ ...DEFAULT_SETTINGS, source: 'custom', apiKind: 'openai', budgetMode: 'auto', budgetCap: 48000, thinking: 'medium' }, { kind: 'meme', model: 'google/gemini-4-hydrogen' });
+    assert.ok(memeMax <= 6000, `бюджет для одиночного мема не должен раздуваться до 48000 (получено ${memeMax})`);
+});
+
+test('Sims 4 достижения: 102 оригинальных значка, файлы на диске, фоллбэки в других темах, тост и витрина с очками', () => {
+    const keys = Object.keys(ACH_ICON_MEANING);
+    assert.ok(keys.length >= 100, `ожидалось >= 100 значков достижений, получено ${keys.length}`);
+    for (const k of keys) {
+        const fp = new URL(`../icons/sims/a-${k}.webp`, import.meta.url);
+        assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 500, `отсутствует или пустой файл icons/sims/a-${k}.webp`);
+        assert.ok(Object.hasOwn(ICQ_PICT, k), `нет ICQ_PICT маппинга для ${k}`);
+        setIconTheme('diary');
+        const svgHtml = pictIcon(k);
+        assert.ok(svgHtml.includes('<svg'), `нет SVG-фоллбэка для ${k}`);
+    }
+    const toastSims = renderToast({ type: 'achievement', text: 'Ночь на кофе', desc: 'Не спал до рассвета.', icon: 'coffee', tier: 'gold', kind: 'funny' }, 'sims');
+    assert.ok(toastSims.includes('icons/sims/a-coffee.webp'), 'в тосте Sims 4 должен быть оригинальный значок a-coffee.webp');
+    assert.ok(toastSims.includes('Достижение открыто') && toastSims.includes('+100') && toastSims.includes('симолеонов') && toastSims.includes('iw-ach-pb'), 'в тосте Sims 4 должны быть заголовок, плюмбоб, +100 и симолеонов');
+    const toastSimsDark = renderToast({ type: 'achievement', text: 'Ночь на кофе', desc: 'x', icon: 'coffee', tier: 'silver', kind: 'funny' }, 'sims_dark');
+    assert.ok(toastSimsDark.includes('icons/sims/a-coffee.webp') && toastSimsDark.includes('+50') && toastSimsDark.includes('симолеонов'), 'sims_dark должен наследовать склонение симолеонов и иконки Sims 4');
+    assert.ok(renderToast({ type: 'achievement', text: 'A', tier: 'gold' }, 'diary').includes('монеток'), 'diary должен писать валюту монеток');
+    assert.ok(renderToast({ type: 'achievement', text: 'A', tier: 'silver' }, 'vk').includes('голосов'), 'vk должен писать валюту голосов');
+    assert.ok(renderToast({ type: 'achievement', text: 'A', tier: 'bronze' }, 'cyber').includes('кредитов'), 'cyber должен писать валюту кредитов');
+    assert.equal(currencyWord('sims', 1), 'симолеон');
+    assert.equal(currencyWord('sims', 2), 'симолеона');
+    assert.equal(currencyWord('sims', 11), 'симолеонов');
+    assert.equal(currencyWord('sims_dark', 25), 'симолеонов');
+    assert.equal(currencyWord('grid', 1), 'звёздочка');
+    assert.equal(currencyWord('grid', 4), 'звёздочки');
+    assert.equal(currencyWord('grid', 275), 'звёздочек');
+    assert.equal(currencyWord('diary', 175), 'монеток');
+    assert.equal(currencyWord('dark', 2), 'лунные монетки');
+    assert.equal(currencyWord('vk_dark', 1), 'голос');
+    assert.equal(currencyWord('vk_dark', 3), 'голоса');
+    assert.equal(currencyWord('vk_dark', 50), 'голосов');
+    assert.equal(currencyWord('medieval', 1), 'золотой');
+    assert.equal(currencyWord('medieval', 100), 'золотых');
+    assert.equal(currencyWord('cyber', 2), 'кредита');
+    assert.equal(currencyWord('bimbo', 5), 'блестяшек');
+    assert.equal(currencyWord('china', 1), 'медный цянь');
+    assert.equal(currencyWord('china', 3), 'медных цяня');
+    assert.equal(currencyWord('china', 12), 'медных цяней');
+    assert.equal(currencyWord('herbal', 5), 'крупиц');
+    assert.equal(currencyWord('arcana', 2), 'знака');
+    assert.equal(currencyWord('nav', 5), 'нитей');
+    assert.equal(currencyWord('seance', 5), 'свечей');
+    assert.equal(currencyWord('dossier', 2), 'жетона');
+    assert.equal(currencyWord('logbook', 1), 'кредит снабжения');
+    assert.equal(currencyWord('logbook', 3), 'кредита снабжения');
+    assert.equal(currencyWord('logbook', 25), 'кредитов снабжения');
+    assert.equal(currencyWord('icq', 5), 'цветочков');
+    assert.equal(currencyWord('noir', 5), 'жемчужин');
+    assert.equal(themeLabels('sims_dark', 'm').currency, 'симолеоны');
+    assert.equal(themeLabels('vk_dark', 'm').currency, 'голоса');
+    assert.equal(themeLabels('dark', 'm').currency, 'лунные монетки');
+    assert.equal(TIER_ACH_PTS.bronze, 25);
+    assert.equal(TIER_ACH_PTS.silver, 50);
+    assert.equal(TIER_ACH_PTS.gold, 100);
+    assert.equal(TIER_SIMS_PTS.gold, 100);
+
+    const showcaseHtml = renderPanel({
+        state: {
+            order: ['Виктор'],
+            characters: {
+                'Виктор': {
+                    name: 'Виктор', g: 'm', mood: 'ровно', moodlets: [],
+                    collection: [{ title: 'Латунная зажигалка', icon: 'flame', origin: 'Найдена у пристани', from: 'Марк', how: 'found', desc: 'Потёртая зажигалка с выгравированным якорем. Виктор крутит её в пальцах, когда не спится, вспоминая ту ночь у залива.', mes: 2, story: true }],
+                },
+            },
+        },
+        settings: DEFAULT_SETTINGS,
+        theme: 'sims',
+        view: 'showcase',
+        busy: false,
+        status: '',
+        mains: ['Виктор'],
+        npcKeys: [],
+        showcase: {
+            got: [
+                { id: 'a1', title: 'Не в этот раз', desc: 'Ушёл от Жнеца.', icon: 'reaper', tier: 'gold', kind: 'feat', at: 1 },
+                { id: 'a2', title: 'Кольцо в кармане', desc: 'Сделал предложение.', icon: 'ring', tier: 'silver', kind: 'romance', at: 2 },
+                { id: 'a3', title: 'Эмоциональные качели', desc: 'Три настроения за час.', icon: 'masks', tier: 'bronze', kind: 'funny', at: 3 },
+            ],
+            fold: { ach: true, gold: true, silver: true, bronze: true, items: true, gifts: false },
+            view: 'list',
+            pointsOn: true,
+        },
+    });
+    const cntIdx = showcaseHtml.indexOf('iw-case-count');
+    const totIdx = showcaseHtml.indexOf('iw-case-totalpts');
+    assert.ok(cntIdx > 0 && totIdx > cntIdx, 'в шапке витрины сначала должно быть количество достижений, потом суммарная валюта');
+    assert.ok(showcaseHtml.includes('iw-sims-totalpts') && showcaseHtml.includes('>175<') && showcaseHtml.includes('симолеонов'), 'в шапке витрины Sims 4 должна быть сумма 175 симолеонов');
+    assert.ok(showcaseHtml.includes('+100') && showcaseHtml.includes('+50') && showcaseHtml.includes('+25'), 'в заголовках рангов должны быть награды за одну ачивку (+100/+50/+25)');
+    assert.ok(!showcaseHtml.includes('iw-sims-pts'), 'внутри карточек ачивок не должно быть дублирования очков');
+    assert.ok(showcaseHtml.includes('Найдена у пристани') && showcaseHtml.includes('у Виктора'), 'памятная вещь должна показывать источник и владельца');
+    assert.ok(showcaseHtml.includes('icons/sims/a-reaper.webp') && showcaseHtml.includes('icons/sims/a-ring.webp') && showcaseHtml.includes('icons/sims/a-masks.webp'), 'в витрине Sims 4 должны рендериться новые значки Sims 4');
+
+    const gridHtml = renderPanel({
+        state: { order: ['Виктор'], characters: { 'Виктор': { name: 'Виктор', g: 'm', mood: 'ровно', moodlets: [] } } },
+        settings: DEFAULT_SETTINGS,
+        theme: 'sims_dark',
+        view: 'showcase',
+        busy: false,
+        status: '',
+        mains: ['Виктор'],
+        npcKeys: [],
+        showcase: {
+            got: [{ id: 'a1', title: 'Не в этот раз', desc: 'Ушёл от Жнеца.', icon: 'reaper', tier: 'gold', kind: 'feat', at: 1 }],
+            sel: 'a:a1',
+            fold: { ach: true, gold: true, silver: false, bronze: false, items: false, gifts: false },
+            view: 'grid',
+            pointsOn: true,
+        },
+    });
+    const tileBody = gridHtml.slice(gridHtml.indexOf('iw-case-tile-more'));
+    assert.ok(!tileBody.slice(0, 400).includes('+100') && !tileBody.slice(0, 400).includes('iw-case-stars'), 'в раскрытой плитке сетки не должно быть дубля очков/звёзд');
+
+    const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    assert.ok(uiCss.includes('iw-ach-toast .iw-ach-medal::before') && uiCss.includes('display: none !important;'), 'звезда-маска в тосте Sims 4 должна быть отключена');
+    assert.ok(uiCss.includes('.iw-case-ach.iw-tier-gold .iw-case-ico::after') && uiCss.includes('viewBox=\'0 0 10 10\''), 'золотые сияшки должны рисоваться цельным SVG-плюсиком через ::after без обрезки');
+    assert.ok(!uiCss.includes('calc(100% - 7.7px)'), 'старый смещённый градиент сияшки (делавший ⊥) должен быть удалён');
+    assert.ok(uiCss.includes('.iw-dark .iw-theme-dnb.iw-dn-night.on') && uiCss.includes('#1d1836'), 'в тёмной теме у активного месяца должен быть тёмный контрастный цвет на светлом кружке');
+    assert.equal(THEME_SWATCHES.dossier_dark[1], '#ece3d3', 'у dossier_dark должен быть светлый цвет текста/иконки');
+});
+
+test('памятные вещи из сцены и лавки: cleanKeepsakes, длинные описания в parseRewards, carryOwnEdits и промпты', () => {
+    const ks = cleanKeepsakes([
+        { title: 'Серебряный медальон', owner: 'Ева', from: 'Олег', how: 'gifted', origin: 'Подарен после грозы на набережной', desc: 'Старинный медальон на тонкой цепочке, который Олег хранил с юности. Ева прячет его под воротом свитера и сжимает в пальцах, когда волнуется.', icon: 'ring' },
+        { title: 'Записка на трамвайном билете', owner: 'Виктор', desc: 'Короткий адрес, написанный в спешке синей ручкой на обороте билета.', icon: 'unknown_icon' },
+        { title: 'Лишняя третья вещь', owner: 'Ева', desc: 'Не должна попасть в лимит 2.' },
+    ]);
+    assert.equal(ks.length, 2);
+    assert.equal(ks[0].how, 'gifted');
+    assert.equal(ks[0].icon, 'ring');
+    assert.equal(ks[1].icon, 'letter', 'неизвестный значок должен подбираться по смыслу');
+
+    const longDesc = 'Потёртая записная книжка в клеёнчатой обложке, которую он носил во внутреннем кармане ещё с первых дежурств на Лиговском. В ней записаны чужие телефоны, обрывки стихов и дата их первой встречи; раскрывая её, он на миг снова слышит шум зимнего трамвая.';
+    const parsedR = parseRewards(JSON.stringify({ rewards: [{ title: 'Записная книжка', desc: longDesc, kind: 'collect', cost: 45, icon: 'detective' }] }));
+    assert.equal(parsedR.length, 1);
+    assert.ok(parsedR[0].desc.length > 200, `длинное описание памятной вещи не должно резаться на 140 знаках (${parsedR[0].desc.length})`);
+    assert.equal(parsedR[0].icon, 'detective', 'parseRewards должен принимать расширенные иконки ACH_ICON_MEANING');
+
+    const sys = buildSystemPrompt(DEFAULT_SETTINGS, { userName: 'Ева', botName: 'Олег', messages: ['Олег протянул ей старый ключ.'], trackNames: [], mainNames: ['Олег'], hasGifts: true, keptTitles: ['Старый компас'] });
+    assert.ok(sys.includes('keepsakes') && sys.includes('Старый компас') && sys.includes('meaning'), 'системный промпт должен описывать сюжетные keepsakes и gift_given.meaning');
+
+    const ownState = {
+        order: ['Виктор'],
+        characters: {
+            'Виктор': {
+                name: 'Виктор',
+                collection: [
+                    { title: 'Покупка из лавки', desc: 'Куплено', got: 1 },
+                    { title: 'Сюжетная находка с этого сообщения', desc: 'Найдено', mes: 5, story: true, got: 2 },
+                    { title: 'Прошлая сюжетная находка', desc: 'Найдено раньше', mes: 3, story: true, got: 3 },
+                ],
+            },
+        },
+    };
+    const carried = carryOwnEdits(emptyState(), ownState, 5);
+    const titles = carried.characters['Виктор'].collection.map(x => x.title);
+    assert.deepEqual(titles, ['Покупка из лавки', 'Прошлая сюжетная находка'], 'при переразборе сообщения #5 сюжетная вещь с mes:5 должна сбрасываться, а покупки и прошлые вещи — сохраняться');
+
+    const rpPersona = buildRewardsPrompt({ userName: 'Ева', persona: 'Тихая девушка' }, { name: 'Ева', persona: true });
+    assert.ok(!rpPersona.system.includes('одной фразой, почему эта вещь ей дорога') && rpPersona.system.includes('2–3 живых предложения'));
+    const rpBot = buildRewardsPrompt({ userName: 'Ева', botName: 'Олег' }, { name: 'Олег', traits: [], wants: [], fears: [] });
+    assert.ok(rpBot.system.includes('Никогда не пиши «просто милая вещица на память»'));
+
+    const settingsUi = fs.readFileSync(new URL('../src/settings-ui.js', import.meta.url), 'utf8');
+    assert.ok(settingsUi.includes("icon('sun')") && settingsUi.includes("icon('moon')"), 'переключатель день/ночь должен использовать SVG sun/moon');
+});
+
+test('склонение имён, выравнивание счётчика ранга и непрерывное волнистое подчёркивание', () => {
+    const cases = [
+        ['Виктор Громов', 'm', ['Виктора Громова', 'Виктору Громову', 'Виктора Громова', 'Виктором Громовым', 'Викторе Громове']],
+        ['Олег Баринов', 'm', ['Олега Баринова', 'Олегу Баринову', 'Олега Баринова', 'Олегом Бариновым', 'Олеге Баринове']],
+        ['Ева Андреевна Гринёва', 'f', ['Евы Андреевны Гринёвой', 'Еве Андреевне Гринёвой', 'Еву Андреевну Гринёву', 'Евой Андреевной Гринёвой', 'Еве Андреевне Гринёвой']],
+        ['Ева 90е', 'f', ['Евы 90е', 'Еве 90е', 'Еву 90е', 'Евой 90е', 'Еве 90е']],
+        ['Фаина Волнова', 'f', ['Фаины Волновой', 'Фаине Волновой', 'Фаину Волнову', 'Фаиной Волновой', 'Фаине Волновой']],
+        ['Никита Тоскарев', 'm', ['Никиты Тоскарева', 'Никите Тоскареву', 'Никиту Тоскарева', 'Никитой Тоскаревым', 'Никите Тоскареве']],
+        ['София', 'f', ['Софии', 'Софии', 'Софию', 'Софией', 'Софии']],
+        ['Дарья', 'f', ['Дарьи', 'Дарье', 'Дарью', 'Дарьей', 'Дарье']],
+        ['Илья', 'm', ['Ильи', 'Илье', 'Илью', 'Ильёй', 'Илье']],
+        ['Лев', 'm', ['Льва', 'Льву', 'Льва', 'Львом', 'Льве']],
+        ['Павел', 'm', ['Павла', 'Павлу', 'Павла', 'Павлом', 'Павле']],
+        ['Пётр', 'm', ['Петра', 'Петру', 'Петра', 'Петром', 'Петре']],
+        ['Дмитрий', 'm', ['Дмитрия', 'Дмитрию', 'Дмитрия', 'Дмитрием', 'Дмитрии']],
+        ['Игорь', 'm', ['Игоря', 'Игорю', 'Игоря', 'Игорем', 'Игоре']],
+        ['Андрей', 'm', ['Андрея', 'Андрею', 'Андрея', 'Андреем', 'Андрее']],
+        ['Ольга', 'f', ['Ольги', 'Ольге', 'Ольгу', 'Ольгой', 'Ольге']],
+        ['Наташа', 'f', ['Наташи', 'Наташе', 'Наташу', 'Наташей', 'Наташе']],
+        ['Любовь', 'f', ['Любови', 'Любови', 'Любовь', 'Любовью', 'Любови']],
+        ['Алира Веронская', 'f', ['Алиры Веронской', 'Алире Веронской', 'Алиру Веронскую', 'Алирой Веронской', 'Алире Веронской']],
+        ['Алира Вер', 'f', ['Алиры Вер', 'Алире Вер', 'Алиру Вер', 'Алирой Вер', 'Алире Вер']],
+        ['Эвелин Гринвелл', 'f', ['Эвелин Гринвелл', 'Эвелин Гринвелл', 'Эвелин Гринвелл', 'Эвелин Гринвелл', 'Эвелин Гринвелл']],
+        ['Йеннифэр', 'f', ['Йеннифэр', 'Йеннифэр', 'Йеннифэр', 'Йеннифэр', 'Йеннифэр']],
+        ['Шевченко', 'm', ['Шевченко', 'Шевченко', 'Шевченко', 'Шевченко', 'Шевченко']],
+        ['Черных', 'm', ['Черных', 'Черных', 'Черных', 'Черных', 'Черных']],
+        ['Джошуа', 'm', ['Джошуа', 'Джошуа', 'Джошуа', 'Джошуа', 'Джошуа']],
+        ['Eva', 'f', ['Eva', 'Eva', 'Eva', 'Eva', 'Eva']],
+        // Универсальные имена: предлоги, частицы, титулы, апострофы, западные/фэнтези/восточноазиатские, беглые гласные, прозвища
+        ['Геральт из Ривии', 'm', ['Геральта из Ривии', 'Геральту из Ривии', 'Геральта из Ривии', 'Геральтом из Ривии', 'Геральте из Ривии']],
+        ['Эмгыр вар Эмрейс', 'm', ['Эмгыра вар Эмрейса', 'Эмгыру вар Эмрейсу', 'Эмгыра вар Эмрейса', 'Эмгыром вар Эмрейсом', 'Эмгыре вар Эмрейсе']],
+        ['Жанна д’Арк', 'f', ['Жанны д’Арк', 'Жанне д’Арк', 'Жанну д’Арк', 'Жанной д’Арк', 'Жанне д’Арк']],
+        ['д’Артаньян', 'm', ['д’Артаньяна', 'д’Артаньяну', 'д’Артаньяна', 'д’Артаньяном', 'д’Артаньяне']],
+        ['Сэр Ланселот', 'm', ['Сэра Ланселота', 'Сэру Ланселоту', 'Сэра Ланселота', 'Сэром Ланселотом', 'Сэре Ланселоте']],
+        ['Мистер Дарси', 'm', ['Мистера Дарси', 'Мистеру Дарси', 'Мистера Дарси', 'Мистером Дарси', 'Мистере Дарси']],
+        ['Доктор Лиза', 'f', ['Доктора Лизы', 'Доктору Лизе', 'Доктора Лизу', 'Доктором Лизой', 'Докторе Лизе']],
+        ['Капитан Марвел', 'f', ['Капитана Марвел', 'Капитану Марвел', 'Капитана Марвел', 'Капитаном Марвел', 'Капитане Марвел']],
+        ['Драко Малфой', 'm', ['Драко Малфоя', 'Драко Малфою', 'Драко Малфоя', 'Драко Малфоем', 'Драко Малфое']],
+        ['Виктор Цой', 'm', ['Виктора Цоя', 'Виктору Цою', 'Виктора Цоя', 'Виктором Цоем', 'Викторе Цое']],
+        ['Лев Толстой', 'm', ['Льва Толстого', 'Льву Толстому', 'Льва Толстого', 'Львом Толстым', 'Льве Толстом']],
+        ['Дмитрий Донской', 'm', ['Дмитрия Донского', 'Дмитрию Донскому', 'Дмитрия Донского', 'Дмитрием Донским', 'Дмитрии Донском']],
+        ['Чжун Ли', 'm', ['Чжун Ли', 'Чжун Ли', 'Чжун Ли', 'Чжун Ли', 'Чжун Ли']],
+        ['Дань Хэн', 'm', ['Дань Хэна', 'Дань Хэну', 'Дань Хэна', 'Дань Хэном', 'Дань Хэне']],
+        ['Вэй Усянь', 'm', ['Вэй Усяня', 'Вэй Усяню', 'Вэй Усяня', 'Вэй Усянем', 'Вэй Усяне']],
+        ['Лань Ванцзи', 'm', ['Лань Ванцзи', 'Лань Ванцзи', 'Лань Ванцзи', 'Лань Ванцзи', 'Лань Ванцзи']],
+        ['Шэнь Цинцю', 'm', ['Шэнь Цинцю', 'Шэнь Цинцю', 'Шэнь Цинцю', 'Шэнь Цинцю', 'Шэнь Цинцю']],
+        ['Ким Тэхён', 'm', ['Ким Тэхёна', 'Ким Тэхёну', 'Ким Тэхёна', 'Ким Тэхёном', 'Ким Тэхёне']],
+        ['Пак Чимин', 'm', ['Пак Чимина', 'Пак Чимину', 'Пак Чимина', 'Пак Чимином', 'Пак Чимине']],
+        ['Микаса Аккерман', 'f', ['Микасы Аккерман', 'Микасе Аккерман', 'Микасу Аккерман', 'Микасой Аккерман', 'Микасе Аккерман']],
+        ['Леви Аккерман', 'm', ['Леви Аккермана', 'Леви Аккерману', 'Леви Аккермана', 'Леви Аккерманом', 'Леви Аккермане']],
+        ['Илья Муромец', 'm', ['Ильи Муромца', 'Илье Муромцу', 'Илью Муромца', 'Ильёй Муромцем', 'Илье Муромце']],
+        ['Богдан Кравец', 'm', ['Богдана Кравца', 'Богдану Кравцу', 'Богдана Кравца', 'Богданом Кравцем', 'Богдане Кравце']],
+        ['Кузнец', 'm', ['Кузнеца', 'Кузнецу', 'Кузнеца', 'Кузнецом', 'Кузнеце']],
+        ['Жнец', 'm', ['Жнеца', 'Жнецу', 'Жнеца', 'Жнецом', 'Жнеце']],
+        ['Стрелок', 'm', ['Стрелка', 'Стрелку', 'Стрелка', 'Стрелком', 'Стрелке']],
+        ['Пепел', 'm', ['Пепла', 'Пеплу', 'Пепла', 'Пеплом', 'Пепле']],
+        ['Ветер', 'm', ['Ветра', 'Ветру', 'Ветра', 'Ветром', 'Ветре']],
+        ['Огонь', 'm', ['Огня', 'Огню', 'Огня', 'Огнём', 'Огне']],
+        ['Капитан Джек Воробей', 'm', ['Капитана Джека Воробья', 'Капитану Джеку Воробью', 'Капитана Джека Воробья', 'Капитаном Джеком Воробьём', 'Капитане Джеке Воробье']],
+        ['Тень', 'f', ['Тени', 'Тени', 'Тень', 'Тенью', 'Тени']],
+        ['Светлячок', 'f', ['Светлячок', 'Светлячок', 'Светлячок', 'Светлячок', 'Светлячок']],
+        ['Светлячок', 'm', ['Светлячка', 'Светлячку', 'Светлячка', 'Светлячком', 'Светлячке']],
+        ['Саша Белов', '', ['Саши Белова', 'Саше Белову', 'Сашу Белова', 'Сашей Беловым', 'Саше Белове']],
+        ['Саша Белова', '', ['Саши Беловой', 'Саше Беловой', 'Сашу Белову', 'Сашей Беловой', 'Саше Беловой']],
+        ['Шэдоухарт', '', ['Шэдоухарт', 'Шэдоухарт', 'Шэдоухарт', 'Шэдоухарт', 'Шэдоухарт']],
+        ['Карлах', '', ['Карлах', 'Карлах', 'Карлах', 'Карлах', 'Карлах']],
+        ['Морриган', '', ['Морриган', 'Морриган', 'Морриган', 'Морриган', 'Морриган']],
+        ['Ахерон', '', ['Ахерон', 'Ахерон', 'Ахерон', 'Ахерон', 'Ахерон']],
+    ];
+    const order = ['gen', 'dat', 'acc', 'ins', 'pre'];
+    for (const [name, g, expected] of cases) {
+        for (let i = 0; i < order.length; i++) {
+            assert.equal(declineName(name, order[i], g), expected[i], `${name} (${order[i]})`);
+        }
+    }
+    assert.equal(genderOf('', 'Рейн', 'Sex/Gender: Female, she/her'), 'f');
+    assert.equal(declineName('Рейн', 'gen', '', 'Sex/Gender: Female, she/her'), 'Рейн');
+    assert.equal(declineName('Рейн', 'gen', '', 'Gender: Male, he/him'), 'Рейна');
+    assert.equal(proseName('Ева 90е'), 'Ева');
+    assert.equal(prepO('Олеге'), 'об');
+    assert.equal(prepO('Анне'), 'об');
+    assert.equal(prepO('Еве'), 'о');
+    assert.equal(prepO('Викторе'), 'о');
+    assert.equal(prepS('Львом'), 'со');
+    assert.equal(prepS('Светланой'), 'со');
+    assert.equal(prepS('Евой'), 'с');
+
+    const shopBotHtml = renderShop({
+        name: 'Олег Баринов', g: 'm', points: 200,
+        shop: [
+            { id: 'g1', title: 'Шарф', kind: 'gift', cost: 40, icon: 'gift', desc: 'Тёплый шарф' },
+            { id: 'c1', title: 'Билет', kind: 'collect', cost: 20, icon: 'gem', forUser: true, desc: 'В оперу' },
+        ],
+    }, 'diary', 'Олег Баринов', { purse: 200, personaName: 'Ева Гринёва', personaG: 'f' });
+    assert.ok(shopBotHtml.includes('для Евы Гринёвой') && shopBotHtml.includes('Подарок для Евы Гринёвой'), 'в лавке бота имя персоны должно склоняться в родительном падеже');
+
+    const shopOwnHtml = renderShop({
+        name: 'Ева Гринёва', g: 'f', persona: true, points: 200,
+        shop: [{ id: 'c2', title: 'Гарнитур', kind: 'collect', cost: 30, icon: 'gem', desc: 'Память' }],
+    }, 'diary', 'Ева Гринёва', { purse: 200, personaName: 'Ева Гринёва', personaG: 'f' });
+    assert.ok(shopOwnHtml.includes('Памятные вещи для Евы Гринёвой') && shopOwnHtml.includes('вещи для Евы Гринёвой'), 'в лавке персоны имя должно склоняться в родительном падеже');
+
+    const showcaseDeclHtml = renderPanel({
+        state: {
+            order: ['Виктор Громов', 'Ева Гринёва', 'Эвелин Гринвелл', 'Олег Баринов'],
+            characters: {
+                'Виктор Громов': { name: 'Виктор Громов', g: 'm', mood: 'ровно', moodlets: [], collection: [{ title: 'Компас', icon: 'compass', desc: 'Старый компас.' }] },
+                'Ева Гринёва': { name: 'Ева Гринёва', g: 'f', persona: true, mood: 'ровно', moodlets: [], collection: [{ title: 'Платок', icon: 'gift', gift: true, from: 'Олег Баринов', desc: 'Подарок от Олега Баринова: пуховый.' }, { title: 'Брошь', icon: 'gem', desc: 'Бабушкина брошь.' }] },
+                'Эвелин Гринвелл': { name: 'Эвелин Гринвелл', g: 'f', mood: 'ровно', moodlets: [], collection: [{ title: 'Ключ', icon: 'key', desc: 'Латунный ключ.' }] },
+                'Олег Баринов': { name: 'Олег Баринов', g: 'm', mood: 'ровно', moodlets: [] },
+            },
+        },
+        settings: DEFAULT_SETTINGS, theme: 'diary', view: 'showcase', busy: false, status: '', mains: ['Виктор Громов'], npcKeys: [],
+        showcase: { got: [], fold: { ach: false, items: true, gifts: true }, view: 'list', pointsOn: true },
+    });
+    assert.ok(showcaseDeclHtml.includes('у Виктора Громова'), 'владелец Виктор Громов должен склоняться');
+    assert.ok(showcaseDeclHtml.includes('у Евы Гринёвой'), 'владелец Ева Гринёва должна склоняться');
+    assert.ok(showcaseDeclHtml.includes('у Эвелин Гринвелл'), 'несклоняемое женское имя Эвелин Гринвелл должно сохраняться');
+    assert.ok(showcaseDeclHtml.includes('подарок · от Олега Баринова'), 'даритель в подарке должен склоняться как «подарок · от Олега Баринова»');
+
+    const npcDeclHtml = renderNpcList({
+        state: {
+            order: ['Фаина Волнова', 'Алира Вер'],
+            characters: {
+                'Фаина Волнова': { name: 'Фаина Волнова', g: 'f', mood: 'спокойна', who: 'подруга', met: true },
+                'Алира Вер': { name: 'Алира Вер', g: 'f', met: false, heard: [{ fact: 'Слышала о ней' }] },
+            },
+        },
+        npcKeys: ['Фаина Волнова', 'Алира Вер'], roster: null, rosterBusy: false, avatarFor: () => '', personaName: 'Ева Гринёва', personaG: 'f',
+    });
+    assert.ok(npcDeclHtml.includes('Знакомы лично с Евой Гринёвой'), 'заголовок знакомых должен склонять персону в творительном падеже');
+    assert.ok(npcDeclHtml.includes('aria-label="Убрать Фаину Волнову из НПС"'), 'aria-label удаления НПС должен склонять имя в винительном падеже');
+
+    const ibHtml = renderInfobarHtml({
+        clock: null,
+        cast: [{ key: 'Олег Баринов', name: 'Олег Баринов', g: 'm', mood: 'спокоен', face: 'calm', wants: ['разобраться'] }],
+        changes: [{ who: 'Олег', kind: 'want', sign: '+', text: 'разобраться' }],
+        show: { moods: true, wants: true, changes: true },
+    }, 'diary', true, 'Олег Баринов');
+    assert.ok(ibHtml.includes('Что изменилось у Олега в дневнике после этого ответа'), 'в инфоблоке имя должно склоняться в родительном падеже');
+
+    const sysPrompt = buildSystemPrompt(DEFAULT_SETTINGS, { botName: 'Олег Баринов', userName: 'Ева 90е', trackPersona: true, mainNames: ['Олег Баринов'] });
+    assert.ok(sysPrompt.includes('Склонение имён:') && sysPrompt.includes('«для Евы»') && sysPrompt.includes('«к Еве»') && sysPrompt.includes('«с Евой»'), 'системный промт должен содержать правило склонения и примеры для персоны без «90е»');
+    assert.ok(buildWishesPrompt({ botName: 'Олег', userName: 'Ева' }, { name: 'Олег' }).system.includes('правильно склоняй имена'));
+    assert.ok(buildDreamPrompt({ botName: 'Олег', userName: 'Ева' }, { name: 'Олег' }).system.includes('правильно склоняй имена'));
+    assert.ok(buildRewardsPrompt({ botName: 'Олег', userName: 'Ева' }, { name: 'Олег' }).system.includes('правильно склоняй имена'));
+    assert.ok(buildRewardsPrompt({ userName: 'Ева' }, { name: 'Ева', persona: true }).system.includes('правильно склоняй имена'));
+
+    const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    assert.ok(uiCss.includes('.iw-b-showcase .iw-case-tier-head .iw-case-stars') && uiCss.includes('font-size: 13.5px;'), 'звёзды/название ранга должны иметь явный font-size: 13.5px');
+    assert.ok(uiCss.includes('font-variant-numeric: lining-nums tabular-nums;') && uiCss.includes('display: inline-flex;'), 'счётчик ранга должен быть выровнен по одной линии с названием');
+    assert.ok(uiCss.includes('text-decoration-skip-ink: none;') && uiCss.includes('text-underline-offset: 5px;'), 'волнистое подчёркивание не должно разрываться выносными элементами букв');
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

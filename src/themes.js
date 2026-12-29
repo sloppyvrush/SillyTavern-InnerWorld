@@ -98,7 +98,7 @@ export const THEME_SWATCHES = {
     vk_dark: ['#19191a', '#e1e3e6', '#71aaeb'],
     bimbo_dark: ['#2a0f22', '#ff7ab8', '#d77be6'],
     grid_dark: ['#16181f', '#a9bdf5', '#ff6b6b'],
-    dossier_dark: ['#181512', '#26221d', '#ef5b5b'],
+    dossier_dark: ['#181512', '#ece3d3', '#ef5b5b'],
 };
 
 export const THEME_IDS = Object.keys(THEMES);
@@ -112,6 +112,37 @@ const CURRENCY_ICONS = {
     grid: 'cur_star', china: 'cashcoin', herbal: 'cur_sprout', arcana: 'cur_sigil', seance: 'cur_candle', nav: 'cur_spindle', dossier: 'cur_token', logbook: 'credit', noir: 'cur_gem',
     vk: 'cur_vote', icq: 'cur_flower',
 };
+const CURRENCY_FORMS = {
+    diary: ['монетка', 'монетки', 'монеток'],
+    dark: ['лунная монетка', 'лунные монетки', 'лунных монеток'],
+    sims: ['симолеон', 'симолеона', 'симолеонов'],
+    medieval: ['золотой', 'золотых', 'золотых'],
+    cyber: ['кредит', 'кредита', 'кредитов'],
+    bimbo: ['блестяшка', 'блестяшки', 'блестяшек'],
+    grid: ['звёздочка', 'звёздочки', 'звёздочек'],
+    china: ['медный цянь', 'медных цяня', 'медных цяней'],
+    herbal: ['крупица', 'крупицы', 'крупиц'],
+    arcana: ['знак', 'знака', 'знаков'],
+    nav: ['нить', 'нити', 'нитей'],
+    seance: ['свеча', 'свечи', 'свечей'],
+    dossier: ['жетон', 'жетона', 'жетонов'],
+    logbook: ['кредит снабжения', 'кредита снабжения', 'кредитов снабжения'],
+    vk: ['голос', 'голоса', 'голосов'],
+    icq: ['цветочек', 'цветочка', 'цветочков'],
+    noir: ['жемчужина', 'жемчужины', 'жемчужин'],
+};
+export function currencyWord(theme, n) {
+    const vt = validTheme(theme);
+    const { base } = themeParts(vt);
+    const forms = CURRENCY_FORMS[vt] || CURRENCY_FORMS[base] || CURRENCY_FORMS.diary;
+    const x = Math.abs(Math.trunc(Number(n) || 0));
+    const mod100 = x % 100;
+    if (mod100 >= 11 && mod100 <= 14) return forms[2];
+    const mod10 = x % 10;
+    if (mod10 === 1) return forms[0];
+    if (mod10 >= 2 && mod10 <= 4) return forms[1];
+    return forms[2];
+}
 export function currencyIcon(theme) {
     const { base } = themeParts(validTheme(theme));
     return CURRENCY_ICONS[base] || CURRENCY_ICONS[theme] || 'coin';
@@ -244,6 +275,7 @@ const THEME_LABELS = {
     },
     sims: {
         chartMark: '◆',
+        currency: 'симолеоны',
         persona: 'Тип личности',
         wants: 'Желания',
         fears: 'Страхи',
@@ -565,7 +597,9 @@ export function bimboNicks(name = '', first = false) {
 }
 
 export function themeLabels(theme, g, nicks = null) {
-    const l = Object.assign({}, BASE_LABELS, THEME_LABELS[theme] || {});
+    const vt = validTheme(theme);
+    const { base } = themeParts(vt);
+    const l = Object.assign({}, BASE_LABELS, THEME_LABELS[base] || {}, THEME_LABELS[vt] || {});
     const he = g === 'f' ? 'она' : 'он';
     const [n1, n2] = nicks || BIMBO_NICKS[0];
     const out = {};
@@ -785,9 +819,20 @@ export function icqThinkSvg(cls = '') {
     return `<svg class="iw-icq-think ${cls}" viewBox="0 0 34 34" aria-hidden="true"><circle cx="15" cy="17.5" r="12" fill="#e08e00"/><circle cx="14.3" cy="16.7" r="11" fill="#ffd41f"/><ellipse cx="12.8" cy="13.8" rx="8.4" ry="7" fill="#ffea6c"/><ellipse cx="10.4" cy="10.7" rx="4.2" ry="2.4" transform="rotate(-25 10.4 10.7)" fill="#fffdf0" fill-opacity=".88"/><ellipse cx="8.4" cy="19.8" rx="2.1" ry="1.2" fill="#ff8c24" fill-opacity=".34"/><circle cx="15" cy="17.5" r="12" fill="none" stroke="#452200" stroke-width="1.85"/><ellipse cx="11.2" cy="15.4" rx="3.2" ry="4" fill="#ffffff" stroke="#3a1c00" stroke-width="1.35"/><ellipse cx="17.8" cy="15.4" rx="3.2" ry="4" fill="#ffffff" stroke="#3a1c00" stroke-width="1.35"/><g class="iw-icq-pupils"><circle cx="12.1" cy="13.8" r="1.65" fill="#1f0e00"/><circle cx="11.5" cy="13.2" r=".55" fill="#ffffff"/><circle cx="18.7" cy="13.8" r="1.65" fill="#1f0e00"/><circle cx="18.1" cy="13.2" r=".55" fill="#ffffff"/></g><path d="M8 10.6c1.7-.7 3.7-.6 5.2.3" fill="none" stroke="#3a1c00" stroke-width="1.6" stroke-linecap="round"/><path class="iw-icq-brow" d="M15.4 9.5c1.7-1.6 4.3-1.6 5.9-.1" fill="none" stroke="#3a1c00" stroke-width="1.65" stroke-linecap="round"/><path d="M11.6 22.3c1.8-.5 3.6-.3 5.1.4" fill="none" stroke="#3a1c00" stroke-width="1.6" stroke-linecap="round"/><g class="iw-icq-hand"><path d="M15.8 23.8c-1.1-.5-1.5-1.7-.9-2.6.6-.9 1.9-1 2.9-.3l2.1 1.4c2.1-.2 3.8 1.3 3.9 3.3.1 2.1-1.6 3.8-3.9 3.8-2.1 0-3.9-1.6-3.9-3.6 0-.7.2-1.4.6-2z" fill="#ffd41f" stroke="#452200" stroke-width="1.65" stroke-linejoin="round"/><circle cx="20.4" cy="26.1" r="1.45" fill="#ffea6c"/></g><circle class="iw-icq-b1" cx="26.2" cy="10.2" r="1.75" fill="#fffdf0" stroke="#3a1c00" stroke-width="1.35"/><circle class="iw-icq-b2" cx="29.8" cy="5.2" r="2.6" fill="#fffdf0" stroke="#3a1c00" stroke-width="1.4"/></svg>`;
 }
 
+const PICT_FALLBACK = {
+    rocket_love: 'flame', woohoo: 'heart', ring: 'ring', til_death: 'heartbreak', widow: 'heartbreak', ghost_love: 'ghost', double_life: 'lock',
+    bff: 'handshake', party: 'cake', event_silver: 'sparkle', main_event: 'crown', hermit: 'users', loner: 'moon', service: 'bell', guest: 'persona', knock: 'alert',
+    masks: 'smile', mischief: 'flame', rebel: 'swords', awkward: 'smile', oops: 'alert', broken: 'trash', spicy: 'flame', comedy: 'smile', fine: 'smile', shower_idea: 'sparkle',
+    reaper: 'ghost', ghost_family: 'ghost', criminal: 'swords', spy: 'eye', detective: 'key', vengeance: 'swords', abduction: 'ghost', disguise: 'eye_off', surgery: 'alert', doctor: 'shield', ice_swim: 'wx_snow',
+    coffee: 'cup', cocktail: 'potion', chef: 'gift', gourmet: 'cake', birthday: 'cake', simoleon: 'coin', broke: 'coin', tv: 'camera', wrench: 'gear', travel: 'arrowright',
+    legacy: 'scroll', triplets: 'users', circle_life: 'clock', business: 'coin', stage: 'star', painting: 'feather', violin: 'note', piano: 'note', guitar: 'note',
+    code: 'gear', gaming: 'dice', chess: 'crown', rocket: 'sparkle', science: 'potion', camera: 'camera', fame: 'star', fitness: 'swords', garden: 'flower', fish: 'wx_rain', collection: 'gem', bowling: 'trophy', multi_talent: 'trophy',
+};
+
 export function icon(name, cls = '') {
     const k = typeof name === 'string' ? name : '';
-    const body = Object.hasOwn(PATHS, k) ? PATHS[k] : PATHS.star;
+    const mapped = Object.hasOwn(PATHS, k) ? k : (Object.hasOwn(PICT_FALLBACK, k) ? PICT_FALLBACK[k] : 'star');
+    const body = PATHS[mapped] || PATHS.star;
     return `<svg class="iw-ico ${cls}" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
 
@@ -845,6 +890,7 @@ const TOAST_KICKERS = {
     noir: { want_done: 'Желание сбылось', fear_real: 'Слабое место задели: страх сбылся', fear_gone: 'Страх отпустил', trait_new: 'Проявилась новая черта', trait_up: 'Черта ярче', trait_down: 'Черта бледнеет', trait_gone: 'Черта ушла', dream_step: 'Шаг к главной цели', dream_done: 'Цель достигнута', impression: 'Новое знакомство', attitude: 'Взгляд изменился' },
     logbook: { want_done: 'Задача выполнена', fear_real: 'ТРЕВОГА: риск сработал', fear_gone: 'Риск миновал', trait_new: 'Профиль обновлён', trait_up: 'Профиль обновлён', trait_down: 'Профиль обновлён', trait_gone: 'Профиль обновлён', dream_step: 'Курс выдержан', dream_done: 'Пункт назначения достигнут', dream_change: 'Курс изменён', dream_grow: 'Курс продлён', impression: 'Первый контакт', attitude: 'Связь изменилась', reward: 'Груз получен' },
     cyber: { attitude: 'RELATION SHIFT', want_done: 'TASK COMPLETE', fear_real: 'THREAT DETECTED', fear_gone: 'THREAT CLEARED', trait_new: 'PROFILE UPDATE', trait_up: 'PROFILE UPDATE', trait_down: 'PROFILE UPDATE', dream_step: 'DIRECTIVE PROGRESS', dream_done: 'DIRECTIVE COMPLETE', impression: 'NEW CONTACT' },
+    sims: { achievement: 'Достижение открыто' },
     vk: { want_done: 'Новое уведомление: желание сбылось', fear_real: 'Новое уведомление: страх сбылся', fear_gone: 'Страх больше не беспокоит', trait_new: 'Обновлена информация: новая черта', trait_up: 'Обновлена информация', trait_down: 'Обновлена информация', dream_step: 'Шаг к мечте', dream_done: 'Мечта сбылась!', attitude: 'Изменилось отношение', impression: 'Новый друг', reward: 'Вам подарок' },
     icq: { want_done: 'О-оу! Желание сбылось', fear_real: 'О-оу! Страх сбылся', fear_gone: 'Страх ушёл в оффлайн', trait_new: 'Анкета обновлена', trait_up: 'Анкета обновлена', trait_down: 'Анкета обновлена', dream_step: 'Шаг к мечте', dream_done: 'Мечта сбылась!', attitude: 'Новое сообщение: отношение', impression: 'Добавлен в контакты', reward: 'Новый подарок' },
 };

@@ -14280,11 +14280,24 @@ ol {
 }
 
 .iw-tier-gold .iw-case-ico {
-    background:
-        linear-gradient(var(--rk), var(--rk)) 2px 4px / 5px 1.6px no-repeat,
-        linear-gradient(var(--rk), var(--rk)) 3.7px 2.3px / 1.6px 5px no-repeat,
-        linear-gradient(var(--rk), var(--rk)) calc(100% - 1px) calc(100% - 6px) / 5px 1.6px no-repeat,
-        linear-gradient(var(--rk), var(--rk)) calc(100% - 2.7px) calc(100% - 7.7px) / 1.6px 5px no-repeat;
+    background: none;
+}
+
+.iw-panel:not(.iw-theme-sims):not(.iw-theme-vk):not(.iw-theme-icq) .iw-b-showcase .iw-case-ach.iw-tier-gold .iw-case-ico::after {
+    display: block !important;
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 0;
+    background: var(--rk);
+    z-index: 1;
+    pointer-events: none;
+    -webkit-mask:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 1.5v7M1.5 5h7' stroke='%23000' stroke-width='1.75' stroke-linecap='round'/%3E%3C/svg%3E") 0 1px / 8.5px 8.5px no-repeat,
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 1.5v7M1.5 5h7' stroke='%23000' stroke-width='1.75' stroke-linecap='round'/%3E%3C/svg%3E") 100% calc(100% - 1px) / 8.5px 8.5px no-repeat;
+    mask:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 1.5v7M1.5 5h7' stroke='%23000' stroke-width='1.75' stroke-linecap='round'/%3E%3C/svg%3E") 0 1px / 8.5px 8.5px no-repeat,
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M5 1.5v7M1.5 5h7' stroke='%23000' stroke-width='1.75' stroke-linecap='round'/%3E%3C/svg%3E") 100% calc(100% - 1px) / 8.5px 8.5px no-repeat;
 }
 
 /* звёздочки за достоинство: бронза — одна, серебро — две, золото — три */
@@ -14334,11 +14347,12 @@ ol {
 /* название — с волнистым подчёркиванием от руки */
 .iw-b-showcase .iw-case-ach .iw-rw-title {
     width: fit-content;
-    padding-bottom: 2px;
-    background: linear-gradient(90deg, transparent, transparent) ;
+    padding-bottom: 3px;
+    background: none;
     text-decoration: underline wavy color-mix(in srgb, var(--rk) 55%, transparent);
     text-decoration-thickness: 1.5px;
-    text-underline-offset: 4px;
+    text-underline-offset: 5px;
+    text-decoration-skip-ink: none;
 }
 
 .iw-case-empty-text {
@@ -15521,7 +15535,7 @@ ol {
 .iw-rumor-half { border-left-color: #f2a93f; }
 .iw-rumor-false { border-left-color: #d6392e; }
 .iw-rumor-text { line-height: 1.4; }
-.iw-rumor-meta { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--iw-muted); }
+.iw-rumor-meta { margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: var(--iw-muted); }
 .iw-rumor-meta b { color: var(--iw-ink); font-weight: 600; }
 .iw-rumor-truth { margin-left: auto; font-weight: 700; }
 .iw-rumor-true .iw-rumor-truth { color: #3f9a45; }
@@ -17193,7 +17207,8 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-clock-add-row .iw-clock-add-d { width: 70px; }
 .iw-clock-add-row select { flex: 1; min-width: 110px; }
 .iw-clock-add-hint { font-size: .85em; }
-.iw-rumor-town, .iw-rumor-about { font-style: italic; opacity: .8; }
+.iw-rumor-town { font-style: italic; opacity: .8; }
+.iw-rumor-about { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 99px; background: color-mix(in srgb, var(--iw-ink) 9%, transparent); color: var(--iw-ink); font-style: normal; font-weight: 600; font-size: 11px; line-height: 1.35; opacity: .9; }
 
 /* сбывшийся или прошедший страх: зачёркнут, с кнопкой «Вычеркнуть» — как сбывшееся желание */
 .iw-fear:is(.realized, .gone) .iw-fear-text {
@@ -17326,7 +17341,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 :is(.iw-theme-cyber, .iw-theme-logbook, .iw-theme-dossier) :is(.iw-case-tile, .iw-case-draw, .iw-case-vbtn, .iw-case-views) { border-radius: 0; }
 /* в плитках и строках витрины волнистое подчёркивание темы не налезает на соседние строки */
 .iw-b-showcase .iw-case-tile .iw-rw-title, .iw-b-showcase .iw-case-tile-name { text-decoration: none !important; background: none !important; padding: 0 !important; }
-.iw-b-showcase .iw-case-row .iw-rw-title { line-height: 1.35; text-underline-offset: 3px; }
+.iw-b-showcase .iw-case-row .iw-rw-title { line-height: 1.38; text-underline-offset: 5px; text-decoration-skip-ink: none; }
 @media (max-width: 760px) {
     .iw-b-showcase .iw-rewards.iw-case-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
     .iw-case-tile > .iw-case-tile-sum { min-height: 116px; padding: 10px 6px 8px; }
@@ -18902,7 +18917,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-meme-week ul { list-style: none; margin: 0; padding: 0; }
 .iw-meme-week li { display: grid; grid-template-columns: 34px 1fr; gap: 6px; padding: 2px 0; border-bottom: 1px solid #e6e0c8; line-height: 1.2; }
 .iw-meme-week li b { font-family: system-ui, sans-serif; font-size: 12px; color: #999; padding-top: 4px; }
-.iw-meme-week li.iw-last span { color: #d62828; text-decoration: underline wavy; }
+.iw-meme-week li.iw-last span { color: #d62828; text-decoration: underline wavy; text-underline-offset: 3px; text-decoration-skip-ink: none; }
 /* инструкция в 3 шага */
 .iw-meme-how { background: #fff; border-radius: 8px; overflow: hidden; border: 1px solid #dfe7d8; }
 .iw-mhow-title { background: #93b874; color: #fff; font-weight: 800; padding: 8px 12px; }
@@ -19017,7 +19032,8 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 /* ===== Слухи: у каждой формы своя «вещь» ===== */
 .iw-panel .iw-rumors .iw-rumor { position: relative; padding: 0 0 2px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .iw-panel .iw-rumors .iw-rumor > .iw-hist-x { position: absolute; top: 4px; right: 4px; z-index: 2; }
-.iw-panel .iw-rumors .iw-rumor-meta { margin-top: 6px; padding: 0 2px; }
+.iw-panel .iw-rumors .iw-rumor-meta { margin-top: 6px; padding: 0 2px; align-items: center; }
+.iw-panel .iw-rumors .iw-rumor-about { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 99px; background: color-mix(in srgb, var(--iw-ink) 9%, transparent); color: var(--iw-ink); font-style: normal; font-weight: 600; font-size: 11px; line-height: 1.35; opacity: .9; }
 .iw-panel .iw-rumors .iw-rumor-truth { padding: 1px 8px; border-radius: 99px; border: 1.5px solid currentColor; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
 /* пост */
 .iw-panel .iw-rumors .iw-rumor-post, .iw-panel .iw-toast-rumor .iw-rumor-post { padding: 10px 12px; border-radius: 12px; background: #fff; color: #0f1419; border: 1px solid #e1e8ed; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
@@ -21929,15 +21945,17 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-dark .iw-b-showcase .iw-case-grid .iw-case-tile-sum > span:first-child {
     background-image: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--rk, var(--iw-ink)) 18%, var(--iw-block-bg, #2d2937)), color-mix(in srgb, var(--rk, var(--iw-ink)) 8%, var(--iw-block-bg, #2d2937)) 70%);
 }
-.iw-dark .iw-theme-dnb.on {
+.iw-dark .iw-theme-dnb.on:not(.iw-dn-night) {
     background-image: none;
-    background-color: #735f26;
-    color: #ffd67a;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+    background-color: #ffe79e;
+    color: #5c3d00;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 .iw-dark .iw-theme-dnb.iw-dn-night.on {
     background-image: none;
-    background-color: #e7e6f0;
+    background-color: #f0eef9;
+    color: #1d1836;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.34), inset 0 0 0 1px rgba(29, 24, 54, 0.18);
 }
 .iw-dark .iw-panel .iw-dream-fulfilled .iw-dream-stamp,
 .iw-panel.iw-dark .iw-dream-fulfilled .iw-dream-stamp {
@@ -23340,16 +23358,25 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-theme-dn {
     position: absolute; top: 50%; right: 8px; transform: translateY(-50%);
     display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px;
-    background: color-mix(in srgb, var(--iw-ink) 10%, transparent);
+    background: color-mix(in srgb, var(--sw-ink, var(--iw-ink)) 14%, transparent);
 }
 .iw-theme-dnb {
     width: 28px; height: 26px; display: inline-grid; place-items: center; padding: 0;
-    border: 0; border-radius: 999px; background: transparent; color: var(--iw-ink);
-    font: inherit; font-size: 14px; line-height: 1; cursor: pointer; opacity: .55;
+    border: 0; border-radius: 999px; background: transparent; color: var(--sw-ink, var(--iw-ink));
+    font: inherit; font-size: 14px; line-height: 1; cursor: pointer; opacity: .68;
 }
-.iw-theme-dnb:hover { opacity: .9; }
-.iw-theme-dnb.on { opacity: 1; background: #ffe9a8; color: #6b4a00; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
-.iw-theme-dnb.iw-dn-night.on { background: #2b2840; color: #efe9ff; }
+.iw-theme-dnb .iw-ico { width: 14px; height: 14px; display: block; stroke-width: 2.2; }
+.iw-theme-dnb:hover { opacity: 1; }
+.iw-theme-dnb.on:not(.iw-dn-night) { opacity: 1; background: #ffe79e !important; color: #5c3d00 !important; box-shadow: 0 1px 3px rgba(0, 0, 0, .22); }
+.iw-theme-dnb.iw-dn-night.on { opacity: 1; background: #26213d !important; color: #f3efff !important; box-shadow: 0 1px 3px rgba(0, 0, 0, .28); }
+.iw-dark .iw-theme-dnb.iw-dn-night.on,
+.iw-panel.iw-dark .iw-theme-dnb.iw-dn-night.on,
+.iw-theme-cardw.night .iw-theme-dnb.iw-dn-night.on {
+    opacity: 1;
+    background: #f0eef9 !important;
+    color: #1d1836 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .34), inset 0 0 0 1px rgba(29, 24, 54, .18);
+}
 
 /* Летопись · ночь: без золотой дымки — ровная тёмная бумага с лёгким винным отсветом */
 .iw-theme-medieval.iw-dark { --iw-paper: radial-gradient(ellipse at 25% 0%, rgba(236, 151, 141, .07), transparent 60%); }
@@ -29781,4 +29808,823 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     align-items: center;
     margin-top: 6px;
     text-decoration: none;
+}
+
+/* =====================================================================
+   THE SIMS 4 ACHIEVEMENTS — TOASTS & SHOWCASE WALL (LIGHT & NIGHT NAVY)
+   ===================================================================== */
+:is(.iw-panel, .iw-toasts).iw-theme-sims {
+    --ach-bronze-rim: #cd7f3c;
+    --ach-bronze-soft: #fdf2e6;
+    --ach-bronze-ink: #7d4514;
+    --ach-silver-rim: #6f95bd;
+    --ach-silver-soft: #edf4fc;
+    --ach-silver-ink: #2c527a;
+    --ach-gold-rim: #e8aa1e;
+    --ach-gold-soft: #fff8de;
+    --ach-gold-ink: #7a5204;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims.iw-dark {
+    --ach-bronze-rim: #df9656;
+    --ach-bronze-soft: #31251b;
+    --ach-bronze-ink: #ffd1a6;
+    --ach-silver-rim: #8db5e0;
+    --ach-silver-soft: #21344a;
+    --ach-silver-ink: #cfe6ff;
+    --ach-gold-rim: #f4c145;
+    --ach-gold-soft: #332a14;
+    --ach-gold-ink: #ffe394;
+}
+
+/* Мини-плюмбоб очков достижений Sims 4 */
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-ach-pb {
+    width: 10px;
+    height: 17px;
+    flex: none;
+    display: inline-block;
+    vertical-align: middle;
+}
+
+/* Уведомление «Достижение открыто» как в The Sims 4 */
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-toast-card.iw-ach-toast {
+    --ach: var(--ach-bronze-rim);
+    --ach-bg: var(--ach-bronze-soft);
+    --ach-ink: var(--ach-bronze-ink);
+    align-items: center;
+    gap: 13px;
+    padding: 13px 34px 13px 14px;
+    border-radius: 18px;
+    background: linear-gradient(180deg, #f3f9ff 0%, #ffffff 48%) !important;
+    border: 1.5px solid #bdd7f2;
+    box-shadow: 0 4px 0 #a9caec, 0 14px 28px -8px rgba(20, 56, 102, .26) !important;
+    color: #16324f;
+    transform: none;
+    font-family: 'Nunito', system-ui, sans-serif;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-toast-card.iw-ach-toast.iw-tier-silver {
+    --ach: var(--ach-silver-rim);
+    --ach-bg: var(--ach-silver-soft);
+    --ach-ink: var(--ach-silver-ink);
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-toast-card.iw-ach-toast.iw-tier-gold {
+    --ach: var(--ach-gold-rim);
+    --ach-bg: var(--ach-gold-soft);
+    --ach-ink: var(--ach-gold-ink);
+    border-color: #eed080;
+    box-shadow: 0 4px 0 #dcb44e, 0 14px 30px -8px rgba(120, 82, 8, .28) !important;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims.iw-dark .iw-toast-card.iw-ach-toast {
+    background: linear-gradient(180deg, #213652 0%, #192a40 100%) !important;
+    border-color: #3a5d89;
+    box-shadow: 0 4px 0 #0f1b2b, 0 14px 28px -8px rgba(0, 0, 0, .55) !important;
+    color: #eef5fc;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims.iw-dark .iw-toast-card.iw-ach-toast.iw-tier-gold {
+    border-color: #9e7e2b;
+    box-shadow: 0 4px 0 #4d3b12, 0 14px 30px -8px rgba(0, 0, 0, .55) !important;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-toast-card.iw-ach-toast .iw-tape {
+    display: none !important;
+}
+
+/* Круглый медальон The Sims 4 вместо звезды-маски */
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-ach-toast .iw-ach-medal {
+    width: 58px !important;
+    height: 58px !important;
+    min-width: 58px;
+    border-radius: 50%;
+    padding: 0;
+    border: 3px solid var(--ach) !important;
+    background: radial-gradient(circle at 32% 28%, #ffffff 0%, var(--ach-bg) 72%, color-mix(in srgb, var(--ach) 18%, var(--ach-bg)) 100%) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 3px 0 color-mix(in srgb, var(--ach) 45%, transparent), 0 6px 14px -4px rgba(18, 42, 74, .25) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    overflow: hidden;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims.iw-dark .iw-ach-toast .iw-ach-medal {
+    background: radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--ach) 24%, #2c4669) 0%, #17273c 78%) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 3px 0 rgba(6, 12, 22, .6), 0 6px 14px -4px rgba(0, 0, 0, .45) !important;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-ach-toast .iw-ach-medal::before,
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-ach-toast .iw-ach-medal::after {
+    display: none !important;
+    content: none !important;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-ach-toast .iw-ach-medal .iw-si-pict {
+    width: 82% !important;
+    height: 82% !important;
+    max-width: none !important;
+    max-height: none !important;
+    display: block;
+    background: var(--si) center / contain no-repeat !important;
+    filter: drop-shadow(0 2px 3px rgba(16, 38, 66, .18));
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-ach-toast .iw-ach-medal .iw-ico {
+    width: 28px !important;
+    height: 28px !important;
+    transform: none !important;
+}
+
+/* Текст уведомления The Sims 4 */
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-toast-card.iw-ach-toast .iw-toast-kicker {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    padding: 2px 8px;
+    margin-bottom: 3px;
+    border-radius: 999px;
+    background: #e2effd;
+    color: #1c5fb0 !important;
+    font-family: 'Nunito', system-ui, sans-serif;
+    font-size: 10.5px;
+    font-weight: 900;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    line-height: 1.25;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims.iw-dark .iw-toast-card.iw-ach-toast .iw-toast-kicker {
+    background: #274469;
+    color: #93c8ff !important;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-toast-card.iw-ach-toast .iw-toast-who {
+    font-size: 15.5px;
+    font-weight: 800;
+    line-height: 1.22;
+    color: #15304d;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims.iw-dark .iw-toast-card.iw-ach-toast .iw-toast-who {
+    color: #f3f8ff;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-toast-card.iw-ach-toast .iw-toast-text {
+    font-size: 13px;
+    line-height: 1.35;
+    color: #365270;
+    margin-top: 2px;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims.iw-dark .iw-toast-card.iw-ach-toast .iw-toast-text {
+    color: #b7cde4;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-toast-card.iw-ach-toast .iw-sims-achline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-sims-achpts {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px 2px 7px;
+    border-radius: 999px;
+    background: var(--ach-bg);
+    border: 1.5px solid color-mix(in srgb, var(--ach) 65%, transparent);
+    color: var(--ach-ink);
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.2;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-sims-achpts b {
+    font-variant-numeric: tabular-nums;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-toast-card.iw-ach-toast .iw-ach-kind {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.25;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-toast-card.iw-ach-toast .iw-toast-close {
+    top: 8px;
+    right: 8px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    opacity: .65;
+    color: inherit;
+}
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-toast-card.iw-ach-toast .iw-toast-close:hover {
+    opacity: 1;
+    background: rgba(36, 104, 184, .12);
+}
+
+/* =====================================================================
+   UNIVERSAL SHOWCASE LAYOUT — PROPORTIONAL LIST, ALIGNED GRID, KEEPSAKES
+   ===================================================================== */
+.iw-b-showcase .iw-case-summary {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-left: auto;
+}
+.iw-b-showcase .iw-case-summary .iw-points {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.iw-b-showcase .iw-case-summary .iw-case-cur {
+    font-size: .84em;
+    font-weight: 700;
+    opacity: .9;
+}
+.iw-b-showcase .iw-case-tier > summary.iw-case-tier-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 6px 9px;
+    padding: 7px 12px;
+}
+.iw-b-showcase .iw-case-tier-head .iw-case-stars {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 13.5px;
+    line-height: 1;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.iw-b-showcase .iw-case-tier-head .iw-case-stars .iw-ico {
+    width: 13px;
+    height: 13px;
+    display: block;
+    flex: none;
+}
+.iw-b-showcase .iw-case-tier-head .iw-case-stars .iw-ico path {
+    fill: currentColor;
+    fill-opacity: .85;
+}
+.iw-b-showcase .iw-case-tier-head .iw-case-stars em {
+    margin-left: 5px;
+    font-style: normal;
+    line-height: 1;
+}
+.iw-b-showcase .iw-case-tier-head .iw-case-n {
+    display: inline-flex;
+    align-items: center;
+    font-size: 13.5px;
+    line-height: 1;
+    font-weight: 700;
+    opacity: .82;
+    white-space: nowrap;
+    font-variant-numeric: lining-nums tabular-nums;
+}
+.iw-b-showcase .iw-case-tier-pts {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.25;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    background: color-mix(in srgb, var(--rk, var(--iw-ink)) 14%, transparent);
+    color: var(--rk, var(--iw-ink));
+    border: 1px solid color-mix(in srgb, var(--rk, var(--iw-ink)) 38%, transparent);
+}
+.iw-b-showcase .iw-case-tier-pts .iw-ico {
+    width: 13px;
+    height: 13px;
+    flex: none;
+}
+.iw-b-showcase .iw-case-tier-pts + .iw-case-pm {
+    margin-left: 2px;
+}
+
+/* Компактные строки «Столбиком» */
+.iw-b-showcase .iw-rewards > li.iw-case-row {
+    align-items: center;
+    gap: 11px;
+    padding: 9px 11px;
+}
+.iw-b-showcase .iw-case-row .iw-rw-body {
+    gap: 3px;
+    min-width: 0;
+}
+.iw-b-showcase .iw-case-titleline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    width: 100%;
+    min-width: 0;
+}
+.iw-b-showcase .iw-case-when {
+    margin-left: auto;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--iw-muted);
+    opacity: .84;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.iw-b-showcase .iw-case-row .iw-rw-desc {
+    line-height: 1.38;
+    font-size: .91em;
+}
+.iw-b-showcase .iw-case-x {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    padding: 0;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    opacity: .42;
+}
+.iw-b-showcase .iw-case-row:hover .iw-case-x,
+.iw-b-showcase .iw-case-tile[open]:hover .iw-case-x,
+.iw-b-showcase .iw-case-x:focus-visible {
+    opacity: 1;
+}
+
+/* Памятные вещи: источник и владелец */
+.iw-b-showcase .iw-case-provline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin-top: 3px;
+}
+.iw-b-showcase .iw-case-prov {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.35;
+    background: color-mix(in srgb, var(--rk, var(--iw-ink)) 13%, transparent);
+    color: color-mix(in srgb, var(--rk, var(--iw-ink)) 82%, var(--iw-ink));
+}
+.iw-b-showcase .iw-case-prov.iw-prov-pending {
+    font-style: italic;
+}
+.iw-b-showcase .iw-case-owner {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--iw-muted);
+}
+
+/* Сетка: ровная горизонтальная линия значков и заголовков + компактное раскрытие */
+.iw-b-showcase .iw-rewards.iw-case-grid {
+    grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)) !important;
+    gap: 10px !important;
+    align-items: stretch;
+}
+.iw-b-showcase .iw-case-grid .iw-case-tile {
+    position: relative;
+}
+.iw-b-showcase .iw-case-grid .iw-case-tile:not([open]) > .iw-case-tile-sum {
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    row-gap: 8px;
+    min-height: 108px !important;
+    padding: 12px 10px 11px !important;
+    text-align: center;
+}
+.iw-b-showcase .iw-case-grid .iw-case-tile:not([open]) .iw-case-tile-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+}
+.iw-b-showcase .iw-case-grid .iw-case-tile:not([open]) .iw-case-tile-head .iw-ach-kind {
+    display: none;
+}
+.iw-b-showcase .iw-case-grid .iw-case-tile:not([open]) .iw-case-tile-name {
+    font-size: .86em;
+    line-height: 1.25;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+.iw-b-showcase .iw-case-grid .iw-case-tile[open] > .iw-case-tile-sum {
+    display: flex !important;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    row-gap: 0;
+    min-height: 0 !important;
+    padding: 11px 40px 4px 12px !important;
+    text-align: left;
+}
+.iw-b-showcase .iw-case-grid .iw-case-tile[open] .iw-case-tile-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.iw-b-showcase .iw-case-grid .iw-case-tile[open] .iw-case-tile-name {
+    display: block;
+    flex: 0 1 auto !important;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    font-size: 1em;
+}
+.iw-b-showcase .iw-case-grid .iw-case-tile[open] > .iw-case-tile-more {
+    display: grid;
+    gap: 5px;
+    padding: 0 38px 11px 76px;
+}
+.iw-b-showcase .iw-case-grid .iw-case-tile[open] > .iw-case-tile-more .iw-case-tile-desc {
+    margin: 0;
+    font-size: .92em;
+    line-height: 1.38;
+}
+.iw-b-showcase .iw-case-grid .iw-case-tile[open] > .iw-case-tile-more .iw-case-tile-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--iw-muted);
+}
+.iw-b-showcase .iw-case-grid .iw-case-tile[open] > .iw-case-tile-more .iw-case-x {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    margin: 0;
+}
+.iw-b-showcase .iw-case-grid .iw-case-tile[open] > .iw-case-tile-more .iw-case-draw {
+    justify-self: start;
+    margin-top: 3px;
+}
+
+@media (max-width: 560px) {
+    .iw-b-showcase .iw-case-tier > summary.iw-case-tier-head {
+        padding: 6px 8px;
+        gap: 4px;
+    }
+    .iw-b-showcase .iw-case-tier-head .iw-case-stars {
+        font-size: 12px;
+        line-height: 1;
+        gap: 1px;
+    }
+    .iw-b-showcase .iw-case-tier-head .iw-case-stars .iw-ico {
+        width: 11.5px;
+        height: 11.5px;
+    }
+    .iw-b-showcase .iw-case-tier-head .iw-case-stars em {
+        margin-left: 3px;
+        line-height: 1;
+    }
+    .iw-b-showcase .iw-case-tier-head .iw-case-n {
+        font-size: 12px;
+        line-height: 1;
+    }
+    .iw-b-showcase .iw-case-tier-pts {
+        padding: 2px 6px;
+        font-size: 10.5px;
+        gap: 3px;
+    }
+    .iw-b-showcase .iw-case-tier-pts .iw-ach-pb {
+        width: 8px;
+        height: 13px;
+    }
+    .iw-b-showcase .iw-rewards.iw-case-grid {
+        grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)) !important;
+        gap: 8px !important;
+    }
+    .iw-b-showcase .iw-case-grid .iw-case-tile:not([open]) > .iw-case-tile-sum {
+        min-height: 102px !important;
+        padding: 10px 6px 9px !important;
+    }
+    .iw-b-showcase .iw-case-grid .iw-case-tile[open] > .iw-case-tile-more {
+        padding: 2px 12px 11px 12px;
+    }
+    .iw-b-showcase .iw-case-when {
+        margin-left: 0;
+        width: 100%;
+    }
+    .iw-b-showcase .iw-case-summary {
+        margin-left: 0;
+    }
+}
+
+/* Витрина (Стена достижений The Sims 4 — день и ночь) */
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-doodles {
+    display: none !important;
+}
+.iw-panel.iw-theme-sims :is(.iw-b-showcase, .iw-b-shop) .iw-rw-cat {
+    align-items: center;
+    padding: 4px 0 8px;
+    border-bottom: 1.5px solid #d5e6f7;
+    gap: 6px 10px;
+}
+.iw-panel.iw-theme-sims.iw-dark :is(.iw-b-showcase, .iw-b-shop) .iw-rw-cat {
+    border-bottom-color: #2b4566;
+}
+.iw-panel.iw-theme-sims :is(.iw-b-showcase, .iw-b-shop) .iw-rw-cat-name {
+    transform: none !important;
+    border-radius: 999px;
+    padding: 4px 12px 4px 10px;
+    font-family: 'Nunito', system-ui, sans-serif;
+    font-size: 13.5px;
+    font-weight: 800;
+    letter-spacing: .01em;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-sims-totalpts {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 11px 4px 9px;
+    border-radius: 999px;
+    background: #eef6ff;
+    border: 1.5px solid #9bc4ee;
+    color: #19569f;
+    font-variant-numeric: tabular-nums;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-b-showcase .iw-sims-totalpts {
+    background: #203754;
+    border-color: #4b7fb8;
+    color: #a9d4ff;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-views {
+    background: #edf4fc;
+    border: 1.5px solid #c3dcf5;
+    border-radius: 999px;
+    padding: 2px;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-b-showcase .iw-case-views {
+    background: #17273b;
+    border-color: #2f4b70;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-vbtn {
+    border-radius: 999px;
+    border: 0 !important;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-vbtn.on {
+    background: #2468b8 !important;
+    color: #ffffff !important;
+    box-shadow: 0 2px 0 #174985;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-tier > summary.iw-case-tier-head {
+    background: #f0f7ff;
+    border: 1.5px solid #cce0f5;
+    border-radius: 12px;
+    padding: 7px 12px;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-b-showcase .iw-case-tier > summary.iw-case-tier-head {
+    background: #1d3049;
+    border-color: #304c70;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-tier.iw-tier-bronze {
+    --rk: var(--ach-bronze-ink);
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-tier.iw-tier-silver {
+    --rk: var(--ach-silver-ink);
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-tier.iw-tier-gold {
+    --rk: var(--ach-gold-ink);
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-tier-pts.iw-tier-bronze {
+    background: var(--ach-bronze-soft);
+    border-color: color-mix(in srgb, var(--ach-bronze-rim) 68%, transparent);
+    color: var(--ach-bronze-ink);
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-tier-pts.iw-tier-silver {
+    background: var(--ach-silver-soft);
+    border-color: color-mix(in srgb, var(--ach-silver-rim) 68%, transparent);
+    color: var(--ach-silver-ink);
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-tier-pts.iw-tier-gold {
+    background: var(--ach-gold-soft);
+    border-color: color-mix(in srgb, var(--ach-gold-rim) 72%, transparent);
+    color: var(--ach-gold-ink);
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-tier-pts b {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Карточки достижений «Столбиком» — Sims 4 Achievement Wall */
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-row.iw-case-ach {
+    --ach: var(--ach-bronze-rim);
+    --ach-bg: var(--ach-bronze-soft);
+    align-items: center;
+    gap: 12px;
+    padding: 9px 12px;
+    margin-bottom: 7px;
+    border-radius: 14px;
+    background: #f8fbff !important;
+    border: 1.5px solid #cfe2f5 !important;
+    box-shadow: 0 2px 0 rgba(36, 104, 184, .12) !important;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-ach.iw-tier-silver {
+    --ach: var(--ach-silver-rim);
+    --ach-bg: var(--ach-silver-soft);
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-ach.iw-tier-gold {
+    --ach: var(--ach-gold-rim);
+    --ach-bg: var(--ach-gold-soft);
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-row.iw-case-ach.iw-tier-gold {
+    background: linear-gradient(180deg, #fffdf4 0%, #fff8e2 100%) !important;
+    border-color: #ecd078 !important;
+    box-shadow: 0 2px 0 rgba(196, 145, 22, .18) !important;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-b-showcase .iw-case-row.iw-case-ach {
+    background: #1d3048 !important;
+    border-color: #324f74 !important;
+    box-shadow: 0 2px 0 rgba(7, 14, 24, .45) !important;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-b-showcase .iw-case-row.iw-case-ach.iw-tier-gold {
+    background: linear-gradient(180deg, #273244 0%, #2b2919 100%) !important;
+    border-color: #8f742b !important;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-ach .iw-rw-title {
+    text-decoration: none !important;
+    padding-bottom: 0;
+    font-weight: 800;
+    color: #15304d;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-b-showcase .iw-case-ach .iw-rw-title {
+    color: #eef5fc;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-ach .iw-case-ico {
+    width: 48px !important;
+    height: 48px !important;
+    min-width: 48px;
+    border-radius: 50% !important;
+    border: 3px solid var(--ach) !important;
+    background: radial-gradient(circle at 32% 28%, #ffffff 0%, var(--ach-bg) 72%, color-mix(in srgb, var(--ach) 18%, var(--ach-bg)) 100%) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), 0 2px 0 color-mix(in srgb, var(--ach) 36%, transparent) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0;
+    overflow: hidden;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-b-showcase .iw-case-ach .iw-case-ico {
+    background: radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--ach) 24%, #2c4669) 0%, #17273c 78%) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .15), 0 2px 0 rgba(6, 12, 22, .5) !important;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-ach .iw-case-ico::before,
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-ach .iw-case-ico::after {
+    display: none !important;
+    content: none !important;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-ach .iw-case-ico .iw-si-pict {
+    width: 82% !important;
+    height: 82% !important;
+    max-width: none !important;
+    max-height: none !important;
+    background: var(--si) center / contain no-repeat !important;
+    filter: drop-shadow(0 2px 2px rgba(16, 38, 66, .16));
+}
+
+/* Плитки достижений «Сеткой» — Sims 4 Achievement Badges Grid */
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-grid .iw-case-ach {
+    --ach: var(--ach-bronze-rim);
+    --ach-bg: var(--ach-bronze-soft);
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-grid .iw-case-ach.iw-tier-silver {
+    --ach: var(--ach-silver-rim);
+    --ach-bg: var(--ach-silver-soft);
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-grid .iw-case-ach.iw-tier-gold {
+    --ach: var(--ach-gold-rim);
+    --ach-bg: var(--ach-gold-soft);
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-grid .iw-case-ach .iw-case-tile {
+    border-radius: 14px;
+    background: #f8fbff;
+    border: 1.5px solid #cfe2f5;
+    box-shadow: 0 2px 0 rgba(36, 104, 184, .12);
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-grid .iw-case-ach.iw-tier-gold .iw-case-tile {
+    background: linear-gradient(180deg, #fffdf4 0%, #fff8e2 100%);
+    border-color: #ecd078;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-b-showcase .iw-case-grid .iw-case-ach .iw-case-tile {
+    background: #1d3048;
+    border-color: #324f74;
+    box-shadow: 0 2px 0 rgba(7, 14, 24, .45);
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-b-showcase .iw-case-grid .iw-case-ach.iw-tier-gold .iw-case-tile {
+    background: linear-gradient(180deg, #273244 0%, #2b2919 100%);
+    border-color: #8f742b;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-grid .iw-case-ach .iw-case-tile-sum > .iw-case-ico {
+    width: 56px !important;
+    height: 56px !important;
+    min-width: 56px;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-grid .iw-case-ach .iw-case-tile-name {
+    font-weight: 800;
+    color: #15304d;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-b-showcase .iw-case-grid .iw-case-ach .iw-case-tile-name {
+    color: #eef5fc;
+}
+
+/* Sims 4 памятные вещи и подарки на витрине */
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-row.iw-case-item {
+    border-radius: 14px;
+    background: #f8fbff !important;
+    border: 1.5px solid #cfe2f5 !important;
+    box-shadow: 0 2px 0 rgba(36, 104, 184, .1) !important;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-b-showcase .iw-case-row.iw-case-item {
+    background: #1d3048 !important;
+    border-color: #324f74 !important;
+    box-shadow: 0 2px 0 rgba(7, 14, 24, .42) !important;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-item .iw-case-ico {
+    width: 48px !important;
+    height: 48px !important;
+    min-width: 48px;
+    border-radius: 50% !important;
+    border: 2.5px solid color-mix(in srgb, var(--rk, #8a4fd6) 72%, transparent) !important;
+    background: radial-gradient(circle at 32% 28%, #ffffff 0%, color-mix(in srgb, var(--rk, #8a4fd6) 14%, #f4f8ff) 100%) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), 0 2px 0 color-mix(in srgb, var(--rk, #8a4fd6) 28%, transparent) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0;
+    overflow: hidden;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-b-showcase .iw-case-item .iw-case-ico {
+    background: radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--rk, #8a4fd6) 24%, #2c4669) 0%, #17273c 78%) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .15), 0 2px 0 rgba(6, 12, 22, .5) !important;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-item .iw-case-ico::before,
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-item .iw-case-ico::after {
+    display: none !important;
+    content: none !important;
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-item .iw-case-ico .iw-si-pict {
+    width: 78% !important;
+    height: 78% !important;
+    max-width: none !important;
+    max-height: none !important;
+    background: var(--si) center / contain no-repeat !important;
+    filter: drop-shadow(0 2px 2px rgba(16, 38, 66, .16));
+}
+.iw-panel.iw-theme-sims .iw-b-showcase .iw-case-grid .iw-case-item .iw-case-tile {
+    border-radius: 14px;
+    background: #f8fbff;
+    border: 1.5px solid #cfe2f5;
+    box-shadow: 0 2px 0 rgba(36, 104, 184, .1);
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-b-showcase .iw-case-grid .iw-case-item .iw-case-tile {
+    background: #1d3048;
+    border-color: #324f74;
+    box-shadow: 0 2px 0 rgba(7, 14, 24, .42);
+}
+
+/* Мета-строка тоста Sims 4 */
+:is(.iw-panel, .iw-toasts).iw-theme-sims .iw-toast-card.iw-ach-toast .iw-sims-tier {
+    font-size: 11.5px;
+    font-weight: 800;
+    color: var(--ach-ink);
+}
+
+@media (max-width: 480px) {
+    :is(.iw-panel, .iw-toasts).iw-theme-sims .iw-toast-card.iw-ach-toast {
+        padding: 11px 30px 11px 11px;
+        gap: 10px;
+    }
+    :is(.iw-panel, .iw-toasts).iw-theme-sims .iw-ach-toast .iw-ach-medal {
+        width: 50px !important;
+        height: 50px !important;
+        min-width: 50px;
+    }
+    .iw-panel.iw-theme-sims .iw-b-showcase .iw-case-ach .iw-case-ico {
+        width: 44px !important;
+        height: 44px !important;
+        min-width: 44px;
+    }
+    .iw-panel.iw-theme-sims .iw-b-showcase .iw-case-grid .iw-case-ach .iw-case-tile-sum > .iw-case-ico {
+        width: 50px !important;
+        height: 50px !important;
+        min-width: 50px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    :is(.iw-panel, .iw-toasts).iw-theme-sims .iw-toast-card.iw-ach-toast {
+        animation: none !important;
+        transition: none !important;
+    }
 }

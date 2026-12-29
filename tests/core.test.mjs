@@ -745,7 +745,8 @@ test('валюта: своё имя в каждой теме, пояснение
     const { renderToast } = await import('../src/render.js');
     for (const th of ['diary', 'logbook', 'medieval', 'cyber']) assert.ok(themeLabels(th, 'm').currency, th);
     const t = renderToast({ type: 'want_done', who: 'Марк', text: 'чай', points: 10 }, 'medieval');
-    assert.ok(t.includes('iw-toast-points') && t.includes('+10') && t.includes('золотые'));
+    assert.ok(t.includes('iw-toast-points') && t.includes('+10') && t.includes('золотых'));
+    assert.ok(renderToast({ type: 'want_done', who: 'Марк', text: 'чай', points: 1 }, 'medieval').includes('золотой'));
     assert.ok(!renderToast({ type: 'want_done', who: 'Марк', text: 'чай' }, 'medieval').includes('iw-toast-points'));
     let st = applyAnalysis(emptyState(), one({ name: 'Марк', mood: 'спокоен' }), all).state;
     st.characters['Марк'].points = 35;

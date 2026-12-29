@@ -1,11 +1,11 @@
 // Разметка дневника и всплывашек. Только строки — без обращений к таверне.
-import { buyBlock, dedupeSteps, settleMood, cleanKnown, purseOf, isHearsay, isDead, npcWeight, loveFor, loveToAttitude, moodletLeftLabel, WEIGHT_NAMES, WEIGHT_TURNS, eventTitle, eventText, signed, shownAliases, SHOWN_MOODLETS, FACE_NAMES, guessFace, moodFaces, plural, genderOf, gw, PTYPES, PTYPE_GROUPS, ptypeGroup, TEMPERS, ZODIAC, bornText, CHEM_NAMES, ATTRACT_CATALOG, CHEM_SCORE, CHEM_NOW_NAMES, chemLevelOf, CONTEXT_OPTIONS, CATCHUP_OPTIONS, catchUpTokens, BUDGET_CAP_OPTIONS, RESPONSE_LENGTH_OPTIONS, MODULES, MODULE_NAMES, LIFE_FIELDS, COUNT_WORDS, relStatus, friendLevel, romanceLevel, seedRel, ORIENTS, orientName, MEME_PIC, rumorPlain as rumorPlainIb, EXTRA_MODULES, cleanArt, safeFace, shouldSkipLife, isKinPlatonically } from './core.js';
+import { buyBlock, dedupeSteps, settleMood, cleanKnown, purseOf, isHearsay, isDead, npcWeight, loveFor, loveToAttitude, moodletLeftLabel, WEIGHT_NAMES, WEIGHT_TURNS, eventTitle, eventText, signed, shownAliases, SHOWN_MOODLETS, FACE_NAMES, guessFace, moodFaces, plural, genderOf, gw, declineName, prepO, prepS, PTYPES, PTYPE_GROUPS, ptypeGroup, TEMPERS, ZODIAC, bornText, CHEM_NAMES, ATTRACT_CATALOG, CHEM_SCORE, CHEM_NOW_NAMES, chemLevelOf, CONTEXT_OPTIONS, CATCHUP_OPTIONS, catchUpTokens, BUDGET_CAP_OPTIONS, RESPONSE_LENGTH_OPTIONS, MODULES, MODULE_NAMES, LIFE_FIELDS, COUNT_WORDS, relStatus, friendLevel, romanceLevel, seedRel, ORIENTS, orientName, MEME_PIC, rumorPlain as rumorPlainIb, EXTRA_MODULES, cleanArt, safeFace, shouldSkipLife, isKinPlatonically } from './core.js';
 import { ageNow, annivText } from './clock.js';
-import { themeLabels, EVENT_ICONS, BLOCK_ICONS, toastKicker, errorKicker, icon, pictIcon, smileHtml, faceIcon, currencyIcon, bimboNicks, setIconTheme, iconStyle, simsPlumbobSvg, icqThinkSvg } from './themes.js';
+import { themeLabels, themeFamily, EVENT_ICONS, BLOCK_ICONS, toastKicker, errorKicker, icon, pictIcon, smileHtml, faceIcon, currencyIcon, currencyWord, bimboNicks, setIconTheme, iconStyle, simsPlumbobSvg, icqThinkSvg } from './themes.js';
 import { npcBadge } from './npc-icons.js';
 import { tokenPick } from './settings-ui.js';
 import { REL_THEMED } from './rel-themes.js';
-import { collectionOf, TIER_NAMES_RU, ACH_FACES, ACH_KINDS } from './showcase.js';
+import { collectionOf, TIER_NAMES_RU, TIER_TITLES_RU, TIER_ACH_PTS, KEEPSAKE_HOW, ACH_FACES, ACH_ICON_MEANING, ACH_KINDS } from './showcase.js';
 import { SOUND_TEST_ITEMS } from './sound.js';
 
 // Всё, что стоит отдельной строкой или плашкой, — с заглавной буквы (модель пишет со строчной).
@@ -126,7 +126,7 @@ function renderWallet(wallet, theme = '') {
     return `<details class="iw-wallet"><summary title="${esc(Name)}: что это">${coin}<b>${shortPoints(cur.points)}</b></summary>
       <div class="iw-wallet-info">
         <div class="iw-wallet-title"><span class="iw-cheat-coin" data-iw-cheat="1">${coin}</span><span>${esc(Name)}</span></div>
-        <p>Общий кошелёк этого чата. Монеты падают, когда что-то сбывается у любого — у персонажа, НПС или твоего героя: исполненное желание <b>+10</b>, преодолённый страх <b>+5</b>, шаг к мечте <b>+25</b>, мечта целиком <b>+100</b>.</p>
+        <p>Общий кошелёк этого чата. Монеты падают, когда что-то сбывается у любого — у персонажа, НПС или твоего героя: исполненное желание <b>+10</b>, преодолённый страх <b>+5</b>, шаг к мечте <b>+25</b>, мечта целиком <b>+100</b>, достижение <b>+25 / +50 / +100</b>.</p>
         <p>Тратится на награды для персонажа: открой «${esc(L.shop || 'Магазин наград')}» рядом, там настроение, события и вещи в коллекцию.</p>
         <p class="iw-wallet-now"><span>Сейчас:</span><b>${coin}<span>${Number(cur.points || 0).toLocaleString('ru-RU')}</span></b></p>
       </div></details>`;
@@ -139,7 +139,7 @@ export function renderHeader(settings, theme, busy, inSettings = false, wallet =
     const sound = settings.sound !== false;
     // на телефоне кошелёк прячется, а монеты видны цифрой-кружком на значке лавки
     const purse = shop && wallet ? { points: wallet.purse ?? 0 } : null;
-    const badge = purse ? `<b class="iw-shop-badge" aria-label="${esc(L.currency || 'монетки')}: ${Number(purse.points || 0)}">${shortPoints(purse.points)}</b>` : '';
+    const badge = purse ? `<b class="iw-shop-badge" aria-label="${esc(`${Number(purse.points || 0)} ${currencyWord(theme, purse.points)}`)}">${shortPoints(purse.points)}</b>` : '';
     return `
 <div class="iw-head">
   <div class="iw-titlebox"><div class="iw-title${[...String(L.title || '')].length > 9 ? ' iw-title-long' : ''}">${esc(L.title)}</div>${SCRIBBLE}</div>
@@ -502,16 +502,14 @@ function dreamNote(c) {
       ${older.length ? `<details class="iw-hist" data-iw-hist="nights"${HIST_OPEN.nights ? ' open' : ''}><summary class="iw-hist-sum"><span>Прошлые сны</span><b>${older.length}</b>${icon('chevron')}</summary><ul class="iw-hist-list">${older.map(x => nightCard(x.d, x.i, false, c.buffs)).join('')}</ul></details>` : ''}`;
 }
 
-// Слухи о герое (персоне или боте): кто болтает, что говорят и насколько это правда
+// Слухи — общие на всю ролевую: кто болтает, о ком, что говорят и насколько это правда
 const RUMOR_TRUTH = { true: 'Правда', half: 'Полуправда', false: 'Выдумка' };
-const nameKey = v => String(v || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9 ]/g, '').trim();
-function aboutHim(r, name, persona) {
-    // на странице твоего героя — все слухи; у персонажа — о нём и общие, «по городу»
-    if (persona || r.town) return true;
-    const a = nameKey(r.about);
-    const n = nameKey(name);
-    if (!a) return false;
-    return a === n || a.split(' ')[0] === n.split(' ')[0];
+const RUMOR_TOWN_RE = /^(?:город|город[аеу]?|весь город|все|всех|всем|общ(?:ий|ее|ие)|мир|округ|двор|столиц|деревн\p{L}*|town|city|everyone|world)$/iu;
+function rumorAboutText(about) {
+    const raw = String(about || '').replace(/\s+/g, ' ').trim();
+    if (!raw || RUMOR_TOWN_RE.test(raw)) return '';
+    if (/^(?:об?|обо|про)\s+/iu.test(raw)) return raw;
+    return raw;
 }
 // Хэштеги и @ники в посте — подсвечены
 const tagged = t => esc(t).replace(/(^|\s)([#@][\p{L}\p{N}_]+)/gu, '$1<span class="iw-rp-tag">$2</span>');
@@ -573,15 +571,16 @@ export function rumorBody(r) {
 
 export function rumorCard(r, name, persona) {
     const id = r.at || r.text;
+    const aboutLabel = r.town ? '' : rumorAboutText(r.about);
     return `<li class="iw-rumor iw-rumor-${esc(r.truth)} iw-rf-${esc(r.form || 'talk')}${r.era ? ` iw-re-${esc(r.era)}` : ''}${r.town ? ' iw-rumor-wide' : ''}">
         ${r.town ? '<div class="iw-rumor-scope"><span aria-hidden="true">◎</span>Говорит весь город</div>' : ''}
         ${rumorBody(r)}
-        <div class="iw-rumor-meta">${r.town ? '' : (r.about && persona && nameKey(r.about) !== nameKey(name) ? `<span class="iw-rumor-about">о ${esc(r.about)}</span>` : '')}${r.who && !['talk', 'dialog', 'whisper', 'post', 'report'].includes(r.form || 'talk') ? `<b>${ce(r.who)}</b>` : ''}${r.date ? `<span>${esc(r.date)}</span>` : ''}<span class="iw-rumor-truth">${RUMOR_TRUTH[r.truth] || ''}</span></div>
+        <div class="iw-rumor-meta">${aboutLabel ? `<span class="iw-rumor-about">${esc(aboutLabel)}</span>` : ''}${r.who && !['talk', 'dialog', 'whisper', 'post', 'report'].includes(r.form || 'talk') ? `<b>${ce(r.who)}</b>` : ''}${r.date ? `<span>${esc(r.date)}</span>` : ''}<span class="iw-rumor-truth">${RUMOR_TRUTH[r.truth] || ''}</span></div>
         <button type="button" class="iw-del iw-hist-x" data-iw-rumor-del="${esc(encodeURIComponent(String(id)))}" title="Убрать этот слух" aria-label="Убрать слух">${icon('x')}</button>
       </li>`;
 }
 function renderRumors(list, name, persona, L = {}) {
-    const mine = (list || []).filter(r => aboutHim(r, name, persona));
+    const mine = (list || []).filter(Boolean);
     if (!mine.length) {
         return `
     <section class="iw-block iw-b-rumors">
@@ -1777,11 +1776,14 @@ const REWARD_GROUPS = [
     { kind: 'collect', icon: 'gem', name: 'В коллекцию', hint: 'памятная вещь, остаётся навсегда' },
 ];
 
-export function renderShop(c, theme, key, { shopBusy = false, purse = null, personaName = '', personaOwned = [], buyOne = true } = {}) {
+export function renderShop(c, theme, key, { shopBusy = false, purse = null, personaName = '', personaG = 'n', personaOwned = [], buyOne = true } = {}) {
     const persona = null, forPersona = false;
     const userOwned = new Set(personaOwned.map(t => String(t || '').toLowerCase()));
     const own = !!c.persona; // лавка персоны игрока — только памятные вещи для неё
-    const L = themeLabels(theme, genderOf(c.g, c.name, c.who));
+    const cg = genderOf(c.g, c.name, c.who);
+    const cGen = declineName(c.name, 'gen', cg);
+    const pGen = personaName ? declineName(personaName, 'gen', personaG) : '';
+    const L = themeLabels(theme, cg);
     const pts = purse ?? (c.points || 0);
     const row = r => {
         const rCost = Math.max(0, Math.round(safeNum(r.cost, 0)));
@@ -1790,7 +1792,7 @@ export function renderShop(c, theme, key, { shopBusy = false, purse = null, pers
         return `
       <li class="iw-reward iw-rk-${rKind}${pts < rCost || buyBlock(c, r.kind, buyOne) ? ' locked' : ''}${r.pinned ? ' pinned' : ''}">
         <span class="iw-rw-ico iw-rw-big">${icon(r.icon || 'gift')}</span>
-        <span class="iw-rw-body"><b class="iw-rw-title">${ce(r.title)}</b>${r.forUser ? `<span class="iw-rw-for">для ${esc(personaName || 'тебя')}</span>` : ''}<span class="iw-rw-desc">${ce(r.desc || r.effect || '')}</span>${r.kind === 'buff' ? `<span class="iw-rw-kind">действует ${rTurns} ${plural(rTurns, 'ответ', 'ответа', 'ответов')}</span>` : ''}</span>
+        <span class="iw-rw-body"><b class="iw-rw-title">${ce(r.title)}</b>${r.forUser ? `<span class="iw-rw-for">для ${esc(pGen || 'тебя')}</span>` : ''}<span class="iw-rw-desc">${ce(r.desc || r.effect || '')}</span>${r.kind === 'buff' ? `<span class="iw-rw-kind">действует ${rTurns} ${plural(rTurns, 'ответ', 'ответа', 'ответов')}</span>` : ''}</span>
         <button type="button" class="iw-mini iw-shop-pin${r.pinned ? ' on' : ''}" data-iw-shop-pin="${esc(r.id)}" title="${r.pinned ? 'Закреплено: останется в лавке при «Подобрать заново» и после разборов — можно купить позже. Нажми, чтобы открепить' : 'Закрепить: награда не пропадёт при «Подобрать заново», можно купить позже'}" aria-pressed="${!!r.pinned}">${icon(r.pinned ? 'pin' : 'unpin')}</button>
         <button type="button" class="iw-buy" data-iw-buy="${esc(r.id)}"${pts < rCost || buyBlock(c, r.kind, buyOne) ? ' disabled' : ''} title="${esc(buyBlock(c, r.kind, buyOne) || (pts < rCost ? 'Не хватает очков' : 'Купить'))}">${icon(currencyIcon(theme))}<span>${rCost}</span></button>
       </li>`;
@@ -1809,7 +1811,7 @@ export function renderShop(c, theme, key, { shopBusy = false, purse = null, pers
             : '';
         return `
     <div class="iw-rw-group iw-rg-${g.kind}${buyBlock(c, g.kind, buyOne) ? ' iw-rg-wait' : ''}">
-      <div class="iw-rw-cat"><span class="iw-rw-cat-name">${icon(g.icon)}${g.kind === 'gift' ? `Подарок ${esc(personaName ? `для ${personaName}` : 'тебе')}` : g.name}</span><span class="iw-rw-cat-hint">${g.kind === 'gift' ? `${esc(c.name)} ${gw(genderOf(c.g, c.name, c.who), "сам", "сама", "сам")} подарит это в ближайшей сцене — как умеет и как сейчас относится` : (own && g.kind === 'collect' ? `вещи для ${esc(c.name)}, лягут в ${gw(genderOf(c.g, c.name, c.who), 'его', 'её', 'его')} коллекцию` : g.hint)}</span></div>${gift}
+      <div class="iw-rw-cat"><span class="iw-rw-cat-name">${icon(g.icon)}${g.kind === 'gift' ? `Подарок ${esc(pGen ? `для ${pGen}` : 'тебе')}` : g.name}</span><span class="iw-rw-cat-hint">${g.kind === 'gift' ? `${esc(c.name)} ${gw(cg, "сам", "сама", "сам")} подарит это в ближайшей сцене — как умеет и как сейчас относится` : (own && g.kind === 'collect' ? `вещи для ${esc(cGen)}, лягут в ${gw(cg, 'его', 'её', 'его')} коллекцию` : g.hint)}</span></div>${gift}
       <ul class="iw-list iw-rewards">${list.map(row).join('')}</ul>
     </div>`;
     }).join('');
@@ -1819,8 +1821,8 @@ export function renderShop(c, theme, key, { shopBusy = false, purse = null, pers
     return `
 <button type="button" class="iw-back" data-iw-view="${own ? 'me' : 'main'}:${esc(key)}">${icon('back')}<span>к дневнику</span></button>
 <section class="iw-block iw-b-shop">
-  ${blockHead('rewards', esc(L.shop), `<span class="iw-points" title="${Number(pts || 0).toLocaleString('ru-RU')}"><span class="iw-cheat-coin" data-iw-cheat="1">${icon(currencyIcon(theme))}</span><b>${shortPoints(pts)}</b></span>`)}
-  <div class="iw-muted">${own ? `Памятные вещи для ${esc(c.name)}: покупаются за общие монеты чата и встают на витрину.` : `Очки: желание +10, этап мечты +25, мечта целиком +100. Награды подобраны под персонажа: ${esc(c.name)}.`}</div>
+  ${blockHead('rewards', esc(L.shop), `<span class="iw-points" title="${esc(`${Number(pts || 0).toLocaleString('ru-RU')} ${currencyWord(theme, pts)}`)}"><span class="iw-cheat-coin" data-iw-cheat="1">${icon(currencyIcon(theme))}</span><b>${shortPoints(pts)}</b></span>`)}
+  <div class="iw-muted">${own ? `Памятные вещи для ${esc(cGen)}: покупаются за общие монеты чата и встают на витрину.` : `Начисляются (${esc(L.currency || 'монетки')}): желание +10, страх +5, этап мечты +25, мечта целиком +100, достижение +25 / +50 / +100. Награды подобраны под персонажа: ${esc(c.name)}.`}</div>
   <div class="iw-shop-top"><button type="button" class="iw-btn${shopBusy ? ' busy' : ''}" data-iw-shop="regen"${shopBusy ? ' disabled' : ''}>${icon(shopBusy ? 'rotate' : 'dice')}<span>${shopMade ? 'Подобрать заново' : esc(firstLabel)}</span></button></div>
   ${buffNotes(c, key)}
   ${groups || (shopMade ? '<div class="iw-empty">Всё уже куплено. Нажми «Подобрать заново» — появятся новые награды.</div>' : `<div class="iw-empty">Наград пока нет — нажми «${esc(firstLabel)}».</div>`)}
@@ -1842,10 +1844,10 @@ export function achIcon(name) {
     if (sims) return sims;
     return ACH_FACES.includes(name) ? faceIcon(name, 'iw-ach-face') : pictIcon(name || 'trophy');
 }
-// «Симулятор жизни»: значки достижений и вещей — из пака иконок игры
-const SIMS_PICT = new Set(['trophy', 'star', 'crown', 'heart', 'lips', 'flower', 'gift', 'ribbon', 'cake', 'cup', 'potion', 'shield', 'flame', 'key', 'lock', 'ghost', 'eye', 'letter', 'scroll', 'book', 'feather', 'note', 'dice', 'coin', 'gem', 'sun', 'moon', 'clock', 'chat', 'users', 'sparkle', 'alert', 'trash']);
+// «Симулятор жизни»: оригинальные значки достижений и вещей из The Sims 4
+const SIMS_PICT = new Set(Object.keys(ACH_ICON_MEANING));
 function simsPict(name) {
-    if (REL_THEME !== 'sims') return '';
+    if (themeFamily(REL_THEME) !== 'sims') return '';
     const file = SIMS_PICT.has(name) ? `a-${name}` : (ACH_FACES.includes(name) ? `e-${name}` : '');
     return file ? `<span class="iw-si-pict" style="--si:url('icons/sims/${file}.webp')" aria-hidden="true"></span>` : '';
 }
@@ -1860,7 +1862,7 @@ function drawBtn(x, art, artBusy) {
     const label = busyHere ? 'рисую…' : (x.art ? 'перерисовать' : 'нарисовать');
     return `<button type="button" class="iw-case-draw${busyHere ? ' iw-spin' : ''}" data-iw-art="${esc(id)}"${artBusy ? ' disabled' : ''} title="${x.art ? 'Перерисовать картинку' : 'Нарисовать картинку по смыслу вещи и истории'}">${icon('feather')}<span>${label}</span></button>`;
 }
-function renderShowcase({ state, theme, got = [], sel = '', fold = {}, art = true, artBusy = '', view = 'list' }) {
+function renderShowcase({ state, theme, got = [], sel = '', fold = {}, art = true, artBusy = '', view = 'list', pointsOn = true }) {
     const all = collectionOf(state);
     // подарки персонажа (и те, что ещё ждут вручения) — отдельной розовой полкой
     const pending = [];
@@ -1871,10 +1873,22 @@ function renderShowcase({ state, theme, got = [], sel = '', fold = {}, art = tru
     const cards = false;
     const isOpen = k => (fold && fold[k] !== undefined ? !!fold[k] : CASE_FOLD_DEFAULT[k]);
     const list = (Array.isArray(got) ? got : []).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
-    const stars = (t, word = true) => {
+    const isSims = themeFamily(theme) === 'sims';
+    const curName = themeLabels(theme, 'm').currency || 'монетки';
+    const curIco = isSims ? simsPlumbobSvg('iw-ach-pb') : icon(currencyIcon(theme));
+    const tierBadge = t => {
         const tier = t === 'gold' || t === 'silver' || t === 'bronze' ? t : 'bronze';
-        return `<span class="iw-case-stars iw-tier-${tier}" title="${esc(TIER_NAMES_RU[tier] || '')}">${Array.from({ length: TIER_STARS[tier] || 1 }, () => icon('star')).join('')}${word ? `<em>${esc(TIER_NAMES_RU[tier] || '')}</em>` : ''}</span>`;
+        return `<span class="iw-case-stars iw-tier-${tier}" title="${esc(TIER_TITLES_RU[tier])}">${Array.from({ length: TIER_STARS[tier] || 1 }, () => icon('star')).join('')}<em>${esc(TIER_TITLES_RU[tier])}</em></span>`;
     };
+    const tierPts = t => {
+        if (!pointsOn) return '';
+        const tier = t === 'gold' || t === 'silver' || t === 'bronze' ? t : 'bronze';
+        const pts = TIER_ACH_PTS[tier] || 25;
+        const word = currencyWord(theme, pts);
+        return `<span class="iw-case-tier-pts iw-tier-${tier}" title="${esc(`За каждое достижение ранга «${TIER_NAMES_RU[tier]}»: +${pts} ${word}`)}"><b>+${pts}</b>${curIco}<span>${esc(word)}</span></span>`;
+    };
+    const totalPts = list.reduce((sum, a) => sum + (Number(a && a.points) || TIER_ACH_PTS[a && a.tier] || 25), 0);
+    const totalWord = currencyWord(theme, totalPts);
     const kindTag = a => (a.kind && Object.hasOwn(ACH_KINDS, a.kind) ? `<span class="iw-ach-kind iw-ach-${esc(a.kind)}">${esc(ACH_KINDS[a.kind])}</span>` : '');
     const safeArt = x => (art && x && x.art ? cleanArt(x.art, x.key || 'art') : '');
     const pic = x => {
@@ -1882,63 +1896,73 @@ function renderShowcase({ state, theme, got = [], sel = '', fold = {}, art = tru
         return svg ? `<span class="iw-case-art" aria-hidden="true">${svg}</span>` : `<span class="iw-case-ico">${simsPict(x.icon || 'gift') || pictIcon(x.icon || 'gift')}</span>`;
     };
     const achDel = a => `<button type="button" class="iw-mini iw-case-x" data-iw-achdel="${esc(a.id)}" title="Убрать с витрины" aria-label="Убрать с витрины">${icon('x')}</button>`;
+    const itemDel = x => (!x.pending && x.i !== undefined ? `<button type="button" class="iw-mini iw-case-x" data-iw-itemdel="${esc(x.key)}:${x.i}" title="Убрать с витрины" aria-label="Убрать с витрины">${icon('x')}</button>` : '');
     const achMeta = a => `${a.scene ? `<span>${esc(a.scene)}</span>` : ''}${a.mes !== undefined ? `<span>сообщение #${esc(a.mes)}</span>` : ''}`;
-    const owner = x => (x.pending ? `${esc(x.owner)} подарит в ближайшей сцене` : (x.gift ? `подарок · ${esc(x.desc && /^Подарок от ([^:]+)/.test(x.desc) ? x.desc.match(/^Подарок от ([^:]+)/)[1] : x.owner)}` : `в коллекции: ${esc(x.owner)}`));
-    const itemDesc = x => (x.gift && x.desc ? x.desc.replace(/^Подарок от [^:]+:?\s*/, '') : x.desc);
-    // столбиком: тег — сразу у названия
+    const achMetaInline = a => {
+        const parts = [a.scene, a.mes !== undefined ? `#${a.mes}` : ''].filter(Boolean).map(esc);
+        return parts.length ? `<span class="iw-case-when">${parts.join(' · ')}</span>` : '';
+    };
+    const charGender = (name, keyHint = '') => {
+        const chars = (state && state.characters) || {};
+        const ch = (keyHint && chars[keyHint]) || Object.values(chars).find(v => v && v.name === name);
+        return genderOf(ch && ch.g, name, ch && ch.who);
+    };
+    const giftSenderText = x => {
+        if (x.from) return declineName(x.from, 'gen', charGender(x.from));
+        const m = x.desc && x.desc.match(/^Подарок от ([^:.]+)/);
+        if (m) {
+            const rawSender = m[1].trim();
+            const chars = Object.values((state && state.characters) || {});
+            const matched = chars.find(v => v && v.name === rawSender);
+            return matched ? declineName(rawSender, 'gen', genderOf(matched.g, rawSender, matched.who)) : rawSender;
+        }
+        return declineName(x.owner, 'gen', charGender(x.owner, x.key));
+    };
+    const provLine = x => {
+        if (x.pending) return `<span class="iw-case-provline"><span class="iw-case-prov iw-prov-pending">${esc(x.owner)} подарит в ближайшей сцене</span></span>`;
+        const howTxt = x.origin || (x.how && KEEPSAKE_HOW[x.how] ? `${KEEPSAKE_HOW[x.how]}${x.from ? ` · от ${declineName(x.from, 'gen', charGender(x.from))}` : ''}` : '');
+        const ownerTxt = x.gift && !x.origin ? `подарок · от ${giftSenderText(x)}` : `у ${declineName(x.owner, 'gen', charGender(x.owner, x.key))}`;
+        return `<span class="iw-case-provline">${howTxt ? `<span class="iw-case-prov">${esc(howTxt)}</span>` : ''}<span class="iw-case-owner">${esc(ownerTxt)}</span></span>`;
+    };
+    const itemDesc = x => (x.gift && x.desc ? x.desc.replace(/^Подарок от [^:]+:\s*/, '') : x.desc);
+    // столбиком: компактные 2 строки — без повтора очков внутри карточки
     const achRow = a => {
         const tier = a.tier === 'gold' || a.tier === 'silver' || a.tier === 'bronze' ? a.tier : 'bronze';
         return `
       <li class="iw-reward iw-case-row iw-case-ach iw-tier-${tier}${sel === `a:${a.id}` ? ' on' : ''}">
         <span class="iw-case-ico">${achIcon(a.icon)}</span>
-        <span class="iw-rw-body"><span class="iw-case-titleline"><b class="iw-rw-title">${ce(a.title)}</b>${kindTag(a)}</span>${a.desc ? `<span class="iw-rw-desc">${ce(a.desc)}</span>` : ''}<span class="iw-rw-kind">${stars(tier)}${achMeta(a)}</span></span>
+        <span class="iw-rw-body"><span class="iw-case-titleline"><b class="iw-rw-title">${ce(a.title)}</b>${kindTag(a)}${achMetaInline(a)}</span>${a.desc ? `<span class="iw-rw-desc">${ce(a.desc)}</span>` : ''}</span>
         ${achDel(a)}
       </li>`;
     };
     const itemRow = (x, cls) => `
-      <li class="iw-reward ${cls} iw-case-row${safeArt(x) ? ' iw-has-art' : ''}${x.pending ? ' iw-case-pending' : ''}">
+      <li class="iw-reward ${cls} iw-case-row iw-case-item${safeArt(x) ? ' iw-has-art' : ''}${x.pending ? ' iw-case-pending' : ''}">
         ${pic(x)}
-        <span class="iw-rw-body"><b class="iw-rw-title">${ce(x.title)}</b>${itemDesc(x) ? `<span class="iw-rw-desc">${ce(itemDesc(x))}</span>` : ''}<span class="iw-rw-kind">${owner(x)}</span>${drawBtn(x, art, artBusy)}</span>
+        <span class="iw-rw-body"><span class="iw-case-titleline"><b class="iw-rw-title">${ce(x.title)}</b></span>${itemDesc(x) ? `<span class="iw-rw-desc">${ce(itemDesc(x))}</span>` : ''}${provLine(x)}${drawBtn(x, art, artBusy)}</span>
+        ${itemDel(x)}
       </li>`;
-    // сеткой: значок, название и ранг; нажала — плитка раскрывается во всю строку
+    // сеткой: значок и название по единой линии; раскрытая плитка — компактно и без пустоты
     const achTile = a => {
         const tier = a.tier === 'gold' || a.tier === 'silver' || a.tier === 'bronze' ? a.tier : 'bronze';
+        const meta = achMeta(a);
         return `
       <li class="iw-case-cell iw-case-ach iw-tier-${tier}"><details class="iw-case-tile" data-iw-tile="a:${esc(a.id)}"${sel === `a:${a.id}` ? ' open' : ''}>
-        <summary class="iw-case-tile-sum"><span class="iw-case-ico">${achIcon(a.icon)}</span><span class="iw-case-tile-name">${ce(a.title)}</span>${stars(tier, false)}</summary>
-        <div class="iw-case-tile-more"><div class="iw-case-tile-tags">${stars(tier)}${kindTag(a)}</div>${a.desc ? `<p class="iw-case-tile-desc">${ce(a.desc)}</p>` : ''}<div class="iw-case-tile-meta">${achMeta(a)}${achDel(a)}</div></div>
+        <summary class="iw-case-tile-sum"><span class="iw-case-ico">${achIcon(a.icon)}</span><span class="iw-case-tile-head"><span class="iw-case-tile-name">${ce(a.title)}</span>${kindTag(a)}</span></summary>
+        <div class="iw-case-tile-more">${a.desc ? `<p class="iw-case-tile-desc">${ce(a.desc)}</p>` : ''}${meta ? `<div class="iw-case-tile-meta">${meta}</div>` : ''}${achDel(a)}</div>
       </details></li>`;
     };
     const itemTile = (x, cls) => `
-      <li class="iw-case-cell ${cls}${x.pending ? ' iw-case-pending' : ''}"><details class="iw-case-tile" data-iw-tile="i:${esc(x.key)}:${x.i ?? 'p'}:${esc(x.title)}"${sel === `i:${x.key}:${x.i ?? 'p'}:${x.title}` ? ' open' : ''}>
-        <summary class="iw-case-tile-sum">${pic(x)}<span class="iw-case-tile-name">${ce(x.title)}</span></summary>
-        <div class="iw-case-tile-more">${itemDesc(x) ? `<p class="iw-case-tile-desc">${ce(itemDesc(x))}</p>` : ''}<div class="iw-case-tile-meta"><span>${owner(x)}</span></div>${drawBtn(x, art, artBusy)}</div>
+      <li class="iw-case-cell iw-case-item ${cls}${x.pending ? ' iw-case-pending' : ''}"><details class="iw-case-tile" data-iw-tile="i:${esc(x.key)}:${x.i ?? 'p'}:${esc(x.title)}"${sel === `i:${x.key}:${x.i ?? 'p'}:${x.title}` ? ' open' : ''}>
+        <summary class="iw-case-tile-sum">${pic(x)}<span class="iw-case-tile-head"><span class="iw-case-tile-name">${ce(x.title)}</span></span></summary>
+        <div class="iw-case-tile-more">${itemDesc(x) ? `<p class="iw-case-tile-desc">${ce(itemDesc(x))}</p>` : ''}<div class="iw-case-tile-meta">${provLine(x)}</div>${drawBtn(x, art, artBusy)}${itemDel(x)}</div>
       </details></li>`;
-    // карточками по две в ряд: крупная картинка сверху, под ней всё о вещи
-    const achCard = a => {
-        const tier = a.tier === 'gold' || a.tier === 'silver' || a.tier === 'bronze' ? a.tier : 'bronze';
-        return `
-      <li class="iw-case-card iw-case-ach iw-tier-${tier}">
-        <span class="iw-case-card-pic">${achIcon(a.icon)}</span>
-        <span class="iw-case-card-body"><b class="iw-rw-title">${ce(a.title)}</b>${stars(tier)}${kindTag(a)}${a.desc ? `<span class="iw-rw-desc">${ce(a.desc)}</span>` : ''}<span class="iw-case-card-meta">${achMeta(a)}</span></span>
-        ${achDel(a)}
-      </li>`;
-    };
-    const itemCard = (x, cls) => {
-        const svg = safeArt(x);
-        return `
-      <li class="iw-case-card ${cls}${svg ? ' iw-has-art' : ''}${x.pending ? ' iw-case-pending' : ''}">
-        <span class="iw-case-card-pic">${svg ? `<span class="iw-case-art" aria-hidden="true">${svg}</span>` : (simsPict(x.icon || 'gift') || pictIcon(x.icon || 'gift'))}</span>
-        <span class="iw-case-card-body"><b class="iw-rw-title">${ce(x.title)}</b>${itemDesc(x) ? `<span class="iw-rw-desc">${ce(itemDesc(x))}</span>` : ''}<span class="iw-rw-kind">${owner(x)}</span>${drawBtn(x, art, artBusy)}</span>
-      </li>`;
-    };
     const ul = (rows, f, cls = '') => `<ul class="iw-list iw-rewards${grid ? ' iw-case-grid' : ''}" lang="ru">${rows.map(x => f(x, cls)).join('')}</ul>`;
     const tiers = ['gold', 'silver', 'bronze'].map(tier => {
         const rows = list.filter(a => (a.tier || 'bronze') === tier);
         if (!rows.length) return '';
         return `
     <details class="iw-case-tier iw-tier-${tier}" data-iw-case="${tier}"${isOpen(tier) ? ' open' : ''}>
-      <summary class="iw-case-tier-head">${stars(tier)}<span class="iw-case-n">${rows.length}</span><span class="iw-case-pm" aria-hidden="true">${icon('plus')}${icon('minus')}</span></summary>
+      <summary class="iw-case-tier-head">${tierBadge(tier)}<span class="iw-case-n">${rows.length} шт.</span>${tierPts(tier)}<span class="iw-case-pm" aria-hidden="true">${icon('plus')}${icon('minus')}</span></summary>
       ${ul(rows, grid ? achTile : achRow)}
     </details>`;
     }).join('');
@@ -1956,14 +1980,15 @@ function renderShowcase({ state, theme, got = [], sel = '', fold = {}, art = tru
       <button type="button" class="iw-case-vbtn${grid ? ' on' : ''}" data-iw-caseview="grid" aria-pressed="${grid}" title="Сеткой: значки с названиями; нажми, чтобы раскрыть">${icon('grid')}<span>Сеткой</span></button>
     </div>
   </div>`;
+    const headSummary = `<span class="iw-case-summary"><span class="iw-points iw-case-count" title="Достижений: ${list.length}">${icon('trophy')}<b>${list.length}</b></span>${pointsOn ? `<span class="iw-points iw-case-totalpts${isSims ? ' iw-sims-totalpts' : ''}" title="${esc(`Суммарно получено за достижения: ${totalPts} ${totalWord}`)}">${curIco}<b>${totalPts}</b><span class="iw-case-cur">${esc(totalWord)}</span></span>` : ''}</span>`;
     return `
 <button type="button" class="iw-back" data-iw-view="back">${icon('back')}<span>к дневнику</span></button>
 <section class="iw-block iw-b-shop iw-b-showcase${grid ? ' iw-case-gridview' : ''}${cards ? ' iw-case-cardview' : ''}">
-  ${blockHead('rewards', 'Витрина', `<span class="iw-points iw-case-count" title="Достижений: ${list.length}">${icon('trophy')}<b>${list.length}</b></span>`)}
-  <div class="iw-muted">Памятные вещи, подарки и достижения истории. Достижения появляются сами, когда случается что-то по-настоящему важное.</div>
+  ${blockHead('rewards', 'Витрина', headSummary)}
+  <div class="iw-muted">Памятные вещи, подарки и достижения истории. Достижения появляются сами и приносят ${esc(curName)}, а значимые предметы из сцен ложатся на полку памяти.</div>
   ${toolbar}
   ${sec('ach', 'iw-rg-ach', 'trophy', 'Достижения', list.length ? `получено: ${list.length}` : 'появятся по ходу истории', list.length ? tiers : '<p class="iw-case-empty-text">Пока пусто. Признание, спасение, предательство, большая победа — и здесь появится первая запись.</p>')}
-  ${sec('items', 'iw-rg-collect', 'gem', 'Памятные вещи', items.length ? `${items.length} ${plural(items.length, 'вещь', 'вещи', 'вещей')}` : 'покупаются в лавке «в коллекцию»', items.length ? drawAll('items', items) + ul(items, grid ? itemTile : itemRow, 'iw-rk-collect') : '<p class="iw-case-empty-text">Пока пусто. Загляни в лавку — там есть вещицы «в коллекцию».</p>')}
+  ${sec('items', 'iw-rg-collect', 'gem', 'Памятные вещи', items.length ? `${items.length} ${plural(items.length, 'вещь', 'вещи', 'вещей')}` : 'из сцен ролеплея и из лавки', items.length ? drawAll('items', items) + ul(items, grid ? itemTile : itemRow, 'iw-rk-collect') : '<p class="iw-case-empty-text">Пока пусто. Сюда сами ложатся значимые вещи, которые герои передали, оставили или нашли в истории, и вещицы из лавки.</p>')}
   ${sec('gifts', 'iw-rg-gift', 'gift', 'Подарки', gifts.length ? `${gifts.length} ${plural(gifts.length, 'подарок', 'подарка', 'подарков')}` : 'покупаются в лавке персонажа «в подарок»', gifts.length ? drawAll('gifts', gifts) + ul(gifts, grid ? itemTile : itemRow, 'iw-rk-gift') : '<p class="iw-case-empty-text">Пока пусто. В лавке персонажа можно купить подарок — он вручит его сам, и подарок ляжет сюда.</p>')}
   ${doodles}
 </section>`;
@@ -2131,7 +2156,7 @@ export function renderNpcList({ state, npcKeys, roster, rosterBusy, avatarFor, s
             heardCards.push(npcTile({
                 cls: `met iw-npc-heard${dead ? ' iw-dead' : ''}`, attrs: `data-iw-view="npc:${esc(key)}"`,
                 title: dead ? `${c.name}: нет в живых` : `${personaName || 'Твой герой'} знает ${gw(g, 'его', 'её', 'его')} только понаслышке`,
-                x: `${deadMark}<span class="iw-npc-x" data-iw-npcx="${esc(key)}" role="button" tabindex="0" title="Убрать из НПС" aria-label="Убрать ${esc(c.name)} из НПС">${icon('x')}</span>`,
+                x: `${deadMark}<span class="iw-npc-x" data-iw-npcx="${esc(key)}" role="button" tabindex="0" title="Убрать из НПС" aria-label="Убрать ${esc(declineName(c.name, 'acc', g))} из НПС">${icon('x')}</span>`,
                 face: npcBadge(badgeInfo(c, entry)), name: c.name, mood: dead ? 'нет в живых' : 'понаслышке', moodMark: true, who: whoH,
             }));
             continue;
@@ -2141,10 +2166,11 @@ export function renderNpcList({ state, npcKeys, roster, rosterBusy, avatarFor, s
         const hideDead = dead && hidden;
         const deadMark = dead && !hideDead ? '<span class="iw-dead-mark" aria-hidden="true"></span>' : '';
         const whoHtml = who && SPOILERS.on ? spoilerWrap(sid, ce(who), { compact: true, inline: true }) : '';
+        const cg = genderOf(c.g && c.g !== 'n' ? c.g : (entry && entry.g), c.name, who);
         cards.push(npcTile({
             cls: `met${dead && !hideDead ? ' iw-dead' : ''}`, attrs: `data-iw-view="npc:${esc(key)}"`,
             title: hideDead ? `Открыть: ${c.name}` : (dead ? `${c.name}: нет в живых` : `Открыть: ${c.name}`),
-            x: `${deadMark}<span class="iw-npc-x" data-iw-npcx="${esc(key)}" role="button" tabindex="0" title="Убрать из НПС" aria-label="Убрать ${esc(c.name)} из НПС">${icon('x')}</span>`,
+            x: `${deadMark}<span class="iw-npc-x" data-iw-npcx="${esc(key)}" role="button" tabindex="0" title="Убрать из НПС" aria-label="Убрать ${esc(declineName(c.name, 'acc', cg))} из НПС">${icon('x')}</span>`,
             face: `${npcBadge(badgeInfo(c, entry))}${dead && !hideDead ? '' : faceBadge(c, true)}`, name: c.name,
             mood: hideDead ? 'статус скрыт' : (dead ? 'нет в живых' : (c.mood || '')), moodMark: dead, who, whoHtml, hideWhoTitle: hidden,
             born: (!dead || hideDead) && (c.born || c.ageAt || c.ageSaid) ? tabBorn(c, clock, key) : '',
@@ -2162,7 +2188,7 @@ export function renderNpcList({ state, npcKeys, roster, rosterBusy, avatarFor, s
         const whoHtml = e.who && SPOILERS.on ? spoilerWrap(sid, ce(e.who), { compact: true, inline: true }) : '';
         cards.push(npcTile({
             tag: 'div', cls: `seen${e.checked ? ' checked' : ''}`, title: tip,
-            x: `<span class="iw-npc-x" data-iw-npcx="${esc(e.name)}" role="button" tabindex="0" title="Убрать из НПС" aria-label="Убрать ${esc(e.name)} из НПС">${icon('x')}</span>`,
+            x: `<span class="iw-npc-x" data-iw-npcx="${esc(e.name)}" role="button" tabindex="0" title="Убрать из НПС" aria-label="Убрать ${esc(declineName(e.name, 'acc', g))} из НПС">${icon('x')}</span>`,
             face: npcBadge(badgeInfo(e, e)), name: e.name,
             mood: e.checked ? gw(g, 'не появлялся в сцене', 'не появлялась в сцене', 'не появлялся в сцене') : 'Ещё не разобран', moodMark: true, who: e.who, whoHtml, hideWhoTitle: hidden,
             action: `<button type="button" class="iw-npc-study" data-iw-npc-study="${esc(e.name)}" title="Завести карточку: характер, желания, страхи, мечта">${icon('rotate')}<span>разобрать</span></button>`,
@@ -2181,7 +2207,7 @@ export function renderNpcList({ state, npcKeys, roster, rosterBusy, avatarFor, s
         const whoHtml = e.who && SPOILERS.on ? spoilerWrap(sid, ce(e.who), { compact: true, inline: true }) : '';
         cards.push(npcTile({
             tag: 'div', cls: 'seen known', title: `${e.name}: ${tie}. В сцене ${gw(g, 'ещё не появлялся', 'ещё не появлялась', 'ещё не появлялся')}.`,
-            x: `<span class="iw-npc-x" data-iw-npcx="${esc(e.name)}" role="button" tabindex="0" title="Убрать из НПС" aria-label="Убрать ${esc(e.name)} из НПС">${icon('x')}</span>`,
+            x: `<span class="iw-npc-x" data-iw-npcx="${esc(e.name)}" role="button" tabindex="0" title="Убрать из НПС" aria-label="Убрать ${esc(declineName(e.name, 'acc', g))} из НПС">${icon('x')}</span>`,
             face: npcBadge(badgeInfo(e, e)), name: e.name, mood: gw(g, 'ещё не появлялся', 'ещё не появлялась', 'ещё не появлялся'), moodMark: true, who: e.who, whoHtml, hideWhoTitle: hidden,
             action: `<button type="button" class="iw-npc-study" data-iw-npc-study="${esc(e.name)}" title="Завести карточку заранее: характер, желания, страхи, мечта">${icon('rotate')}<span>разобрать</span></button>`,
         }));
@@ -2199,11 +2225,11 @@ export function renderNpcList({ state, npcKeys, roster, rosterBusy, avatarFor, s
     </div>
     <button type="button" class="iw-study${rosterBusy ? ' busy' : ''}" data-iw-study="1"${rosterBusy ? ' disabled' : ''}>${icon(rosterBusy ? 'rotate' : 'scroll')}<span>${rosterBusy ? 'Изучаю…' : studyLabel}</span></button>
   </div>
-  ${cards.length && heardCards.length ? `<div class="iw-group">${groupHead(`Знакомы лично${personaName ? ` с ${esc(personaName)}` : ''} · ${cards.length}`, 'встречались в сцене или знакомы до истории')}</div>` : ''}
+  ${cards.length && heardCards.length ? `<div class="iw-group">${groupHead(`Знакомы лично${personaName ? (() => { const pIns = declineName(personaName, 'ins', personaG); return ` ${prepS(pIns)} ${esc(pIns)}`; })() : ''} · ${cards.length}`, 'встречались в сцене или знакомы до истории')}</div>` : ''}
   ${cards.length ? `<div class="iw-npc-grid">${cards.join('')}</div>` : (heardCards.length ? '' : unknown.length ? '<div class="iw-muted">Пока никто из них не появлялся в сцене.</div>' : '<div class="iw-empty">Пока никого. Нажми «Изучить лорбук и карточку» — и я узнаю, кто живёт в этом мире. В дневнике они появятся, когда придут в сцену.</div>')}
   ${heardCards.length ? `<div class="iw-group iw-group-heard">${groupHead(`${REL_THEME === 'vk' ? 'Возможно, вы знакомы' : 'Знает понаслышке'} · ${heardCards.length}`, `${personaName ? esc(personaName) : 'твой герой'} с ними лично не ${gw(personaG, 'встречался', 'встречалась', 'встречался')} — только ${gw(personaG, 'слышал', 'слышала', 'слышал')}: из рассказов, слухов, газет`)}<div class="iw-npc-grid">${heardCards.join('')}</div></div>` : ''}
   ${unknown.length ? `<div class="iw-group">${groupHead(`Ещё не встречались · ${unknown.length}`, 'появятся, когда придут в сцену')}<div class="iw-npc-unknowns">${unknownTiles}</div></div>` : ''}
-  ${ignored.length ? `<div class="iw-group iw-group-ignored">${groupHead(`Забыты навсегда · ${ignored.length}`, 'дневник их не ведёт; стрелочка — вернуть')}<div class="iw-forget-ignored">${ignored.map(n => `<button type="button" class="iw-btn iw-forget-chip iw-unignore" data-iw-unignore="${esc(n)}" title="Вернуть: дневник снова будет замечать ${esc(n)}">${esc(n)} ${icon('undo')}</button>`).join('')}</div></div>` : ''}
+  ${ignored.length ? `<div class="iw-group iw-group-ignored">${groupHead(`Забыты навсегда · ${ignored.length}`, 'дневник их не ведёт; стрелочка — вернуть')}<div class="iw-forget-ignored">${ignored.map(n => `<button type="button" class="iw-btn iw-forget-chip iw-unignore" data-iw-unignore="${esc(n)}" title="Вернуть: дневник снова будет замечать ${esc(declineName(n, 'acc'))}">${esc(n)} ${icon('undo')}</button>`).join('')}</div></div>` : ''}
 </div>`;
     } finally {
         SPOILERS = prevSpoilers;
@@ -2479,12 +2505,13 @@ export function renderPanel({ state, settings, theme, view, busy, busyKind = '',
     // пока дневник ни разу не заполнялся — на всех вкладках (персонаж, НПС, твой герой) одна и та же подсказка
     const diaryEmpty = !(state.order || []).some(k => state.characters[k]);
     if (view === 'showcase' && showcase) {
-        body = renderShowcase({ state, theme, got: showcase.got || [], sel: showcase.sel || '', fold: showcase.fold || {}, art: showcase.art !== false, artBusy: showcase.artBusy || '', view: showcase.view || 'list' });
+        body = renderShowcase({ state, theme, got: showcase.got || [], sel: showcase.sel || '', fold: showcase.fold || {}, art: showcase.art !== false, artBusy: showcase.artBusy || '', view: showcase.view || 'list', pointsOn: showcase.pointsOn !== false && settings.points !== false });
     } else if (diaryEmpty && /^(main:|npc|me:)/.test(view)) {
         body = renderWaiting(mains[0] || '', settings, theme, roster);
     } else if (view === 'npc' && showNpc) {
         const pc0 = persona && state.characters[persona.key];
-        body = renderNpcList({ state, npcKeys, roster, rosterBusy, avatarFor, seenOnly, personaName: (persona && persona.name) || '', personaG: genderOf(pc0 && pc0.g, (persona && persona.name) || '', ''), clock, ignored });
+        const pg = genderOf(pc0 && pc0.g && pc0.g !== 'n' ? pc0.g : (persona && persona.g), (persona && persona.name) || '', '');
+        body = renderNpcList({ state, npcKeys, roster, rosterBusy, avatarFor, seenOnly, personaName: (persona && persona.name) || '', personaG: pg, clock, ignored });
     } else if (view.startsWith('npc:') && showNpc && state.characters[view.slice(4)] && (isHearsay(state.characters[view.slice(4)]) || isDead(state.characters[view.slice(4)], roster && roster.find ? roster.find(view.slice(4)) : null))) {
         const key = view.slice(4);
         const c = state.characters[key];
@@ -2497,7 +2524,7 @@ export function renderPanel({ state, settings, theme, view, busy, busyKind = '',
         const g = genderOf(c.g && c.g !== 'n' ? c.g : (entry && entry.g), c.name, who);
         const pName = (persona && persona.name) || 'твой герой';
         const pc0 = persona && state.characters[persona.key];
-        const pg = genderOf(pc0 && pc0.g, (persona && persona.name) || '', '');
+        const pg = genderOf(pc0 && pc0.g && pc0.g !== 'n' ? pc0.g : (persona && persona.g), (persona && persona.name) || '', '');
         const mainName = (mains[0] && state.characters[mains[0]] && state.characters[mains[0]].name) || mains[0] || '';
         const aliases = shownAliases(entry);
         const heard = c.heard || [];
@@ -2508,12 +2535,12 @@ export function renderPanel({ state, settings, theme, view, busy, busyKind = '',
         const why = hideDead
             ? `Подробности скрыты стикером «Спойлер» — отдерни его выше, если хочешь узнать.`
             : (dead
-                ? `${esc(c.name)} нет в живых, поэтому настроения, желаний и отношения здесь нет — только память о ${gw(g, 'нём', 'ней', 'нём')}.`
+                ? `${esc(declineName(c.name, 'gen', g))} нет в живых, поэтому настроения, желаний и отношения здесь нет — только память о ${gw(g, 'нём', 'ней', 'нём')}.`
                 : `${esc(pName)} с ${gw(g, 'ним', 'ней', 'ним')} лично не ${gw(pg, 'встречался', 'встречалась', 'встречался')}, поэтому отношения к тебе здесь нет. Когда они познакомятся в сцене, дневник заведёт полную запись — или заведи её сейчас: характер, желания, страхи, мечта.`);
         const whoisInner = `
       <div class="iw-whois-text">${who ? ce(who) : `<span class="iw-muted">${hearsay ? `${esc(pName)} знает только имя` : 'Пока неизвестно'}</span>`}</div>
       ${!hearsay && entry && entry.rel && mainName ? `<div class="iw-whois-traits"><span class="iw-muted">Связь:</span> ${esc(entry.rel)} · ${esc(mainName)}</div>` : ''}`;
-        body = `${roster && roster.multi && !c.dead ? `<div class="iw-multi-bar iw-multi-npc">${icon('users')}<span>Персонаж мультибота · сейчас в НПС</span><button type="button" class="iw-mini-btn iw-btn" data-iw-promote="${esc(key)}" title="Сделать ${esc(c.name)} главным героем: встанет в карусель наверху, с полным дневником">${icon('star')}<span>сделать главным</span></button></div>` : ''}
+        body = `${roster && roster.multi && !c.dead ? `<div class="iw-multi-bar iw-multi-npc">${icon('users')}<span>Персонаж мультибота · сейчас в НПС</span><button type="button" class="iw-mini-btn iw-btn" data-iw-promote="${esc(key)}" title="Сделать ${esc(declineName(c.name, 'acc', g))} главным героем: встанет в карусель наверху, с полным дневником">${icon('star')}<span>сделать главным</span></button></div>` : ''}
 <button type="button" class="iw-back iw-back-npc" data-iw-view="npc">${icon('back')}<span>все НПС</span></button>
 <section class="iw-dossier iw-dossier-tight iw-dossier-heard${dead && !hideDead ? ' iw-dead' : ''}">
   <span class="iw-tape" aria-hidden="true"></span>
@@ -2545,6 +2572,7 @@ export function renderPanel({ state, settings, theme, view, busy, busyKind = '',
         current = key;
         const LL = themeLabels(theme, genderOf(c.g && c.g !== 'n' ? c.g : (entry && entry.g), c.name, (entry && entry.who) || c.who || ''));
         const who = (entry && entry.who) || c.who || '';
+        const g = genderOf(c.g && c.g !== 'n' ? c.g : (entry && entry.g), c.name, who);
         const loreTraits = (entry && entry.traits) || [];
         const aliases = shownAliases(entry);
         const whoisInner = `
@@ -2552,7 +2580,7 @@ export function renderPanel({ state, settings, theme, view, busy, busyKind = '',
       ${loreTraits.length ? `<div class="iw-whois-traits"><span class="iw-muted">${esc(LL.whoisTraits)}:</span> ${esc(loreTraits.join(', '))}</div>` : ''}`;
         body = `
 <button type="button" class="iw-back iw-back-npc" data-iw-view="npc">${icon('back')}<span>все НПС</span></button>
-${roster && roster.multi && !c.dead ? `<div class="iw-multi-bar iw-multi-npc">${icon('users')}<span>Персонаж мультибота · сейчас в НПС</span><button type="button" class="iw-mini-btn iw-btn" data-iw-promote="${esc(key)}" title="Сделать ${esc(c.name)} главным героем: встанет в карусель наверху, с полным дневником">${icon('star')}<span>сделать главным</span></button></div>` : ''}
+${roster && roster.multi && !c.dead ? `<div class="iw-multi-bar iw-multi-npc">${icon('users')}<span>Персонаж мультибота · сейчас в НПС</span><button type="button" class="iw-mini-btn iw-btn" data-iw-promote="${esc(key)}" title="Сделать ${esc(declineName(c.name, 'acc', g))} главным героем: встанет в карусель наверху, с полным дневником">${icon('star')}<span>сделать главным</span></button></div>` : ''}
 <section class="iw-dossier iw-dossier-tight">
   <span class="iw-tape" aria-hidden="true"></span>
   <div class="iw-dossier-face">${npcBadge(badgeInfo(c, entry), 'iw-badge-lg')}</div>
@@ -2564,7 +2592,7 @@ ${roster && roster.multi && !c.dead ? `<div class="iw-multi-bar iw-multi-npc">${
       <span class="iw-whois-tag">${esc(LL.whois)}</span>
       ${who || loreTraits.length ? spoilerWrap(spoilerId('npc_who', c.name), whoisInner, { cls: 'iw-sp-whois' }) : whoisInner}
     </div>
-    <div class="iw-dossier-acts"><button type="button" class="iw-heard-toggle" data-iw-dead="${esc(key)}:1" title="Отметить, что ${esc(c.name)} нет в живых: карточка станет серой, настроение и желания уберутся">нет в живых?</button>${persona ? `<button type="button" class="iw-heard-toggle" data-iw-met="${esc(key)}:0" title="Если ${esc(persona.name)} и ${esc(c.name)} лично не встречались — дневник оставит только то, что о ${esc(c.name)} слышно">не знакомы лично?</button>` : ''}</div>
+    <div class="iw-dossier-acts"><button type="button" class="iw-heard-toggle" data-iw-dead="${esc(key)}:1" title="Отметить, что ${esc(declineName(c.name, 'gen', g))} нет в живых: карточка станет серой, настроение и желания уберутся">нет в живых?</button>${persona ? `<button type="button" class="iw-heard-toggle" data-iw-met="${esc(key)}:0" title="${(() => { const pre = declineName(c.name, 'pre', g); return `Если ${esc(persona.name)} и ${esc(c.name)} лично не встречались — дневник оставит только то, что ${prepO(pre)} ${esc(pre)} слышно`; })()}">не знакомы лично?</button>` : ''}</div>
   </div>
 </section>
 ${renderCharacter(c, settings.modules, theme, Object.assign({ key, npc: true }, opts))}`;
@@ -2580,7 +2608,7 @@ ${renderCharacter(c, settings.modules, theme, Object.assign({ key, npc: true }, 
             body = `${renderCharacter(pc, settings.modules, theme, Object.assign({ key, persona: true, botName, botG, rumors, memes, nights, relOf: bot || null }, opts))}`;
             if (settings.vkMusic !== false) topStatus = vkStatus(pc);
         } else {
-            body = `<div class="iw-waiting"><div class="iw-waiting-text"><p>${(() => { const pg = genderOf('n', (persona && persona.name) || '', ''); const his = gw(pg, 'его', 'её', 'его'); return `Дневник твоего героя заполнится после следующего разбора: ${his} настроение, желания, страхи, мечта, черты и то, как ${gw(pg, 'он', 'она', 'герой')} относится к ${gw(botG, 'нему', 'ней', 'персонажу')}${botName ? ` (${esc(botName)})` : ''}.`; })()} Описание персоны и её лорбук дневник прочитает при «Лорбук» и «Всё сразу».</p>${(() => {
+            body = `<div class="iw-waiting"><div class="iw-waiting-text"><p>${(() => { const pg = genderOf((persona && persona.g) || 'n', (persona && persona.name) || '', ''); const his = gw(pg, 'его', 'её', 'его'); return `Дневник твоего героя заполнится после следующего разбора: ${his} настроение, желания, страхи, мечта, черты и то, как ${gw(pg, 'он', 'она', 'герой')} относится к ${gw(botG, 'нему', 'ней', 'персонажу')}${botName ? ` (${esc(botName)})` : ''}.`; })()} Описание персоны и её лорбук дневник прочитает при «Лорбук» и «Всё сразу».</p>${(() => {
                 // персону сменили посреди истории: прежний герой игрока остаётся в дневнике обычным персонажем
                 const prev = state.order.map(k => state.characters[k]).find(x => x && (x.persona || x.wasPersona) && x.name && !(persona && persona.name && String(x.name).toLowerCase() === String(persona.name).toLowerCase()));
                 return prev ? `<p class="iw-muted">Похоже, ты сменила персону. ${esc(prev.name)} остаётся в дневнике обычным персонажем — среди НПС, а у новой персоны${persona && persona.name ? ` — ${esc(persona.name)} —` : ''} будет свой дневник. Вернёшься к прежней персоне — её дневник продолжится с того же места.</p>` : '';
@@ -2589,12 +2617,15 @@ ${renderCharacter(c, settings.modules, theme, Object.assign({ key, npc: true }, 
     } else if (view.startsWith('shop:') && state.characters[view.slice(5)]) {
         const key = view.slice(5);
         const pKey = (persona && persona.key) || null;
-        body = renderShop(state.characters[key], theme, key, { shopBusy, purse: settings.points !== false ? purseOf(state) : null, personaName: (persona && persona.name) || '', personaOwned: pKey ? (state.characters[pKey].collection || []).map(x => x.title) : [], buyOne: settings.buyOne !== false });
+        const pCh = pKey && state.characters[pKey];
+        const personaG = genderOf(pCh && pCh.g && pCh.g !== 'n' ? pCh.g : (persona && persona.g), (persona && persona.name) || '', '');
+        body = renderShop(state.characters[key], theme, key, { shopBusy, purse: settings.points !== false ? purseOf(state) : null, personaName: (persona && persona.name) || '', personaG, personaOwned: pCh ? (pCh.collection || []).map(x => x.title) : [], buyOne: settings.buyOne !== false });
     } else if (view.startsWith('main:') && state.characters[view.slice(5)]) {
         current = view.slice(5);
-        body = renderCharacter(state.characters[current], settings.modules, theme, Object.assign({ key: current, first: current === mains[0], rumors, memes, nights }, opts));
-        if (settings.vkMusic !== false) topStatus = vkStatus(state.characters[current]);
-        if (roster && roster.multi) body = `<div class="iw-multi-bar">${icon('users')}<span>Главный герой мультибота</span><button type="button" class="iw-mini-btn iw-btn" data-iw-demote="${esc(current)}" title="Перенести ${esc(state.characters[current].name)} в НПС: вкладка уйдёт, дневник сохранится">в НПС</button></div>${body}`;
+        const mc = state.characters[current];
+        body = renderCharacter(mc, settings.modules, theme, Object.assign({ key: current, first: current === mains[0], rumors, memes, nights }, opts));
+        if (settings.vkMusic !== false) topStatus = vkStatus(mc);
+        if (roster && roster.multi) body = `<div class="iw-multi-bar">${icon('users')}<span>Главный герой мультибота</span><button type="button" class="iw-mini-btn iw-btn" data-iw-demote="${esc(current)}" title="Перенести ${esc(declineName(mc.name, 'acc', genderOf(mc.g, mc.name, mc.who)))} в НПС: вкладка уйдёт, дневник сохранится">в НПС</button></div>${body}`;
     } else if (view.startsWith('main:')) {
         body = renderWaiting(view.slice(5), settings, theme, roster);
     } else {
@@ -2747,17 +2778,30 @@ function renderLive(live, theme, L) {
 export function renderToast(ev, theme) {
     setIconTheme(theme);
     if (ev.type === 'achievement') {
-        // в стиле темы, а цвет — по достоинству: бронза, серебро, золото
+        // в стиле темы, а цвет — по достоинству: бронза, серебро, золото; валюта — своя у каждой темы
         const tier = ['bronze', 'silver', 'gold'].includes(ev.tier) ? ev.tier : 'bronze';
+        const isSims = themeFamily(theme) === 'sims';
+        const curName = themeLabels(theme, 'm').currency || 'монетки';
+        const curIco = isSims ? simsPlumbobSvg('iw-ach-pb') : icon(currencyIcon(theme));
+        const pts = ev.points !== undefined ? Number(ev.points) : (TIER_ACH_PTS[tier] || 25);
+        const curW = currencyWord(theme, pts);
+        const kindLabel = ev.kind && Object.hasOwn(ACH_KINDS, ev.kind) ? ACH_KINDS[ev.kind] : '';
+        const prevRelTheme = REL_THEME;
+        REL_THEME = theme;
+        const medalHtml = achIcon(ev.icon);
+        REL_THEME = prevRelTheme;
+        const tierLine = isSims
+            ? `<div class="iw-ach-tierline iw-sims-achline">${pts > 0 ? `<span class="iw-sims-achpts">${curIco}<b>+${pts}</b><span>${esc(curW)}</span></span>` : ''}<span class="iw-sims-tier">${esc(TIER_TITLES_RU[tier])}</span>${kindLabel ? `<span class="iw-ach-kind iw-ach-${esc(ev.kind)}">${esc(kindLabel)}</span>` : ''}</div>`
+            : `<div class="iw-ach-tierline">${Array.from({ length: TIER_STARS[tier] }, () => icon('star')).join('')}<span>${esc(TIER_NAMES_RU[tier])}${kindLabel ? ` · ${esc(kindLabel)}` : ''}</span></div>${pts > 0 ? `<div class="iw-toast-points">+${esc(String(pts))} ${curIco}<span>${esc(curW)}</span></div>` : ''}`;
         return `
 <div class="iw-toast-card iw-ev-achievement iw-ach-toast iw-tier-${tier}" role="status">
   <span class="iw-tape" aria-hidden="true"></span>
-  <span class="iw-toast-icon iw-ach-medal">${achIcon(ev.icon)}</span>
+  <span class="iw-toast-icon iw-ach-medal">${medalHtml}</span>
   <div class="iw-toast-body">
     <div class="iw-toast-kicker">${esc(toastKicker(theme, 'achievement', 'Достижение!'))}</div>
     <div class="iw-toast-who">${esc(ev.text)}</div>
     ${ev.desc ? `<div class="iw-toast-text">${esc(ev.desc)}</div>` : ''}
-    <div class="iw-ach-tierline">${Array.from({ length: TIER_STARS[tier] }, () => icon('star')).join('')}<span>${esc(TIER_NAMES_RU[tier])}${ev.kind && Object.hasOwn(ACH_KINDS, ev.kind) ? ` · ${esc(ACH_KINDS[ev.kind])}` : ''}</span></div>
+    ${tierLine}
   </div>
   <button type="button" class="iw-toast-close" aria-label="Закрыть">${icon('x')}</button>
 </div>`;
@@ -2779,7 +2823,7 @@ export function renderToast(ev, theme) {
     <div class="iw-toast-kicker">${esc(kicker)}</div>
     ${hideRumorWho ? '' : `<div class="iw-toast-who">${esc(ev.who)}</div>`}
     ${isRumorProp ? `<div class="iw-toast-text iw-toast-rumor">${rumorBody(ev.rumor)}</div>` : (ev.type === 'meme' && ev.meme ? `<div class="iw-toast-text iw-toast-meme">${memeBody(ev.meme)}</div>` : `<div class="iw-toast-text">${ce(eventText(ev))}</div>`)}
-    ${ev.points ? `<div class="iw-toast-points">+${esc(String(ev.points))} ${icon(currencyIcon(theme))}<span>${esc(themeLabels(theme, 'm').currency || '')}</span></div>` : ''}
+    ${ev.points ? `<div class="iw-toast-points">+${esc(String(ev.points))} ${icon(currencyIcon(theme))}<span>${esc(currencyWord(theme, ev.points))}</span></div>` : ''}
     ${ev.claim ? `<div class="iw-toast-points iw-toast-claim">${icon('gift')}<span>Награда ждёт в дневнике: +${esc(String(ev.claim))}</span> ${icon(currencyIcon(theme))}</div>` : ''}
   </div>
   <button type="button" class="iw-toast-close" aria-label="Закрыть">${icon('x')}</button>
@@ -2846,7 +2890,7 @@ export function renderInfobarHtml(model, theme, open = false, tab = '') {
 <div class="iw-ib-more">
   ${cur ? `<div class="iw-ib-tabs${people.length === 2 ? ' iw-ib-tabs2' : ''}">${tabs}</div>
   ${cur.rows.length ? `<dl class="iw-ib-rows">${cur.rows.join('')}</dl>` : ''}
-  ${cur.chg.length ? `<div class="iw-ib-sec iw-ib-chg"><span class="iw-ib-sec-cap" title="Что изменилось у ${esc(ibShortName(cur.p.name))} в дневнике после этого ответа">${icon('sparkle')}Новое после ответа</span><ul>${cur.chg.map(chgLi).join('')}</ul></div>` : ''}` : ''}
+  ${cur.chg.length ? `<div class="iw-ib-sec iw-ib-chg"><span class="iw-ib-sec-cap" title="Что изменилось у ${esc(declineName(ibShortName(cur.p.name), 'gen', cur.p.g))} в дневнике после этого ответа">${icon('sparkle')}Новое после ответа</span><ul>${cur.chg.map(chgLi).join('')}</ul></div>` : ''}` : ''}
   ${evs ? `<div class="iw-ib-sec iw-ib-soon"><span class="iw-ib-sec-cap">${icon('calendar')}Скоро</span><span class="iw-ib-evs">${evs}</span></div>` : ''}
   ${world.length ? `<div class="iw-ib-world${world.length > 1 ? ' iw-ib-world2' : ''}">${world.join('')}</div>` : ''}
   ${cur ? `<div class="iw-ib-foot"><button type="button" class="iw-ib-open" data-iw-ib-open="${esc(cur.p.key)}">подробнее в дневнике ${icon('arrowright')}</button></div>` : ''}
@@ -2909,7 +2953,7 @@ export function renderGroupToast(items, theme) {
     <div class="iw-toast-who">${items.length} ${esc(plural(items.length, 'перемена', 'перемены', 'перемен'))}</div>
     <ul class="iw-group-list">${rows}</ul>
     ${more ? `<button type="button" class="iw-group-more" data-label="${esc(label)}">${esc(label)}</button>` : ''}
-    ${pts ? `<div class="iw-toast-points">+${esc(String(pts))} ${icon(currencyIcon(theme))}<span>${esc(themeLabels(theme, 'm').currency || '')}</span></div>` : ''}
+    ${pts ? `<div class="iw-toast-points">+${esc(String(pts))} ${icon(currencyIcon(theme))}<span>${esc(currencyWord(theme, pts))}</span></div>` : ''}
   </div>
   <button type="button" class="iw-toast-close" aria-label="Закрыть">${icon('x')}</button>
 </div>`;
