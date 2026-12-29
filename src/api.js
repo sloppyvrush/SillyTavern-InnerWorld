@@ -167,13 +167,41 @@ async function readError(res, key = '') {
     return `${res.status}: ${scrubSecrets(String(text), [key]).slice(0, 300)}`;
 }
 
-async function postWithParamFallback(url, headers, baseBody, cacheKey, fetchImpl, key) {
+function makeWatchdog(outerSignal, ms) {
+    const ctl = new AbortController();
+    let timedOut = false;
+    let timer = null;
+    const onOuter = () => ctl.abort(outerSignal && outerSignal.reason);
+    if (outerSignal) {
+        if (outerSignal.aborted) ctl.abort(outerSignal.reason);
+        else outerSignal.addEventListener('abort', onOuter, { once: true });
+    }
+    const arm = (timeoutMs = ms) => {
+        if (timer) clearTimeout(timer);
+        if (!timeoutMs || timeoutMs <= 0) return;
+        timer = setTimeout(() => {
+            timedOut = true;
+            ctl.abort(new Error('Превышено время ожидания ответа от сервера модели (соединение зависло)'));
+        }, timeoutMs);
+    };
+    const stop = () => {
+        if (timer) clearTimeout(timer);
+        timer = null;
+        if (outerSignal) outerSignal.removeEventListener('abort', onOuter);
+    };
+    const isTimedOut = () => timedOut;
+    arm(ms);
+    return { signal: ctl.signal, arm, stop, isTimedOut };
+}
+
+async function postWithParamFallback(url, headers, baseBody, cacheKey, fetchImpl, key, signal = null) {
     let body = stripRejectedParams(baseBody, cacheKey);
     for (let attempt = 0; attempt < 4; attempt++) {
         const res = await fetchImpl(url, {
             method: 'POST',
             headers,
             body: JSON.stringify(body),
+            ...(signal ? { signal } : {}),
         });
         if (res.ok) return res;
         const errText = await readError(res, key);
@@ -210,23 +238,53 @@ export async function fetchModels(s, fetchImpl = fetch) {
 }
 
 // Читает поток SSE: на каждую строку «data: …» вызывает onData(разобранный JSON).
-async function readSse(res, onData) {
+async function readSse(res, onData, onActivity = null, stallMs = 60000, isTimedOut = null) {
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = '';
-    for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let nl;
-        while ((nl = buf.indexOf('\n')) >= 0) {
-            const line = buf.slice(0, nl).trim();
-            buf = buf.slice(nl + 1);
-            if (!line.startsWith('data:')) continue;
-            const data = line.slice(5).trim();
-            if (!data || data === '[DONE]') continue;
-            try { onData(JSON.parse(data)); } catch { /* неполная строка — пропускаем */ }
+    let stalled = false;
+    try {
+        for (;;) {
+            if (onActivity) onActivity(stallMs);
+            let raceTimer = null;
+            let chunk;
+            if (stallMs > 0) {
+                chunk = await Promise.race([
+                    reader.read(),
+                    new Promise((_, reject) => {
+                        raceTimer = setTimeout(() => {
+                            stalled = true;
+                            reject(new Error('Превышено время ожидания ответа от сервера модели (соединение зависло)'));
+                            try { reader.cancel(); } catch { /* ignore */ }
+                        }, stallMs);
+                    }),
+                ]).finally(() => { if (raceTimer) clearTimeout(raceTimer); });
+            } else {
+                chunk = await reader.read();
+            }
+            if (stalled || (isTimedOut && isTimedOut())) {
+                throw new Error('Превышено время ожидания ответа от сервера модели (соединение зависло)');
+            }
+            const { done, value } = chunk;
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            let nl;
+            while ((nl = buf.indexOf('\n')) >= 0) {
+                const line = buf.slice(0, nl).trim();
+                buf = buf.slice(nl + 1);
+                if (!line.startsWith('data:')) continue;
+                const data = line.slice(5).trim();
+                if (!data || data === '[DONE]') continue;
+                try { onData(JSON.parse(data)); } catch { /* неполная строка — пропускаем */ }
+            }
         }
+    } catch (err) {
+        if (stalled || (isTimedOut && isTimedOut())) {
+            throw new Error('Превышено время ожидания ответа от сервера модели (соединение зависло)');
+        }
+        throw err;
+    } finally {
+        try { reader.releaseLock(); } catch { /* ignore */ }
     }
 }
 
@@ -236,75 +294,86 @@ export async function chatRequest(s, system, user, maxTokens, fetchImpl = fetch,
     const key = cleanKey(s.apiKey);
     const base = baseUrl(s);
     const cacheKey = rejectedParamCacheKey(s, base);
-    if (s.apiKind === 'gemini') {
-        const tc = geminiThinkingConfig(s.thinking, s.apiModel, maxTokens);
+    const initTimeoutMs = Number(s.timeoutMs) > 0 ? Number(s.timeoutMs) : 105000;
+    const stallMs = Number(s.stallTimeoutMs) > 0 ? Number(s.stallTimeoutMs) : (Number(s.timeoutMs) > 0 ? Number(s.timeoutMs) : 60000);
+    const wd = makeWatchdog(s.signal || null, initTimeoutMs);
+    try {
+        if (s.apiKind === 'gemini') {
+            const tc = geminiThinkingConfig(s.thinking, s.apiModel, maxTokens);
+            const body = {
+                systemInstruction: { parts: [{ text: system }] },
+                contents: [{ role: 'user', parts: [{ text: user }] }],
+                generationConfig: Object.assign({ maxOutputTokens: maxTokens, temperature: 0.7 }, tc ? { thinkingConfig: tc } : {}),
+            };
+            const action = onText ? 'streamGenerateContent?alt=sse' : 'generateContent';
+            const res = await postWithParamFallback(
+                `${GEMINI}/models/${encodeURIComponent(s.apiModel)}:${action}`,
+                geminiHeaders(key),
+                body,
+                cacheKey,
+                fetchImpl,
+                key,
+                wd.signal,
+            );
+            if (onText) {
+                let text = '';
+                let think = '';
+                await readSse(res, d => {
+                    const parts = (d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || [];
+                    for (const p of parts) {
+                        if (p.thought) think += p.text || '';
+                        else text += p.text || '';
+                    }
+                    onText(text, think);
+                }, wd.arm, stallMs, wd.isTimedOut);
+                if (!text) throw new Error('модель вернула пустой ответ');
+                return text;
+            }
+            const data = await res.json();
+            const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+            const text = parts.filter(p => !p.thought).map(p => p.text || '').join('');
+            if (!text) throw new Error('модель вернула пустой ответ');
+            return text;
+        }
+        const headers = { 'Content-Type': 'application/json' };
+        if (key) headers.Authorization = `Bearer ${key}`;
+        if (s.apiKind === 'openrouter') {
+            headers['HTTP-Referer'] = 'https://github.com/sloppyvrush/SillyTavern-InnerWorld'; // адрес своей таверны сервису не сообщаем
+            headers['X-Title'] = 'Inner World (SillyTavern)';
+        }
         const body = {
-            systemInstruction: { parts: [{ text: system }] },
-            contents: [{ role: 'user', parts: [{ text: user }] }],
-            generationConfig: Object.assign({ maxOutputTokens: maxTokens, temperature: 0.7 }, tc ? { thinkingConfig: tc } : {}),
+            model: s.apiModel,
+            messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+            max_tokens: maxTokens,
+            temperature: 0.7,
+            ...reasoningFields,
+            ...(onText ? { stream: true } : {}),
         };
-        const action = onText ? 'streamGenerateContent?alt=sse' : 'generateContent';
-        const res = await postWithParamFallback(
-            `${GEMINI}/models/${encodeURIComponent(s.apiModel)}:${action}`,
-            geminiHeaders(key),
-            body,
-            cacheKey,
-            fetchImpl,
-            key,
-        );
-        if (onText) {
+        const res = await postWithParamFallback(`${base}/chat/completions`, headers, body, cacheKey, fetchImpl, key, wd.signal);
+        if (onText && res.body && /event-stream/i.test(res.headers.get('content-type') || '')) {
             let text = '';
             let think = '';
             await readSse(res, d => {
-                const parts = (d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || [];
-                for (const p of parts) {
-                    if (p.thought) think += p.text || '';
-                    else text += p.text || '';
-                }
+                const delta = d.choices && d.choices[0] && (d.choices[0].delta || d.choices[0].message) || {};
+                const c = delta.content;
+                if (typeof c === 'string') text += c;
+                else if (Array.isArray(c)) text += c.map(x => x.text || '').join('');
+                const r = delta.reasoning || delta.reasoning_content;
+                if (typeof r === 'string') think += r;
                 onText(text, think);
-            });
+            }, wd.arm, stallMs, wd.isTimedOut);
             if (!text) throw new Error('модель вернула пустой ответ');
             return text;
         }
         const data = await res.json();
-        const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
-        const text = parts.filter(p => !p.thought).map(p => p.text || '').join('');
+        const msg = data.choices && data.choices[0] && (data.choices[0].message || data.choices[0]);
+        const text = msg && (msg.content ?? msg.text);
         if (!text) throw new Error('модель вернула пустой ответ');
-        return text;
+        return Array.isArray(text) ? text.map(p => p.text || '').join('') : String(text);
+    } catch (err) {
+        if (wd.isTimedOut()) throw new Error('Превышено время ожидания ответа от сервера модели (соединение зависло)');
+        throw err;
+    } finally {
+        wd.stop();
     }
-    const headers = { 'Content-Type': 'application/json' };
-    if (key) headers.Authorization = `Bearer ${key}`;
-    if (s.apiKind === 'openrouter') {
-        headers['HTTP-Referer'] = 'https://github.com/sloppyvrush/SillyTavern-InnerWorld'; // адрес своей таверны сервису не сообщаем
-        headers['X-Title'] = 'Inner World (SillyTavern)';
-    }
-    const body = {
-        model: s.apiModel,
-        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-        max_tokens: maxTokens,
-        temperature: 0.7,
-        ...reasoningFields,
-        ...(onText ? { stream: true } : {}),
-    };
-    const res = await postWithParamFallback(`${base}/chat/completions`, headers, body, cacheKey, fetchImpl, key);
-    if (onText && res.body && /event-stream/i.test(res.headers.get('content-type') || '')) {
-        let text = '';
-        let think = '';
-        await readSse(res, d => {
-            const delta = d.choices && d.choices[0] && (d.choices[0].delta || d.choices[0].message) || {};
-            const c = delta.content;
-            if (typeof c === 'string') text += c;
-            else if (Array.isArray(c)) text += c.map(x => x.text || '').join('');
-            const r = delta.reasoning || delta.reasoning_content;
-            if (typeof r === 'string') think += r;
-            onText(text, think);
-        });
-        if (!text) throw new Error('модель вернула пустой ответ');
-        return text;
-    }
-    const data = await res.json();
-    const msg = data.choices && data.choices[0] && (data.choices[0].message || data.choices[0]);
-    const text = msg && (msg.content ?? msg.text);
-    if (!text) throw new Error('модель вернула пустой ответ');
-    return Array.isArray(text) ? text.map(p => p.text || '').join('') : String(text);
 }

@@ -1513,12 +1513,175 @@ export function swapPersona(state, userName) {
 }
 
 function translitPersonWord(word) {
-    let w = normText(word).split('').map(ch => TRANSLIT[ch] ?? ch).join('');
+    let w = normText(word);
     if (!w) return '';
-    return w.replace(/e/g, 'e').replace(/^y(?=[aeou])/g, '')
-        .replace(/ph/g, 'f').replace(/th/g, 't').replace(/c(?=[eiy])/g, 's').replace(/[cq]/g, 'k')
-        .replace(/w/g, 'v').replace(/x/g, 'ks').replace(/y/g, 'i').replace(/kh/g, 'h')
-        .replace(/(.)\1+/g, '$1');
+    // Контекстная транслитерация йотированных гласных до посимвольной замены
+    w = w
+        .replace(/[ьъ]я/g, 'ia')
+        .replace(/[ьъ]ю/g, 'iu')
+        .replace(/[ьъ]е/g, 'ie')
+        .replace(/[ьъ]ё/g, 'io')
+        .replace(/[ьъ]и/g, 'i')
+        .replace(/(^|[аеёиоуыэюя])я/g, '$1ia')
+        .replace(/(^|[аеёиоуыэюя])ю/g, '$1iu')
+        .replace(/(^|[аеёиоуыэюя])ё/g, '$1io')
+        .replace(/ия\b/g, 'ia')
+        .replace(/ий\b/g, 'i')
+        .replace(/ый\b/g, 'i')
+        .replace(/ей\b/g, 'ei');
+    w = w.split('').map(ch => TRANSLIT[ch] ?? ch).join('');
+    if (!w) return '';
+    return w
+        .replace(/dzh|dj/g, 'j')
+        .replace(/^ju(?=[lmnr])/g, 'iu')
+        .replace(/^y(?=[aeou])/g, '')
+        .replace(/^i(?=[aeou])/g, '')
+        .replace(/([aeiou])y(?=[aeou])/g, '$1i')
+        .replace(/([bcdfghjklmnpqrstvwxz])y(?=[aeou])/g, '$1i')
+        .replace(/iya\b/g, 'ia')
+        .replace(/ya\b/g, 'ia')
+        .replace(/iyu\b/g, 'iu')
+        .replace(/yu\b/g, 'iu')
+        .replace(/ii\b|iy\b|y\b/g, 'i')
+        .replace(/ey\b/g, 'ei')
+        .replace(/ph/g, 'f')
+        .replace(/th/g, 't')
+        .replace(/c(?=[eiy])/g, 's')
+        .replace(/[cq]/g, 'k')
+        .replace(/w/g, 'v')
+        .replace(/x/g, 'ks')
+        .replace(/y/g, 'i')
+        .replace(/kh/g, 'h')
+        .replace(/(.)\1+/g, '$1')
+        .replace(/i(?=[auo])/g, 'i');
+}
+
+// Извлекает явные варианты имени самой персоны из её описания и лорбука (например: «Full Name: Ulyana Volkova (Ульяна Волкова)»).
+const SELF_NAME_LABEL_RE = /(?:^|\n|[-•*·]\s*)\s*(?:\*{0,2}(?:full\s*name|name|имя|фио|полное\s+имя)\*{0,2}\s*[:—–-]\s*)([^\n]{2,120})/gi;
+const PERSONA_REL_WHO_RE = /(?:^|[\s,;(])(мать|мама|отец|папа|сестр[аы]|брат[а]?|бабушк[аи]|дедушк[аи]|т[её]т[яи]|дяд[яи]|доч[ьи]|сын[а]?|жен[аы]|муж[а]?|невест[аы]|жених[а]?|подруг[аи]|друг|бывш(?:ий|ая)|кузин[аы]|кузен[а]?|мачех[аи]|отчим[а]?|внук|внучк[аи]|племянни[кц]|mother|father|mom|dad|sister|brother|grandmother|grandfather|aunt|uncle|daughter|son|wife|husband|fiance|friend|ex)(?=$|[\s,;.)!?])/i;
+
+function splitNameParts(raw) {
+    return String(raw || '')
+        .split(/\s*[/|;]\s*|\s*\(\s*|\s*\)\s*/)
+        .map(s => s.replace(/^[\s"'«»*•—–-]+|[\s"'«»*•—–.,;:!?]+$/g, '').trim())
+        .filter(s => s.length >= 2 && s.length <= 60 && !/\d/.test(s) && s.split(/\s+/).length <= 4);
+}
+
+export function extractPersonaAliases(userName, personaText = '') {
+    const out = [];
+    const seen = new Set();
+    const add = v => {
+        const clean = str(v, 60).replace(/^[\s"'«»*•—–-]+|[\s"'«»*•—–.,;:!?]+$/g, '').trim();
+        const key = normText(clean);
+        if (!key || seen.has(key) || (userName && sameName(clean, userName))) return;
+        seen.add(key);
+        out.push(clean);
+    };
+    if (!userName || !personaText) return out;
+    const text = String(personaText || '');
+    for (const m of text.matchAll(SELF_NAME_LABEL_RE)) {
+        for (const cand of splitNameParts(m[1])) {
+            if (samePerson(cand, userName)) add(cand);
+        }
+    }
+    return out.slice(0, 8);
+}
+
+// Совпадает ли имя с персоной игрока с учётом транслита и псевдонимов из карточки персоны.
+// Защита: если имя игрока однословное («Ulyana»), а кандидат имеет другую фамилию при известном полном имени персоны — это другой человек.
+export function isPersonaMatch(candidate, userName, personaAliases = []) {
+    if (!candidate || !userName) return false;
+    if (sameName(candidate, userName)) return true;
+    const aliases = Array.isArray(personaAliases) ? personaAliases.filter(Boolean) : [];
+    if (aliases.some(a => sameName(candidate, a))) return true;
+    const tok = x => normText(x).split(/[\s.,«»"'()-]+/).filter(w => w.length >= 2 && !NAME_PARTICLES.has(w));
+    const uTok = tok(userName);
+    const cTok = tok(candidate);
+    if (uTok.length === 1 && cTok.length >= 2) {
+        const fullAliases = aliases.filter(a => tok(a).length >= 2);
+        if (fullAliases.length) {
+            return fullAliases.some(a => {
+                const aTok = tok(a);
+                const sa = nameScript(a), sc = nameScript(candidate);
+                const cross = !!(sa && sc && sa !== sc);
+                const eq = (x, y) => x === y || (cross && translitPersonWord(x) === translitPersonWord(y));
+                return cTok.every(w => aTok.some(u => eq(w, u))) || (aTok.length >= 2 && eq(cTok[0], aTok[0]) && eq(cTok[cTok.length - 1], aTok[aTok.length - 1]));
+            });
+        }
+    }
+    if (samePerson(candidate, userName)) return true;
+    return aliases.some(a => samePerson(candidate, a));
+}
+
+// Сливает уже раздвоенную запись персоны (например «Ulyana» + ошибочный НПС «Ульяна») в одну запись persona: true.
+export function healSplitPersona(state, userName, personaAliases = []) {
+    if (!state || !state.characters || !userName) return false;
+    const chars = state.characters;
+    if (!Array.isArray(state.order)) state.order = Object.keys(chars);
+    const keys = Object.keys(chars).filter(k => chars[k] && typeof chars[k] === 'object');
+    const matches = keys.filter(k => {
+        const c = chars[k];
+        if (c.wasPersona) return false;
+        if (c.persona && isPersonaMatch(c.name || k, userName, personaAliases)) return true;
+        if (!c.persona && (c.who && PERSONA_REL_WHO_RE.test(String(c.who)))) return false;
+        return isPersonaMatch(c.name || k, userName, personaAliases) || isPersonaMatch(k, userName, personaAliases);
+    });
+    if (!matches.length) return false;
+    let pk = matches.find(k => chars[k].persona && sameName(k, userName))
+        || matches.find(k => chars[k].persona)
+        || matches.find(k => sameName(k, userName))
+        || matches[0];
+    const target = chars[pk];
+    let healed = false;
+    if (!target.persona) { target.persona = true; healed = true; }
+    for (const dk of matches) {
+        if (dk === pk) continue;
+        const dup = chars[dk];
+        if (!dup) continue;
+        for (const f of ['ptype', 'temper', 'ptypeNote', 'temperNote', 'zodiac', 'orient', 'who']) {
+            if (!target[f] && dup[f]) target[f] = dup[f];
+        }
+        for (const f of ['ptypeAuto', 'temperAuto', 'born', 'ageAt', 'ageSaid', 'dream']) {
+            if ((!target[f] || (f === 'dream' && (target.dream.steps || []).length < ((dup.dream && dup.dream.steps) || []).length)) && dup[f]) {
+                target[f] = JSON.parse(JSON.stringify(dup[f]));
+            }
+        }
+        for (const f of ['ptypeManual', 'temperManual', 'bornManual', 'orientManual', 'attrSet', 'lifeSet']) {
+            if (!target[f] && dup[f]) target[f] = dup[f];
+        }
+        if (lifeEmpty(target.life) && dup.life && !lifeEmpty(dup.life)) target.life = JSON.parse(JSON.stringify(dup.life));
+        else if (dup.life && target.life) {
+            for (const f of Object.keys(LIFE_FIELDS)) if (!target.life[f] && dup.life[f]) target.life[f] = dup.life[f];
+            if (!target.life.count && dup.life.count) target.life.count = dup.life.count;
+            if (!target.life.why && dup.life.why) target.life.why = dup.life.why;
+        }
+        if (Array.isArray(dup.lifeLog) && dup.lifeLog.length && !(target.lifeLog && target.lifeLog.length)) target.lifeLog = JSON.parse(JSON.stringify(dup.lifeLog));
+        if (Array.isArray(dup.traits) && dup.traits.length) {
+            const have = Array.isArray(target.traits) ? target.traits : (target.traits = []);
+            for (const t of dup.traits) if (t && t.name && !findTrait(have, t.name)) have.push(JSON.parse(JSON.stringify(t)));
+        }
+        if (Array.isArray(dup.wants) && dup.wants.length) {
+            const have = Array.isArray(target.wants) ? target.wants : (target.wants = []);
+            for (const w of dup.wants) if (w && w.text && !have.some(x => sameGoal(x.text, w.text))) have.push(JSON.parse(JSON.stringify(w)));
+        }
+        if (Array.isArray(dup.fears) && dup.fears.length) {
+            const have = Array.isArray(target.fears) ? target.fears : (target.fears = []);
+            for (const f of dup.fears) if (f && f.text && !have.some(x => sameGoal(x.text, f.text))) have.push(JSON.parse(JSON.stringify(f)));
+        }
+        for (const f of ['likes', 'dislikes']) {
+            if (Array.isArray(dup[f]) && dup[f].length && !(target[f] && target[f].length)) target[f] = JSON.parse(JSON.stringify(dup[f]));
+        }
+        if (!target.mood && dup.mood) { target.mood = dup.mood; target.moodSaid = dup.moodSaid || dup.mood; target.face = dup.face || target.face; }
+        if ((!target.moodlets || !target.moodlets.length) && Array.isArray(dup.moodlets) && dup.moodlets.length) target.moodlets = JSON.parse(JSON.stringify(dup.moodlets));
+        if (target.met !== undefined) delete target.met;
+        if (target.dead !== undefined) delete target.dead;
+        if (target.heard !== undefined) delete target.heard;
+        delete chars[dk];
+        state.order = state.order.filter(k => k !== dk);
+        healed = true;
+    }
+    if (!state.order.includes(pk)) state.order.push(pk);
+    return healed;
 }
 
 // Тот же ли это человек: «Ева Лянь» = «Лянь Ева» = «Ева» (модель иногда пишет имя игрока короче или в другом порядке).
@@ -2513,7 +2676,7 @@ export function mergeCharacter(old, fresh, modules, mopts = {}) {
                 if (ft && ft.about) ot.about = ft.about;
             }
         } else {
-            const r = mergeTraits(old, fresh, out.cycle, { minBase: mopts.isMain ? 4 : 0 });
+            const r = mergeTraits(old, fresh, out.cycle, { minBase: (mopts.isMain || mopts.isPersona) ? 4 : 0 });
             out.traits = r.traits;
             if (r.changedAt !== undefined) out.traitChangedAt = r.changedAt;
         }
@@ -2646,11 +2809,11 @@ export function applyAnalysis(state, freshList, modules, opts = {}) {
     }
     for (const fresh of freshList) {
         // персона игрока ведётся только если это включено; в лимит персонажей она не входит
-        const isPersona = !!(userName && samePerson(fresh.name, userName));
+        const isPersona = !!(userName && isPersonaMatch(fresh.name, userName, opts.personaAliases));
         if (isPersona && !opts.persona) continue;
         const key = isPersona
-            ? (Object.keys(next.characters).find(k => next.characters[k].persona && samePerson(k, userName))
-                || Object.keys(next.characters).find(k => samePerson(k, userName))
+            ? (Object.keys(next.characters).find(k => next.characters[k].persona && isPersonaMatch(k, userName, opts.personaAliases))
+                || Object.keys(next.characters).find(k => isPersonaMatch(k, userName, opts.personaAliases))
                 || userName)
             : (Object.keys(next.characters).find(k => !next.characters[k].persona && (sameName(k, fresh.name) || namesMatch(k, fresh.name) || cardMatchesChar(fresh.name, k) || cardMatchesChar(k, fresh.name))) || fresh.name);
         if (isPersona) fresh.name = next.characters[key] ? next.characters[key].name : userName;
@@ -2677,7 +2840,7 @@ export function applyAnalysis(state, freshList, modules, opts = {}) {
         const heardCount = next.order.filter(k => isShortRecord(next.characters[k])).length;
         const forced = !!(opts.force && opts.force.some(n => String(n).toLowerCase() === String(fresh.name).toLowerCase()));
         if (!oldForMerge && !isPersona && !isMainHero && !forced && (heardOnly ? heardCount >= 12 : counted >= maxChars)) continue;
-        const merged = mergeCharacter(oldForMerge, fresh, modules, { rebuild: !!opts.rebuild, isMain: isMainHero, npc: !!(opts.mains && !isPersona && !isMainHero), fillOnly: !!opts.fillOnly, fromLore: !!opts.fromLore, hasLore: !!opts.hasLore, kind: opts.kind });
+        const merged = mergeCharacter(oldForMerge, fresh, modules, { rebuild: !!opts.rebuild, isMain: isMainHero, isPersona, npc: !!(opts.mains && !isPersona && !isMainHero), fillOnly: !!opts.fillOnly, fromLore: !!opts.fromLore, hasLore: !!opts.hasLore, kind: opts.kind });
         if (isPersona) merged.persona = true;
         const evs = diffCharacter(old, merged, modules);
         if (merged.dream) delete merged.dream.event;
@@ -3477,9 +3640,9 @@ export function buildSystemPrompt(settings, ctx) {
         'Ты ведёшь «внутренний мир» персонажей ролевой истории, как в симуляторе жизни. По последним сообщениям обнови их состояние.',
         `Отвечай ТОЛЬКО JSON, без пояснений и без markdown. Все тексты и имена персонажей — на ${lang} языке, коротко. Если имя персонажа написано на другом языке (например, латиницей в английском тексте), переведи/транслитерируй его на ${lang} язык и пиши всех персонажей в одном языке (не дублируй одного человека под русским и латинским именем, а уже записанных в [Текущем состоянии] или [Известные персонажи] возвращай ровно их именем).`,
         ctx.onlyPersona
-            ? `Кого вести: СЕЙЧАС ВЫБОРОЧНЫЙ РАЗБОР ТОЛЬКО ПЕРСОНЫ ИГРОКА (${user})${ctx.onlyPersonaHasBooks && settings.showNpc !== false ? ' и персонажей из её лорбука' : ''}. Главного персонажа карточки (${ctx.botName}) и других героев НЕ разбирай и в ответ НЕ включай. Заведи/обнови запись ${user} с name "${user}" (ровно так, полностью) строго по её описанию${ctx.onlyPersonaHasBooks ? ' и лорбуку' : ''}. У ${user} impression — её отношение к ${ctx.botName} (если оно упоминается).`
+            ? `Кого вести: СЕЙЧАС ВЫБОРОЧНЫЙ РАЗБОР ТОЛЬКО ПЕРСОНЫ ИГРОКА (${user})${ctx.onlyPersonaHasBooks && settings.showNpc !== false ? ' и персонажей из её лорбука' : ''}. Главного персонажа карточки (${ctx.botName}) и других героев НЕ разбирай и в ответ НЕ включай. Заведи/обнови запись ${user} с name "${user}" (НЕ переводи и НЕ транслитерируй имя "${user}" — даже если оно латиницей, а всё остальное по-русски! Никогда не создавай дубль "${user}" под русским именем!) строго по её описанию${ctx.onlyPersonaHasBooks ? ' и лорбуку' : ''} и заполни ВСЕ блоки (ptype, temper, ptype_note, temper_note, born/age, orient, traits 4–6, wants 2–3, fears 2–3, dream 3–5 этапов, want_marry/kids_attitude/can_kids/want_kids/kids_when/kids_count/family_why, turn_ons/turn_offs). У ${user} impression — её отношение к ${ctx.botName} (если оно упоминается).`
             : (ctx.trackPersona
-                ? `Кого вести: ${who}. Кроме них ВСЕГДА веди и ${user} — это персона игрока: отдельный персонаж с name "${user}" (имя пиши ровно так, полностью; запись игрока нужна в КАЖДОМ ответе, даже в самом первом разборе). Её состояние и взгляды выводи из её описания, лорбука персоны игрока (если он есть в запросе) и из того, что она сама сказала и сделала в сообщениях; не придумывай ей чужих поступков и мыслей. У ${user} impression — её отношение к ${ctx.botName} (а не к игроку).`
+                ? `Кого вести: ${who}. Кроме них ВСЕГДА веди и ${user} — это персона игрока: отдельный персонаж с name "${user}" (НЕ переводи и НЕ транслитерируй имя "${user}" — даже если оно латиницей, а другие имена на ${lang} языке! Никогда не создавай отдельного НПС с русским переводом имени "${user}". Запись игрока нужна в КАЖДОМ ответе, даже в самом первом разборе). Обязательно заполни у ${user} всю основу из [Игрок: ${user}], лорбука персоны и её сообщений: ptype, temper, ptype_note, temper_note, born/age, orient, traits (4–6 черт), wants (2–3), fears (2–3), dream (3–5 этапов), want_marry/kids_attitude/can_kids/want_kids/kids_when/kids_count/family_why, turn_ons/turn_offs — не ограничивайся одним настроением! Не придумывай ей чужих поступков и мыслей. У ${user} impression — её отношение к ${ctx.botName} (а не к игроку).`
                 : `Кого вести: ${who}. ${user} — это игрок: его внутренний мир не веди и в список не включай.`),
         ...(ctx.prevPersonas && ctx.prevPersonas.length ? [`Игрок сменил персону. Раньше он играл за ${ctx.prevPersonas.join(', ')} — теперь это обычные персонажи истории (их сообщения в чате — от них). Сейчас персона игрока — ${user}: впечатление (impression), отношения (rel), совместимость и всё «к игроку» пиши про ${user}, с чистого листа, если с ${user} ещё не знакомы; события и заслуги прежней персоны ${user} не приписывай.`] : []),
         'Если у персонажа уже есть пункты, повторяй их текст дословно, пока они не изменились. Ничего не выдумывай сверх того, что следует из текста и карточки.',
@@ -3624,6 +3787,17 @@ export function buildUserPrompt(ctx, state, modules, onlyKeys) {
             if (modules.ptype !== false && (!c.born || (!c.born.y && !c.ageAt && !c.ageSaid)) && !c.bornManual && (!c.bornChecked || recheckBorn || (hasLore && c.bornChecked !== 'lore'))) miss.push('born, age');
             if (modules.ptype !== false && !c.orient && !c.orientManual && (!c.orientChecked || recheckBorn || (hasLore && c.orientChecked !== 'lore'))) miss.push('orient');
             if (miss.length) need.push(`${c.name}: ${miss.join(', ')}`);
+        }
+        if (ctx.trackPersona && ctx.userName && !((state && state.order) || []).some(k => state.characters && state.characters[k] && (state.characters[k].persona || isPersonaMatch(k, ctx.userName, ctx.personaAliases)))) {
+            const pFields = ['mood, face, moodlets'];
+            if (modules.traits !== false) pFields.push('traits (4–5)');
+            if (modules.wants !== false) pFields.push('wants (2–3)');
+            if (modules.fears !== false) pFields.push('fears (2–3)');
+            if (modules.dream !== false) pFields.push('dream (3–5 этапов)');
+            if (modules.ptype !== false) pFields.push('ptype и temper с заметками, born/age, orient');
+            if (modules.attraction !== false) pFields.push('turn_ons и turn_offs');
+            if (modules.life !== false) pFields.push('want_marry, kids_attitude, can_kids, want_kids, kids_when, kids_count, family_why');
+            need.unshift(`${ctx.userName}: полная карточка персоны игрока с name "${ctx.userName}" (${pFields.join(', ')})`);
         }
         if (need.length) parts.push(`[Нужно дописать в этом ответе — этого ещё нет в дневнике]\n${need.slice(0, 10).join('\n')}\nВерни этих персонажей с этими полями, даже если в сцене у них ничего не поменялось.`);
     }
@@ -4036,21 +4210,37 @@ export function emptyRoster() {
 }
 
 // Разбор ответа модели со списком персонажей мира.
-export function parseRoster(text, userName = '') {
+export function parseRoster(text, userName = '', opts = {}) {
     const data = extractJson(text);
-    const main = (Array.isArray(data.main) ? data.main : [data.main]).map(x => str(x, 60)).filter(Boolean).slice(0, 6);
+    const pAliases = Array.isArray(opts && opts.personaAliases) ? opts.personaAliases : [];
+    const SELF_REL_RE = /^(?:игрок|персона|сама|сам|она\s+сама|он\s+сам|гг|главн(?:ая|ый)\s+геро(?:иня|й)|player|persona|self|user)$/i;
+    const isSelfPersona = (name, aliases = [], knowsPlayer = '', who = '') => {
+        if (!userName || !name) return false;
+        if (sameName(name, userName)) return true;
+        const kp = String(knowsPlayer || '').trim();
+        if (kp && !SELF_REL_RE.test(kp)) return false;
+        if (who && PERSONA_REL_WHO_RE.test(String(who))) return false;
+        if (isPersonaMatch(name, userName, pAliases)) return true;
+        if (Array.isArray(aliases) && aliases.some(a => a && (sameName(a, userName) || isPersonaMatch(a, userName, pAliases)))) return true;
+        return false;
+    };
+    const main = (Array.isArray(data.main) ? data.main : [data.main])
+        .map(x => str(x, 60))
+        .filter(x => x && !isSelfPersona(x))
+        .slice(0, 6);
     const seen = new Set();
     const npc = [];
     for (const raw of Array.isArray(data.npc) ? data.npc : []) {
         if (!raw || typeof raw !== 'object') continue;
         const name = str(raw.name, 60);
         if (!name || seen.has(normText(name))) continue;
-        if (userName && sameName(name, userName)) continue;
+        const rawAliases = (Array.isArray(raw.aliases) ? raw.aliases : []).map(a => str(a, 40)).filter(Boolean);
+        if (isSelfPersona(name, rawAliases, raw.knows_player || raw.relUser || '', raw.who || '')) continue;
         if (main.some(m => sameName(m, name) || namesMatch(m, name))) continue;
         const dup = npc.find(e => namesMatch(e.name, name));
         if (dup) {
             if (!dup.aliases.some(a => sameName(a, name)) && !sameName(dup.name, name)) dup.aliases.push(name);
-            for (const a of (Array.isArray(raw.aliases) ? raw.aliases : []).map(x => str(x, 40)).filter(Boolean)) {
+            for (const a of rawAliases) {
                 if (!sameName(a, dup.name) && !dup.aliases.some(x => sameName(x, a)) && dup.aliases.length < 6) dup.aliases.push(a);
             }
             if (!dup.who && raw.who) dup.who = str(raw.who, 160);
@@ -4062,7 +4252,7 @@ export function parseRoster(text, userName = '') {
         seen.add(normText(name));
         npc.push({
             name,
-            aliases: (Array.isArray(raw.aliases) ? raw.aliases : []).map(a => str(a, 40)).filter(a => a && !sameName(a, name)).slice(0, 6),
+            aliases: rawAliases.filter(a => !sameName(a, name)).slice(0, 6),
             g: oneOf(raw.g, ['m', 'f', 'n'], 'n'),
             who: str(raw.who, 160),
             traits: (Array.isArray(raw.traits) ? raw.traits : []).map(t => lowerWord(t, 30)).filter(Boolean).slice(0, 5),

@@ -6,6 +6,7 @@ import { npcBadge } from './npc-icons.js';
 import { tokenPick } from './settings-ui.js';
 import { REL_THEMED } from './rel-themes.js';
 import { collectionOf, TIER_NAMES_RU, ACH_FACES, ACH_KINDS } from './showcase.js';
+import { SOUND_TEST_ITEMS } from './sound.js';
 
 // Всё, что стоит отдельной строкой или плашкой, — с заглавной буквы (модель пишет со строчной).
 function cap(v) {
@@ -156,6 +157,12 @@ export function renderHeader(settings, theme, busy, inSettings = false, wallet =
         <div class="iw-vol-row"><span>Громкость</span><output class="iw-range-val">${Number(settings.volume ?? 50)}%</output></div>
         <input type="range" class="iw-range iw-vol-range" data-iw-volume min="0" max="100" step="1" value="${Number(settings.volume ?? 50)}" aria-label="Громкость звуков"${sound ? '' : ' disabled'}>
         <button type="button" class="iw-vol-toggle iw-popups${settings.popups === false ? ' off' : ''}" aria-pressed="${settings.popups !== false}">${icon(settings.popups === false ? 'bell_off' : 'bell')}<span>${settings.popups === false ? 'Всплывашки выключены' : 'Всплывашки включены'}</span></button>
+        <details class="iw-snd-test">
+          <summary class="iw-vol-toggle iw-snd-test-sum">${icon('note')}<span>Тест звуков</span><span class="iw-snd-chev" aria-hidden="true">${icon('chevron')}</span></summary>
+          <div class="iw-snd-test-grid" role="group" aria-label="Прослушать звуки уведомлений">
+            ${SOUND_TEST_ITEMS.map(([id, label]) => `<button type="button" class="iw-vol-snd" data-iw-snd-test="${esc(id)}" title="Прослушать: ${esc(label)}"><span class="iw-vol-snd-play" aria-hidden="true">▶</span><span>${esc(label)}</span></button>`).join('')}
+          </div>
+        </details>
       </div>
     </details>
     <button type="button" class="iw-tool iw-anim${settings.animations === false ? ' off' : ''}" title="${settings.animations === false ? 'Анимации выключены: нажми, чтобы включить' : 'Выключить анимации'}" aria-label="Анимации" aria-pressed="${settings.animations !== false}">${icon(settings.animations === false ? 'sparkle_off' : 'sparkle')}</button>
@@ -319,11 +326,17 @@ function tabBorn(c, clock, key = '') {
 // Мультибот с двумя и больше главными героями: карусель — выбранный герой впереди, соседи по бокам на заднем плане;
 // стрелки и клик по соседу листают по кругу. Последнего показанного героя помним, пока открыты НПС или персона.
 let CAR_LAST = '';
+function tabPlumbob(c) {
+    const [raw] = moodFaces(c);
+    const face = safeFace(raw || 'neutral');
+    return `<span class="iw-tab-pb iw-pb-${face}" aria-hidden="true"><svg viewBox="0 0 36 68" class="iw-tab-pb-svg"><path d="M18 3 L3 34 L10.5 34 Z" fill="var(--pb-1, #c6ff5e)"/><path d="M18 3 L10.5 34 L25.5 34 Z" fill="var(--pb-2, #76ef34)"/><path d="M18 3 L25.5 34 L33 34 Z" fill="var(--pb-3, #35b617)"/><path d="M3 34 L10.5 34 L18 65 Z" fill="var(--pb-4, #6ee22c)"/><path d="M10.5 34 L25.5 34 L18 65 Z" fill="var(--pb-5, #42bf1a)"/><path d="M25.5 34 L33 34 L18 65 Z" fill="var(--pb-6, #1c7e0d)"/><path d="M18 18 L24.5 34 L18 50 L11.5 34 Z" fill="#ffffff" fill-opacity=".28"/><path d="M3 34 H33" stroke="#ffffff" stroke-opacity=".42" stroke-width=".8"/><path d="M18 3 L33 34 L18 65 L3 34 Z" fill="none" stroke="var(--pb-stroke, #16680a)" stroke-opacity=".8" stroke-width="1.1" stroke-linejoin="round"/></svg></span>`;
+}
+
 export function renderTabs({ state, mains, view, avatarFor, npc, busyKind = '', persona = null, labels = {}, books = [], picked = [], linked = [], working = false, off = [], noActs = false, clock = null, customOrder = false, carDir = '', multi = false, canSwitchMulti = false }) {
     const tab = (key, extra = '', attrs = '') => {
         const c = state.characters[key] || { name: key };
         const on = view === 'main:' + key || view === 'shop:' + key;
-        return `<button type="button" class="iw-tab${on ? ' on' : ''}${extra}" data-iw-view="main:${esc(key)}" aria-pressed="${on}"${attrs}>${tabTint(c)}<span class="iw-tape"></span><span class="iw-photo-wrap">${photoHtml(c, avatarFor)}${faceBadge(c)}</span><span class="iw-tab-name${nameFit(shortName(c.name))}" title="${esc(c.name)}">${esc(shortName(c.name))}</span>${c.mood ? `<span class="iw-tab-mood">${ce(c.mood)}</span>` : ''}${state.characters[key] ? tabBorn(c, clock, key) : ''}</button>`;
+        return `<button type="button" class="iw-tab${on ? ' on' : ''}${extra}" data-iw-view="main:${esc(key)}" aria-pressed="${on}"${attrs}>${tabTint(c)}<span class="iw-tape"></span><span class="iw-photo-wrap">${tabPlumbob(c)}${photoHtml(c, avatarFor)}${faceBadge(c)}</span><span class="iw-tab-name${nameFit(shortName(c.name))}" title="${esc(c.name)}">${esc(shortName(c.name))}</span>${c.mood ? `<span class="iw-tab-mood">${ce(c.mood)}</span>` : ''}${state.characters[key] ? tabBorn(c, clock, key) : ''}</button>`;
     };
     let tabs;
     if (mains.length >= 2) {
@@ -378,7 +391,7 @@ export function renderTabs({ state, mains, view, avatarFor, npc, busyKind = '', 
         const photo = personaBg
             ? `<span class="iw-photo" style="background-image:url('${esc(personaBg)}')"></span>`
             : `<span class="iw-photo iw-photo-letter">${esc((pc.name || '?').slice(0, 1).toUpperCase())}</span>`;
-        me = `<button type="button" class="iw-tab iw-tab-persona${on ? ' on' : ''}" data-iw-view="me:${esc(persona.key || '')}" aria-pressed="${on}" title="Дневник твоего героя: только для тебя, на ответы бота не влияет">${persona.key ? tabTint(pc) : ''}<span class="iw-tape"></span><span class="iw-photo-wrap">${photo}${persona.key ? faceBadge(pc) : ''}</span><span class="iw-tab-name${nameFit(shortName(pc.name))}" title="${esc(pc.name)}">${esc(shortName(pc.name))}</span>${pc.mood ? `<span class="iw-tab-mood">${ce(pc.mood)}</span>` : ''}${persona.key ? tabBorn(pc, clock, persona.key) : ''}</button>`;
+        me = `<button type="button" class="iw-tab iw-tab-persona${on ? ' on' : ''}" data-iw-view="me:${esc(persona.key || '')}" aria-pressed="${on}" title="Дневник твоего героя: только для тебя, на ответы бота не влияет">${persona.key ? tabTint(pc) : ''}<span class="iw-tape"></span><span class="iw-photo-wrap">${tabPlumbob(pc)}${photo}${persona.key ? faceBadge(pc) : ''}</span><span class="iw-tab-name${nameFit(shortName(pc.name))}" title="${esc(pc.name)}">${esc(shortName(pc.name))}</span>${pc.mood ? `<span class="iw-tab-mood">${ce(pc.mood)}</span>` : ''}${persona.key ? tabBorn(pc, clock, persona.key) : ''}</button>`;
     }
     return `<div class="iw-tabrow"><div class="iw-tabs">${tabs}${npcCol}${me}</div>${noActs ? '' : `<span class="iw-divider" aria-hidden="true"></span>${analyzeButtons(busyKind, labels, books, picked, linked, working || !!busyKind, off, !!persona)}`}</div>`;
 }
@@ -1013,10 +1026,10 @@ export function memePost(m, body) {
 function memeCard(m, info) {
     const rerolling = (info.rerolling || []).includes(m.at);
     const again = `<button type="button" class="iw-meme-draw iw-meme-again${rerolling ? ' iw-spin' : ''}" data-iw-meme-again="${esc(String(m.at))}"${rerolling ? ' disabled' : ''} title="Придумать другой мем — по другому моменту истории">${icon('rotate')}<span>${rerolling ? 'Придумываю…' : 'Другой мем'}</span></button>`;
+    const del = `<button type="button" class="iw-del iw-hist-x iw-meme-del" data-iw-meme-del="${esc(String(m.at))}" title="Убрать этот мем" aria-label="Убрать мем">${icon('x')}</button>`;
     return `<li class="iw-meme iw-mf-${esc(m.format || 'macro')}">
         ${memePost(m, memeBody(m))}
-        <div class="iw-meme-meta">${again}</div>
-        <button type="button" class="iw-del iw-hist-x" data-iw-meme-del="${esc(String(m.at))}" title="Убрать этот мем" aria-label="Убрать мем">${icon('x')}</button>
+        <div class="iw-meme-meta">${again}${del}</div>
       </li>`;
 }
 function renderMemes(info, L = {}) {
@@ -1315,55 +1328,133 @@ function relPlate(c) {
 
 // ===== «Симулятор жизни»: значки из пака иконок — у желаний, страхов, мечты и черт (по смыслу текста) =====
 const SIMS_W = [
-    [/брак|свадьб|жени|замуж|помолв|кольц|невест|жених/, 'ring'], [/поцел|губ/, 'lips'], [/обня|прижа|согре|тепл|утеш/, 'hug'],
+    [/поцел|губ|страстн[оа] цел/, 'kiss'], [/букет|цвет[ыо]|роз[уаы]\b/, 'bouquet'], [/роз[ауы]\b/, 'rose'],
+    [/страст|влечен|переспат|близост|интим|соблазн|жела[тью] его|жела[тью] её|постел/, 'passion'],
+    [/обня|прижа|согре|утеш|ласк|уютн|плед|нежност/, 'snuggle'],
+    [/извин|помир|прост[иь]|примир|заглад/, 'apologize'], [/договор|соглас|пожат|рукопож|перемир|партн/, 'handshake'],
+    [/вылеч|исцел|перевяз|лекар|здоров|залеч|рану|бинт/, 'heal'], [/ванн|помыт|искуп|душ\b|смыть/, 'bath'],
+    [/гитар|бар[ды]/, 'guitar'], [/пианин|рояль|клавиш|сыгра/, 'piano'], [/скрипк/, 'violin'],
+    [/звёзд|звезд|телескоп|небо\b|космос/, 'stars'], [/лун[ауы]|полнолуч|ноч[ьи]/, 'moon'],
+    [/зель|маги|колд|чар[ы]|заклинан|артефакт|эликсир/, 'magic'], [/позвон|телеф|созвон|смс|связаться/, 'phone'],
+    [/машин|поехать|отвез|за рул|авто\b|тачк/, 'car'], [/фото|снимок|запечатл|камер/, 'camera'],
+    [/дневник|запис|тетрад|заметк|письм|напис/, 'journal'], [/бриллиант|драгоц|кристалл|алмаз|клад/, 'diamond'],
+    [/костёр|костер|поход|палатк|лагер/, 'camp'], [/покур|сигарет|табак|затяжк|дым\b/, 'smoke'],
+    [/свобод|вырват|улет|крыл|освобод|независим/, 'freedom'], [/помол|молит|бог[уа]|храм|церк|благослов/, 'prayer'],
+    [/брак|свадьб|жени|замуж|помолв|кольц|невест|жених/, 'ring'],
     [/защит|оград|спас|охран|уберечь|прикры/, 'shield'], [/денег|деньг|богат|заработ|золот|монет|долг|казн/, 'money'],
     [/власт|трон|корон|импер|корол|правит|двор[ауео ]|престол/, 'crown'], [/тайн|секрет|выясн|узна|расслед|разгад|понять/, 'search'],
-    [/книг|учи|изуч|прочит|знани|науч/, 'book'], [/работ|карьер|служб|договор|контракт|сделк|дел[оа]\b|поручен/, 'work'],
+    [/книг|учи|изуч|прочит|знани|науч/, 'book'], [/работ|карьер|служб|контракт|сделк|дел[оа]\b|поручен/, 'work'],
     [/ед[аыу]\b|поесть|ужин|обед|завтрак|приготов|накорм/, 'food'], [/выпи|вин[оа]|бокал|напит/, 'wine'], [/ча[йя]\b|кофе/, 'tea'],
     [/спать|выспа|отдох|отдых|покой|сон\b/, 'bed'], [/побед|выигр|лучш|соревн|турнир|превзойти/, 'trophy'],
     [/друз|дружб|друг/, 'friends'], [/подар/, 'gift'], [/драк|удар|бой|сраж|отомст|месть|наказ|проучи/, 'fight'],
-    [/музык|песн|спе[тл]|сыгра/, 'music'], [/рисов|картин|творч/, 'paint'], [/путеш|уехать|сбеж|дорог|поход|увидеть мир/, 'trip'],
+    [/музык|песн|спе[тл]/, 'music'], [/рисов|картин|творч/, 'paint'], [/путеш|уехать|сбеж|дорог|увидеть мир/, 'trip'],
     [/дом\b|дома\b|домой|уют/, 'home'], [/ребён|ребен|дет[еи]|сын|доч/, 'baby'], [/смех|рассмеш|шут|весел|позабав/, 'joke'],
-    [/довери|уваж|приня|признан/, 'trust'], [/танц/, 'dance'], [/письм|записк|напис/, 'letter'], [/ключ|отпер|открыть/, 'key'],
-    [/цвет[ыо]|букет|роз[уаы]/, 'flower'], [/любв|любим|сердц|роман|свидан|влюб|нрав/, 'heart'], [/поговор|разговор|сказать|призна|объясн|расспрос|говор/, 'talk'],
+    [/довери|уваж|приня|признан/, 'trust'], [/танц/, 'dance'], [/ключ|отпер|открыть/, 'key'],
+    [/любв|любим|сердц|роман|свидан|влюб|нрав/, 'heart'], [/поговор|разговор|сказать|призна|объясн|расспрос|говор/, 'talk'],
+    [/тепл|приют/, 'hug'], [/крыль|парит/, 'wings'],
 ];
-const SIMS_W_ANY = ['star', 'cloud', 'shoot', 'bulb', 'rainbow', 'hearts', 'chest'];
+const SIMS_W_ANY = ['star', 'cloud', 'shoot', 'bulb', 'rainbow', 'hearts', 'chest', 'diamond', 'stars', 'freedom', 'moon', 'snuggle'];
 const SIMS_F = [
+    [/преда[тл]|измен|удар в спин|нож в спин/, 'betray'], [/развод|брос[иа]т|расстав|разлуч|оставит одну|оставит одног/, 'divorce'],
+    [/увяд|потер[яе]|завял|несчастн[аой] люб|не взаим/, 'deadrose'],
+    [/разобл|узнают|раскро[ею]|тайн[ауы]|секрет|шантаж|компромат/, 'secret'],
+    [/потер[яе] контрол|марионет|власт над|подчин|управл|свобод[уы]|зависим/, 'control'],
+    [/плен|заключ|тюрьм|клетк|арест|заперт|оков|цеп[иь]/, 'cage'],
+    [/кров[ьи]|ран[ауы]|увеч|боль\b|насили|изби|пыток|пытк/, 'blood'],
+    [/нищет|бедност|долг|банкрот|разор|без грош|без дом|голод/, 'poverty'],
+    [/болезн|забол|эпидем|инфекц|лихорад|смертельн|неизлеч|слаб[ыа] здоров/, 'sick'],
+    [/ссор|скандал|крик|конфликт|переруг|ругн/, 'argue'],
+    [/позор|стыд|унижен|насмеш|опозор|осме[яю]|смешн/, 'humiliate'],
+    [/толп|люд[ие]|наблюд|след[яи]|чужи[ех] глаз|осуд|осужд|сплетн/, 'crowd'],
+    [/прошл|не успе|опозд|время|постарет|старост|забуд/, 'past'],
+    [/лож[ьи]|обман|врат|притвор|лицемер|фальш|претвор/, 'lie'],
+    [/войн|битва|резн|побоищ|кровав|вторжен|клинк|меч/, 'war'],
+    [/прокл|сглаз|порч|колд|ведьм|ритуал|демон|нечист/, 'curse'],
+    [/утон|затонул|волн[ыа]|шторм|вод[аыу]|глубин/, 'drown'],
+    [/гроз|молн|буря|ураган|непогод/, 'storm'],
+    [/отрав|яд\b|ядом|токсич|смерть от/, 'poison'],
+    [/ловуш|западн|капкан|попаст|подстав|безвыход/, 'trap'],
     [/смерт|умер|умр|погиб|убьют|убит|гибел|казн/, 'death'], [/одиноч|один\b|одна\b|брош|покину|оставят|никому не нуж/, 'alone'],
-    [/отверж|расстав|измен|разлюб|разбит|сердц|любов/, 'heart'], [/позор|стыд|унижен|насмеш|опозор|смешн/, 'shame'],
-    [/суд\b|суда|закон|приговор|тюрьм|арест|казн/, 'law'], [/работ|карьер|должност|служб/, 'work'],
-    [/отец|отц|мать|матер|семь|род[ауе ]/, 'family'], [/призрак|дух[аи ]|прошл|кошмар/, 'ghost'], [/огон|пожар|плам|сгор/, 'fire'],
-    [/вод[аыу]|утон|мор[еяю]/, 'water'], [/холод|снег|зим|бур[яи]/, 'cold'], [/учеб|экзам|школ/, 'school'],
-    [/осуд|мнени|осужд|взгляд|люд[ие]|толп|сплетн/, 'judge'], [/чудовищ|монстр|зверь|звер[яи]/, 'beast'], [/тьм|темнот|мрак|безум|сойти с ума|себя/, 'dark'],
-    [/провал|не справ|неуда|утрат|потер|разруш|распад|рухн|слаб|сил[уы]/, 'fail'],
+    [/отверж|разлюб|разбит|сердц|любов/, 'heart'], [/стыд/, 'shame'],
+    [/суд\b|суда|закон|приговор/, 'law'], [/работ|карьер|должност|служб/, 'work'],
+    [/отец|отц|мать|матер|семь|род[ауе ]/, 'family'], [/призрак|дух[аи ]|кошмар/, 'ghost'], [/огон|пожар|плам|сгор/, 'fire'],
+    [/холод|снег|зим/, 'cold'], [/учеб|экзам|школ/, 'school'],
+    [/взгляд/, 'judge'], [/чудовищ|монстр|зверь|звер[яи]/, 'beast'], [/тьм|темнот|мрак|безум|сойти с ума|себя/, 'dark'],
+    [/честь|слава|репутац|имя\b/, 'pedestal'], [/донос|напиш|документ|контракт|бумаг/, 'pen'], [/вещ|краж|вор|потерят/, 'bag'],
+    [/провал|не справ|неуда|утрат|разруш|распад|рухн|сил[уы]/, 'fail'],
 ];
-const SIMS_F_ANY = ['fail', 'judge', 'ghost', 'alone', 'dark'];
+const SIMS_F_ANY = ['fail', 'judge', 'ghost', 'alone', 'dark', 'past', 'secret', 'trap', 'betray', 'deadrose'];
 const SIMS_T = [
-    [/добр|заботл|милосерд|отзывч|ласков/, 'kind'], [/романт|нежн|чувствен/, 'romantic'], [/страст|пылк/, 'passion'],
-    [/умн|гени|интелл|аналит|рассудит|проницат|мудр/, 'smart'], [/амбиц|честолюб|целеустрем|властн/, 'ambition'],
-    [/зл[оаы]|жесток|безжалост|бессердеч/, 'evil'], [/вспыльч|импульс|горяч|гнев|взрывн/, 'hot'], [/агресс|груб|вражд|резк/, 'mean'],
-    [/весел|жизнерад|оптим|бодр|позитив|солнеч/, 'cheer'], [/шутн|игрив|озорн|дурач|насмешл/, 'goof'], [/творч|артист|креатив|мечтат|фантаз/, 'creative'],
-    [/активн|спорт|энерг|подвиж/, 'active'], [/лен[иья]|безделн/, 'lazy'], [/общит|дружел|открыт|обаят|харизм|приветл|компан/, 'social'],
-    [/одино|замкн|скрыт|нелюдим|интроверт|отстран|сдержан|молчал/, 'loner'], [/ревнив|завист/, 'jealous'],
-    [/верн|предан|надёжн|надежн|ответств|долг/, 'loyal'], [/аккурат|педант|перфекц|порядоч|дисципл|пунктуал/, 'perfect'],
-    [/горд|высокомер|сноб|надмен|аристокр|изыскан|тщесл/, 'snob'], [/уверен|смел|отваж|храбр|решител|прямолин|дерзк/, 'bold'],
-    [/суров|строг|серьёзн|серьезн|мрачн|угрюм|холодн/, 'gloomy'], [/подозрит|осторож|недовер|параноид|бдител/, 'suspect'],
-    [/хитр|коварн|манипул|лжив|интриг|расчётл|расчетл/, 'sly'], [/любопыт|любозн/, 'curious'], [/жадн|меркант|скуп/, 'greedy'],
+    [/цинич|циник|скепт|насмеш|ядовит|язвит/, 'cynic'],
+    [/стоич|стоик|крем[ен]|непреклон|выдержан|невозмут/, 'stoic'],
+    [/защитн|опек|оберег|заботн|заступн/, 'protective'],
+    [/сломл|травмир|надлом|изранен|хрупк|уязвим/, 'broken'],
+    [/бунтар|мятеж|дерзк|непокор|своеволь|неукрот/, 'rebel'],
+    [/кокет|флирт|игрив|обольст|соблазн|ловелас|шарм/, 'flirty'],
+    [/одержим|собствен|помеш|фанат|навязч/, 'obsessive'],
+    [/эмпат|чутк|сочувств|понимающ|душевн/, 'empath'],
+    [/трудогол|делов|работоспос|усидч|усерд|карьерист/, 'workaholic'],
+    [/скрытн|таинств|молчал|недогово|загадоч/, 'secretive'],
+    [/саркаст|иронич|ехидн|едк|подкол/, 'sarcastic'],
+    [/мстит|злопам|беспощ|непрощ/, 'vengeful'],
+    [/бесстраш|храбр|отваж|неустраш|геро[йя]|мужеств/, 'fearless'],
+    [/мист|колд|оккульт|экстрас|ведьм|духовн|предсказ|провид/, 'mystic'],
+    [/прагмат|практич|делови|расчётл|расчетл|трезв|рационал/, 'pragmatic'],
+    [/меланхол|грустн|печал|тоскл|задумч|элегич/, 'melancholic'],
+    [/лидер|команд|вожак|авторит|влиятел|ведущ/, 'leader'],
+    [/уличн|житейс|бывал|ушл|ловк|проворн|авантюр/, 'streetwise'],
+    [/мягк|кротк|нежност|деликат|берег|ласков/, 'gentle'],
+    [/дисципл|собран|строг|вышкол|методич|точн/, 'disciplined'],
+    [/харизм|артист|притяг|обаят|краснореч|выразит/, 'charisma'],
+    [/упрям|несгиб|твердолоб|настойч/, 'stubborn'],
+    [/независим|самостоят|вольнолюб|свободолюб/, 'independent'],
+    [/парано|подозрит|мнител|насторож|недовер|бдител/, 'paranoid'],
+    [/драмат|театрал|экспресс|впечатл|бунту|страдал/, 'dramatic'],
+    [/щедр|великодуш|радушн|хлебосол|бескорыст/, 'generous'],
+    [/жесток|бессердеч|безжалост|суров|тира[н]|деспот/, 'cruel'],
+    [/благород|рыцар|галант|честн|великодуш|достой/, 'chivalrous'],
+    [/сов[аы]|ночн|полуноч|бессон/, 'nightowl'],
+    [/мудр|рассудит|дальновид|проницат|осведом/, 'wise'],
+    [/див[аы]|каприз|гламур|звёздн|звездн|пафос|роскош/, 'diva'],
+    [/липуч|навязч|привязч|боится бро|ревнив/, 'clingy'],
+    [/добр|заботл|милосерд|отзывч/, 'kind'], [/романт|нежн|чувствен/, 'romantic'], [/страст|пылк/, 'passion'],
+    [/умн|гени|интелл|аналит/, 'smart'], [/амбиц|честолюб|целеустрем|властн/, 'ambition'],
+    [/зл[оаы]/, 'evil'], [/вспыльч|импульс|горяч|гнев|взрывн/, 'hot'], [/агресс|груб|вражд|резк/, 'mean'],
+    [/весел|жизнерад|оптим|бодр|позитив|солнеч/, 'cheer'], [/шутн|озорн|дурач/, 'goof'], [/творч|креатив|мечтат|фантаз/, 'creative'],
+    [/активн|спорт|энерг|подвиж/, 'active'], [/лен[иья]|безделн/, 'lazy'], [/общит|дружел|открыт|приветл|компан/, 'social'],
+    [/одино|замкн|нелюдим|интроверт|отстран|сдержан/, 'loner'], [/завист/, 'jealous'],
+    [/верн|предан|надёжн|надежн|ответств|долг/, 'loyal'], [/аккурат|педант|перфекц|порядоч|пунктуал/, 'perfect'],
+    [/горд|высокомер|сноб|надмен|аристокр|изыскан|тщесл/, 'snob'], [/уверен|смел|решител|прямолин/, 'bold'],
+    [/серьёзн|серьезн|мрачн|угрюм|холодн/, 'gloomy'], [/осторож/, 'suspect'],
+    [/хитр|коварн|манипул|лжив|интриг/, 'sly'], [/любопыт|любозн/, 'curious'], [/жадн|меркант|скуп/, 'greedy'],
     [/чистопл|опрят/, 'neat'], [/неряш/, 'slob'], [/книж|начитан|учён|учен/, 'bookworm'], [/музык/, 'music'], [/природ|лесн/, 'nature'],
     [/семейн|материн|отцовск/, 'family'], [/гурман|прожор/, 'foodie'], [/нервн|тревож|пуглив|робк|застенч|стеснит/, 'shy'],
-    [/стойк|выносл|упрям|непоколеб|твёрд|тверд|сильн/, 'tough'], [/чест|справедл|прав[ды]/, 'honest'], [/благород|самоотвер|жертвен/, 'noble'],
-    [/спокойн|невозмут|хладнокров|терпел|уравнов/, 'calm'], [/инфантил|ребяч|капризн/, 'childish'], [/тусов|гуляк|кутил/, 'party'],
-    [/мил[аы]?[йя]?\b|очаров|кротк|послушн|покорн/, 'sweet'], [/громк|болтлив|шумн/, 'loud'], [/сонлив/, 'sleepy'], [/дик|звер|волч/, 'wolf'],
+    [/стойк|выносл|непоколеб|твёрд|тверд|сильн/, 'tough'], [/справедл|прав[ды]/, 'honest'], [/самоотвер|жертвен/, 'noble'],
+    [/спокойн|терпел|уравнов/, 'calm'], [/инфантил|ребяч/, 'childish'], [/тусов|гуляк|кутил/, 'party'],
+    [/мил[аы]?[йя]?\b|очаров|послушн|покорн/, 'sweet'], [/громк|болтлив|шумн/, 'loud'], [/сонлив/, 'sleepy'],
+    [/кошач|кошк|грац/, 'cat'], [/пёс|собак|ище/, 'dog'], [/эко|зелён|зелен|берег природ/, 'eco'], [/дик|звер|волч/, 'wolf'],
 ];
-const SIMS_T_ANY = ['ambition', 'creative', 'kind', 'cheer', 'bold', 'smart', 'social', 'loyal', 'honest', 'sweet'];
+const SIMS_T_ANY = ['ambition', 'creative', 'kind', 'cheer', 'bold', 'smart', 'social', 'loyal', 'honest', 'sweet', 'stoic', 'charisma', 'mystic', 'wise', 'pragmatic', 'gentle'];
 const SIMS_D = [
-    [/любов|семь|брак|свадьб|сердц/, 'heart'], [/мир[ауе ]?\b|импер|стран|народ|королевств|госуд|город/, 'world'],
-    [/богат|деньг|состояни|золот/, 'gold'], [/знани|наук|истин|тайн|мудр/, 'mind'], [/сил[уаы]|мощ|воин|бой|сильн|побед/, 'power'],
+    [/родственн|вторая половин|вечн[аой] люб|судьб[ауы] с/, 'soulmate'],
+    [/мест[ьи]|отомст|поквит|расплат|наказ/, 'revenge'],
+    [/искуп|прощен|измениться к луч|начать сначала|новый лист|очист/, 'redemption'],
+    [/выжит|уцелет|пережит|продержат|спастись/, 'survive'],
+    [/справедл|правосуд|суд\b|виновн|чест[ьи]|правд[уы]/, 'justice'],
+    [/династ|наслед|род[ау]|поколен|фамил/, 'lineage'],
+    [/тайн|разгад|раскр|истин|расслед|загадк/, 'mystery'],
+    [/трон|корон|править|импер|королевств|власт/, 'throne'],
+    [/книг|роман|написат|автор|писат|истори/, 'author'],
+    [/одиночк|волк|не зависеть|сам по себе|сама по себе/, 'lonewolf'],
+    [/исцел|вылеч|врач|лекар|спасат жизн/, 'heal'],
+    [/мир\b|гармон|спокой|тишин|согласи/, 'peace'],
+    [/любов|семь|брак|свадьб|сердц/, 'heart'], [/мир[ауе ]?\b|стран|народ|госуд|город/, 'world'],
+    [/богат|деньг|состояни|золот/, 'gold'], [/знани|наук|мудр/, 'mind'], [/сил[уаы]|мощ|воин|бой|сильн|побед/, 'power'],
     [/творч|искусств|музык|песн|картин/, 'art'], [/слав|извест|призна|сцен/, 'fame'], [/свобод|путеш|вырваться|сбежать/, 'free'],
     [/дом\b|дома|уют|покой/, 'home'], [/друз|люд[ие]|общин|команд/, 'people'], [/дет[еия]|ребён|ребен|сын|доч/, 'family'],
-    [/спас|защит|помо|исцел|добр/, 'angel'], [/кухн|готов|повар/, 'chef'], [/природ|лес|сад/, 'nature'], [/маск|себя|человеком|собой/, 'mask'],
+    [/спас|защит|помо|добр/, 'angel'], [/кухн|готов|повар/, 'chef'], [/природ|лес|сад/, 'nature'], [/маск|себя|человеком|собой/, 'mask'],
 ];
-const SIMS_D_ANY = ['bulb', 'coin', 'book', 'gold'];
+const SIMS_D_ANY = ['bulb', 'coin', 'book', 'gold', 'soulmate', 'mystery', 'peace', 'throne'];
 function simsHash(t) { let h = 0; for (const ch of String(t || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
 function simsPick(text, map, any) {
     const t = String(text || '').toLowerCase().replace(/ё/g, 'е');
@@ -1391,8 +1482,7 @@ function renderWants(c, L) {
         return `
       <li class="iw-want${done ? ' done' : ''}${dropped ? ' dropped' : ''}${w.pinned && !done ? ' pinned' : ''}">
         <span class="iw-box">${done ? ICON_CHECK : ''}</span>${simsIco('w', w.text, 'iw-si-want')}
-        <span class="iw-want-text">${ce(w.text)}${done && !w.unclaimed ? ' <b class="iw-tag">Сбылось</b>' : ''}${dropped ? ' <b class="iw-tag">Уже неважно</b>' : ''}${done && w.unclaimed ? `<br><button type="button" class="iw-claim" data-iw-want-claim="${i}" title="Желание сбылось! Забрать награду — монеты придут в кошелёк, желание уйдёт из списка">${icon('gift')}<span>Забрать награду</span><b>+${Number(w.unclaimed)}${icon('coin')}</b></button>` : ''}</span>
-        <span class="iw-row-tools">${pin}${done && w.unclaimed ? '' : delBtn('wants', i)}</span>
+        <span class="iw-item-main"><span class="iw-row-tools">${pin}${done && w.unclaimed ? '' : delBtn('wants', i)}</span><span class="iw-want-text">${ce(w.text)}${done && !w.unclaimed ? ' <b class="iw-tag">Сбылось</b>' : ''}${dropped ? ' <b class="iw-tag">Уже неважно</b>' : ''}</span>${done && w.unclaimed ? `<button type="button" class="iw-claim" data-iw-want-claim="${i}" title="Желание сбылось! Забрать награду — монеты придут в кошелёк, желание уйдёт из списка">${icon('gift')}<span>Забрать награду</span><b>+${Number(w.unclaimed)}${icon('coin')}</b></button>` : ''}</span>
       </li>`;
     }).join('');
     return `
@@ -1421,8 +1511,7 @@ function renderFears(c, L) {
         return `
       <li class="iw-fear iw-fs-${fs}${st !== 'active' ? ' ' + st : ''}">
         <span class="iw-fear-mark" aria-hidden="true">${icon('ghost')}</span>${simsIco('f', f.text, 'iw-si-fear')}
-        <span class="iw-fear-text">${ce(f.text)}${st === 'realized' ? ' <b class="iw-tag">Сбылся</b>' : ''}${st === 'gone' ? ' <b class="iw-tag">Прошёл</b>' : ''}${st !== 'active' ? `<br><button type="button" class="iw-claim iw-fear-cross" data-iw-fear-cross="${i}" title="${st === 'realized' ? 'Страх сбылся — вычеркнуть его из списка' : 'Страх прошёл — вычеркнуть его из списка'}">${icon('check')}<span>Вычеркнуть</span></button>` : ''}</span>
-        <span class="iw-row-tools"><span class="iw-fear-power">${ce(f.level || FEAR_POWER[fs])}</span>${delBtn('fears', i)}</span>
+        <span class="iw-item-main"><span class="iw-row-tools">${delBtn('fears', i)}</span><span class="iw-fear-text">${ce(f.text)}</span> <span class="iw-fear-power">${ce(f.level || FEAR_POWER[fs])}</span>${st === 'realized' ? ' <b class="iw-tag">Сбылся</b>' : ''}${st === 'gone' ? ' <b class="iw-tag">Прошёл</b>' : ''}${st !== 'active' ? `<button type="button" class="iw-claim iw-fear-cross" data-iw-fear-cross="${i}" title="${st === 'realized' ? 'Страх сбылся — вычеркнуть его из списка' : 'Страх прошёл — вычеркнуть его из списка'}">${icon('check')}<span>Вычеркнуть</span></button>` : ''}</span>
       </li>`;
     }).join('');
     return `
@@ -1461,8 +1550,10 @@ function renderDream(c, L, opts = {}) {
     const steps = dedupeSteps(c.dream.steps); // старые дневники могли записать один этап дважды
     const done = steps.filter(s => s.done).length;
     const fulfilled = steps.length > 0 && done === steps.length;
+    const pct = steps.length ? Math.round((done / steps.length) * 100) : 0;
     const dreamInner = `
       <div class="iw-dream-title">${simsIco('d', c.dream.title + ' ' + (c.dream.plus || ''), 'iw-si-dream')}${REL_THEME === 'sims' ? '<span class="iw-dream-tt">' : ''}${esc(c.dream.title)}${c.dream.plus ? `${/^[…,;:—–-]/.test(c.dream.plus.trim()) ? ' ' : ', '}<span class="iw-dream-plus">${esc(c.dream.plus.trim())}</span>` : ''}${REL_THEME === 'sims' ? '</span>' : ''}</div>
+      <div class="iw-dream-bar" style="--dream-pct:${pct}%" aria-hidden="true"><span></span></div>
       ${fulfilled ? `<div class="iw-dream-stamp">${icon('check')}<span>Исполнена</span></div>` : ''}
       <ol class="iw-steps">${steps.map(s => `<li class="iw-step${s.done ? ' done' : ''}"><span class="iw-star">${s.done ? '★' : '☆'}</span><span>${ce(s.text)}</span></li>`).join('')}</ol>
       ${steps.length && done === steps.length ? dreamDoneBox(c, opts) : ''}`;
@@ -1488,16 +1579,16 @@ function traitChip(t, i) {
     if (t.about) more.push(`<p>${esc(t.about)}</p>`);
     if (t.why) more.push(`<p class="iw-trait-origin"><b>${kind === 'up' ? 'Усилилась' : (kind === 'down' ? 'Слабеет' : (gone ? 'Ушла' : 'Появилась'))}:</b> ${ce(t.why)}</p>`);
     if (!more.length) more.push(`<p class="iw-muted">${acquired ? 'Подробности появятся после следующего разбора.' : 'Откуда эта черта, станет ясно после разбора «Всё сразу» или «Лорбук».'}</p>`);
+    const keptMark = t.kept ? '<span class="iw-trait-mark iw-trait-kept">Приобретена</span>' : '';
     return `
       <span class="iw-trait iw-k-${kind}${acquired ? ' iw-acquired' : ''}">
         <span class="iw-trait-head">
         <details class="iw-trait-det">
-          <summary class="iw-trait-name" title="Подробнее о черте">${simsIco('t', t.name, 'iw-si-trait')}<span class="iw-trait-label">${ce(t.name)}</span><span class="iw-trait-chev" aria-hidden="true">${icon('chevron')}</span>${mark}</summary>
+          <summary class="iw-trait-name" title="Подробнее о черте">${simsIco('t', t.name, 'iw-si-trait')}<span class="iw-trait-label">${ce(t.name)}</span>${keptMark}${mark}<span class="iw-trait-chev" aria-hidden="true">${icon('chevron')}</span></summary>
           <span class="iw-trait-more">${more.join('')}</span>
         </details>
         <span class="iw-trait-tools">${tools}</span>
         </span>
-        ${t.kept ? '<span class="iw-trait-kept">Приобретена</span>' : ''}
         ${left}
       </span>`;
 }
@@ -1626,13 +1717,13 @@ function renderTraits(c, L) {
     <section class="iw-block iw-b-traits">
       ${blockHead('traits', esc(L.traits))}
       <div class="iw-trait-groups">
-        <div class="iw-group">
-          ${groupHead(L.traitsBase)}
+        <div class="iw-group iw-trait-row iw-trait-row-base">
+          <div class="iw-trait-cap"><span class="iw-trait-cap-title">${esc(L.traitsBase)}</span>${base.length ? `<span class="iw-trait-count">${base.length}</span>` : ''}</div>
           <div class="iw-traits">${base.map(x => traitChip(x.t, x.i)).join('') || '<span class="iw-muted">—</span>'}</div>
         </div>
-        <div class="iw-group">
-          ${groupHead(L.traitsGained, 'после важных событий')}
-          <div class="iw-traits">${gained.map(x => traitChip(x.t, x.i)).join('') || '<span class="iw-muted iw-group-empty">Пока ничего</span>'}</div>
+        <div class="iw-group iw-trait-row iw-trait-row-gained${gained.length ? '' : ' is-empty'}">
+          <div class="iw-trait-cap"><span class="iw-trait-cap-title">${esc(L.traitsGained)}</span>${gained.length ? `<span class="iw-trait-count">${gained.length}</span>` : ''}<span class="iw-trait-cap-hint">после важных событий</span></div>
+          ${gained.length ? `<div class="iw-traits">${gained.map(x => traitChip(x.t, x.i)).join('')}</div>` : '<span class="iw-muted iw-group-empty">Пока ничего</span>'}
         </div>
       </div>
     </section>`;
@@ -2600,16 +2691,30 @@ export const SIMS_TIPS = [
 export const simsTipAt = (t0, now = Date.now()) => SIMS_TIPS[(Math.floor(((Number(t0) || 0) / 1000) % SIMS_TIPS.length) + Math.floor((now - (Number(t0) || now)) / 4500)) % SIMS_TIPS.length];
 
 const LIVE_STEPS = ['prep', 'think', 'write', 'done'];
+const LIVE_MULTI_STEPS = ['prep', 'roster', 'think', 'write', 'rewards'];
 const fmtTok = n => (Number(n) || 0).toLocaleString('ru-RU');
 function renderLive(live, theme, L) {
     const prepText = { chat: 'Листаю последние сообщения', catchup: 'Листаю историю чата', lore: 'Читаю карточку и лорбуки', all: 'Читаю карточку, лорбуки и чат', roster: 'Ищу, кто живёт в этом мире', rewards: 'Дневник записан' }[live.kind] || 'Собираю, что было';
-    const steps = [
-        ['prep', prepText],
-        ['think', live.thinking ? 'Модель размышляет' : 'Модель думает'],
-        ['write', live.kind === 'roster' ? 'Модель составляет список' : (live.kind === 'rewards' ? 'Подбираю награды в лавку' : 'Модель пишет дневник')],
-        ['done', 'Раскладываю по страницам'],
-    ];
-    const at = Math.max(0, LIVE_STEPS.indexOf(live.stage));
+    let steps;
+    let at;
+    if (live.multiPhase) {
+        steps = [
+            ['prep', live.kind === 'all' ? 'Читаю карточку, лорбуки и чат' : 'Читаю карточку и лорбуки'],
+            ['roster', live.rosterSkipped ? 'Персонажи мира уже известны' : 'Ищу персонажей мира'],
+            ['think', live.thinking ? 'Продумываю дневник (размышляю)' : 'Продумываю дневник героев и персоны'],
+            ['write', 'Записываю дневник'],
+            ['rewards', live.kind === 'rewards' ? 'Подбираю награды в лавку' : 'Раскладываю по страницам'],
+        ];
+        at = Math.max(0, LIVE_MULTI_STEPS.indexOf(live.phase || (live.kind === 'roster' ? 'roster' : (live.kind === 'rewards' ? 'rewards' : (live.stage === 'done' ? 'rewards' : live.stage)))));
+    } else {
+        steps = [
+            ['prep', prepText],
+            ['think', live.thinking ? 'Модель размышляет' : 'Модель думает'],
+            ['write', live.kind === 'roster' ? 'Модель составляет список' : (live.kind === 'rewards' ? 'Подбираю награды в лавку' : 'Модель пишет дневник')],
+            ['done', 'Раскладываю по страницам'],
+        ];
+        at = Math.max(0, LIVE_STEPS.indexOf(live.stage));
+    }
     const secs = Math.round((Date.now() - live.t0) / 1000);
     const delay = `style="animation-delay:-${((Date.now() - live.t0) / 1000).toFixed(2)}s"`;
     const list = steps.map(([k, text], i) => `<li class="iw-live-step${i < at ? ' done' : (i === at ? ' now' : '')}"><span class="iw-live-dot" aria-hidden="true">${i < at ? icon('tick') : ''}</span><span>${esc(text)}${i === at ? '<span class="iw-live-dots" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}</span></li>`).join('');

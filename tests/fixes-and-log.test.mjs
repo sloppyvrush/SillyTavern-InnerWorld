@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, parseBorn, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, THINKING_OPTIONS, includeBodyWithThinking, extractJson, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildRewardsPrompt, buildInjection, buildAttrInjection, buildBuyInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS, hasPropheticGift, propheticChance, rollPropheticDream, attachProphecyBuff, buildProphecyInjection, decayState, cancelReward, cleanNightDream } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, extractPersonaAliases, isPersonaMatch, healSplitPersona, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, parseBorn, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, THINKING_OPTIONS, includeBodyWithThinking, extractJson, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildRewardsPrompt, buildInjection, buildAttrInjection, buildBuyInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS, hasPropheticGift, propheticChance, rollPropheticDream, attachProphecyBuff, buildProphecyInjection, decayState, cancelReward, cleanNightDream } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
 import { memeBody, memePost, rumorBody, renderPanel, renderHeader, layoutBlocks, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop, renderToast, nightCard, renderFab } from '../src/render.js';
 import { normCalendar, fmtDate, fmtTime, parseCalendarAnswer, sceneTimeFix, parseClockCommand, monthGrid, partOfDay, MONTHS_RU, findSkip, atHour, applySkip, buildCustomCalendar, advance, findStamp, guessStep, clockInjection } from '../src/clock.js';
 import { baseUrl, rejectedParamsFromError, rejectedParamFromError, rejectedParamCacheKey, rememberRejectedParam, clearRejectedParamCache, stripRejectedParams, geminiThinkingConfig, chatRequest } from '../src/api.js';
 import { THEMES, THEME_IDS, THEME_CARDS, validTheme, themeFontUrls } from '../src/themes.js';
+import { PATTERNS, SOUND_TEST_ITEMS } from '../src/sound.js';
 
 let n = 0;
 function test(name, fn) {
@@ -2717,6 +2718,244 @@ test('1:1 плюмбоб Sims, думающий смайлик ICQ и полно
     });
     assert.ok(icqPanel.includes('iw-peek-smile') && icqPanel.includes('cs.png') && icqPanel.includes('cs.gif') && !icqPanel.includes('iw-peek-ring'), 'в ICQ live-peek должен быть родной смайлик cs');
     assert.ok(!/<img\b/i.test(icqPanel), 'в renderPanel не должно быть <img>');
+});
+
+test('Б-16: кросс-скриптовый samePerson для йотированных имён и негативные проверки', () => {
+    const pairs = [
+        ['Ульяна', 'Ulyana'],
+        ['Ульяна', 'Uliana'],
+        ['Илья', 'Ilya'],
+        ['Татьяна', 'Tatyana'],
+        ['Дарья', 'Darya'],
+        ['Наталья', 'Natalya'],
+        ['Софья', 'Sofya'],
+        ['София', 'Sofia'],
+        ['Юлия', 'Julia'],
+        ['Юлия', 'Yulia'],
+        ['Ксения', 'Xenia'],
+        ['Ксения', 'Ksenia'],
+        ['Евгения', 'Yevgenia'],
+        ['Дмитрий', 'Dmitry'],
+    ];
+    for (const [cyr, lat] of pairs) {
+        assert.equal(samePerson(cyr, lat), true, `${cyr} должно совпадать с ${lat}`);
+        assert.equal(samePerson(lat, cyr), true, `${lat} должно совпадать с ${cyr}`);
+    }
+    assert.equal(samePerson('Ульяна', 'Елена'), false);
+    assert.equal(samePerson('Алира', 'Алина'), false);
+    assert.equal(samePerson('Мария', 'Марина'), false);
+});
+
+test('Б-16: extractPersonaAliases, isPersonaMatch и parseRoster не пускают персону в NPC', () => {
+    const desc = '- Full Name: Ulyana Volkova (Ульяна Волкова)\n- Age: 24';
+    const aliases = extractPersonaAliases('Ulyana', desc);
+    assert.ok(aliases.some(a => a.includes('Ульяна Волкова')), `aliases=${JSON.stringify(aliases)}`);
+    assert.equal(isPersonaMatch('Ульяна', 'Ulyana', aliases), true);
+    assert.equal(isPersonaMatch('Ульяна Волкова', 'Ulyana', aliases), true);
+    assert.equal(isPersonaMatch('Ульяна Петрова', 'Ulyana', aliases), false, 'другая фамилия не должна склеиваться с однословным именем при известном полном имени персоны');
+
+    const ros = parseRoster(JSON.stringify({
+        main: ['Виктор'],
+        npc: [
+            { name: 'Ульяна', aliases: ['Ulyana'], g: 'f', who: 'главная героиня', role: 'key' },
+            { name: 'Ульяна Волкова', g: 'f', who: 'молодая художница', role: 'key' },
+            { name: 'Ульяна Петрова', g: 'f', who: 'мать Ульяны', knows_player: 'мать', role: 'minor' },
+            { name: 'Антон', g: 'm', who: 'друг Виктора', role: 'major' },
+        ],
+    }), 'Ulyana', { personaAliases: aliases });
+    assert.deepEqual(ros.npc.map(x => x.name), ['Ульяна Петрова', 'Антон']);
+});
+
+test('Б-16: applyAnalysis даёт персоне >= 4 черт и сливает дубль через healSplitPersona', () => {
+    const broken = {
+        order: ['Виктор', 'Ulyana', 'Ульяна'],
+        characters: {
+            'Виктор': { name: 'Виктор', mood: 'спокоен' },
+            'Ulyana': { name: 'Ulyana', persona: true, mood: 'устала', moodlets: [{ emotion: 'усталость', why: 'сцена', weight: 'light', left: 1 }] },
+            'Ульяна': {
+                name: 'Ульяна',
+                g: 'f',
+                ptype: 'INFJ-T',
+                temper: 'melancholic',
+                ptypeNote: 'чуткая',
+                temperNote: 'ранимый склад',
+                zodiac: 'Скорпион',
+                orient: 'hetero',
+                life: { marry: 'yes', kids: 'love', can: 'yes', own: 'want', when: 'later', count: 2, why: 'хочет семью' },
+                traits: [
+                    { name: 'тихая', kind: 'base', about: 'из детства' },
+                    { name: 'упрямая', kind: 'base', about: 'держит слово' },
+                    { name: 'добрая', kind: 'base', about: 'помогает другим' },
+                    { name: 'осторожная', kind: 'base', about: 'обожглась раньше' },
+                ],
+                wants: [{ text: 'разобраться с прошлым', status: 'active' }],
+                fears: [{ text: 'остаться одной', status: 'active', strength: 2 }],
+                dream: { title: 'найти дом', steps: [{ text: 'переехать', done: false }, { text: 'устроиться', done: false }, { text: 'завести семью', done: false }] },
+            },
+        },
+    };
+    const didHeal = healSplitPersona(broken, 'Ulyana', ['Ульяна Волкова']);
+    assert.equal(didHeal, true);
+    assert.equal(broken.characters['Ульяна'], undefined, 'дубль НПС «Ульяна» должен быть удалён');
+    assert.equal(broken.order.includes('Ульяна'), false);
+    const p = broken.characters['Ulyana'];
+    assert.equal(p.persona, true);
+    assert.equal(p.ptype, 'INFJ-T');
+    assert.equal(p.temper, 'melancholic');
+    assert.equal(p.life.own, 'want');
+    assert.equal(p.traits.length, 4);
+    assert.equal(p.dream.steps.length, 3);
+
+    const applied = applyAnalysis(emptyState(), [{
+        name: 'Ульяна',
+        g: 'f',
+        mood: 'взволнована',
+        traits: [
+            { name: 'тихая', kind: 'base' },
+            { name: 'гордая', kind: 'base' },
+            { name: 'умная', kind: 'base' },
+            { name: 'верная', kind: 'base' },
+        ],
+    }], { mood: true, traits: true }, { userName: 'Ulyana', persona: true, mains: ['Виктор'] });
+    assert.equal(applied.state.characters['Ulyana'].persona, true);
+    assert.equal(applied.state.characters['Ulyana'].traits.length, 4, 'персона должна сохранять минимум 4 базовых черты');
+});
+
+await testAsync('Б-16: chatRequest прерывает зависший SSE-поток по stall timeout', async () => {
+    const hungFetch = async () => ({
+        ok: true,
+        headers: new Headers({ 'content-type': 'text/event-stream' }),
+        body: new ReadableStream({
+            start(controller) {
+                const enc = new TextEncoder();
+                controller.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"{\\"ch"}}]}\n\n'));
+                // специально не закрываем поток и не шлём новые чанки
+            },
+        }),
+    });
+    const t0 = Date.now();
+    await assert.rejects(
+        () => chatRequest({ apiKind: 'openai', apiEndpoint: 'https://example.invalid/v1', apiKey: 'testkey123', apiModel: 'test', timeoutMs: 80, stallTimeoutMs: 80 }, 'sys', 'usr', 100, hungFetch, () => {}),
+        /Превышено время ожидания/,
+    );
+    assert.ok(Date.now() - t0 < 2000, 'таймаут зависшего потока должен срабатывать быстро');
+});
+
+test('Sims 4 ассеты: все referenced icons/sims/*.webp и sounds/sims-*.mp3 существуют и не пустые', () => {
+    const renderSrc = fs.readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
+    const soundSrc = fs.readFileSync(new URL('../src/sound.js', import.meta.url), 'utf8');
+    const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+
+    const iconDir = new URL('../icons/sims/', import.meta.url);
+    const missingIcons = [];
+    for (const [varName, prefix] of [['SIMS_W', 'w'], ['SIMS_W_ANY', 'w'], ['SIMS_F', 'f'], ['SIMS_F_ANY', 'f'], ['SIMS_T', 't'], ['SIMS_T_ANY', 't'], ['SIMS_D', 'd'], ['SIMS_D_ANY', 'd']]) {
+        const m = renderSrc.match(new RegExp(`const ${varName} = \\[([\\s\\S]*?)\\];`));
+        assert.ok(m, `${varName} должен быть найден в src/render.js`);
+        const names = [...m[1].matchAll(/'([a-z0-9_]+)'/g)].map(x => x[1]);
+        assert.ok(names.length > 0, `${varName} не должен быть пустым`);
+        for (const nm of names) {
+            const fp = new URL(`${prefix}-${nm}.webp`, iconDir);
+            if (!fs.existsSync(fp) || fs.statSync(fp).size < 400) missingIcons.push(`${prefix}-${nm}.webp`);
+        }
+    }
+    for (const m of uiCss.matchAll(/url\(['"]?icons\/sims\/([^'")]+)['"]?\)/g)) {
+        const fp = new URL(m[1], iconDir);
+        if (!fs.existsSync(fp) || fs.statSync(fp).size < 400) missingIcons.push(m[1]);
+    }
+    assert.deepEqual([...new Set(missingIcons)], [], 'все иконки Sims должны существовать и быть > 400 байт');
+
+    const sBlock = soundSrc.match(/const SIMS_SOUNDS = \{([\s\S]*?)\};/);
+    assert.ok(sBlock, 'SIMS_SOUNDS должен быть в src/sound.js');
+    for (const removed of ['sims-burglar', 'sims-excitement', 'sims-sul']) {
+        assert.ok(!sBlock[1].includes(removed), `удалённый клип ${removed} не должен использоваться`);
+        assert.equal(fs.existsSync(new URL(`../sounds/${removed}.mp3`, import.meta.url)), false, `файл sounds/${removed}.mp3 должен быть удалён`);
+    }
+    assert.ok(!/src\.start\(\s*t0\s*,\s*off\s*,\s*dur/.test(soundSrc), 'playBuffer не должен преждевременно обрезать сэмплы');
+    const simsEntries = [...sBlock[1].matchAll(/(\w+):\s*\['(sims-[a-z0-9-]+)',\s*([0-9.]+)(?:,\s*([0-9.]+))?\]/g)];
+    assert.equal(simsEntries.length, 23, 'в SIMS_SOUNDS должно быть 23 события');
+    const clips = simsEntries.map(x => x[2]);
+    assert.equal(new Set(clips).size, clips.length, 'клипы в SIMS_SOUNDS должны быть уникальны без дублей');
+    for (const added of ['sims-inspired.mp3', 'sims-focused.mp3']) {
+        const fp = new URL(`../sounds/${added}`, import.meta.url);
+        assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 10000, `новый звук ${added} отсутствует или слишком мал`);
+    }
+    for (const [themeName, set] of Object.entries(PATTERNS)) {
+        if (!set.fear_real || set.fear_real.some(p => p.smp)) continue;
+        const len = set.fear_real.reduce((m, p) => Math.max(m, (p.t || 0) + (p.d || 0.3)), 0);
+        assert.ok(len <= 1.5, `PATTERNS.${themeName}.fear_real слишком длинный (${len.toFixed(2)}s > 1.5s)`);
+    }
+    const soundDir = new URL('../sounds/', import.meta.url);
+    for (const clip of clips) {
+        const fp = new URL(`${clip}.mp3`, soundDir);
+        assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 2000, `звук ${clip}.mp3 отсутствует или пуст`);
+    }
+    assert.ok(THEMES.dossier_dark && THEMES.dossier_dark.dark && THEMES.dossier_dark.base === 'dossier', 'dossier_dark должен быть зарегистрирован');
+});
+
+test('UI-полировка: тест звуков, защита лавки на ПК, цветные пламбобы, компактные черты, контраст мемов, dossier_dark и cyber скролл', () => {
+    const headHtml = renderHeader({ sound: true, volume: 50, popups: true }, 'sims', false, false, { purse: 0, list: [] }, { key: 'Виктор', on: false }, '');
+    assert.ok(headHtml.includes('iw-snd-test'), 'в шапке должен быть раскрывающийся блок «Тест звуков»');
+    assert.ok(!headHtml.includes('iw-vol-test') && !headHtml.includes('data-iw-test'), 'старые имена тестера не должны возвращаться');
+    assert.equal(SOUND_TEST_ITEMS.length, 23, 'должны быть все 23 уведомления в тесте звуков');
+    for (const [id] of SOUND_TEST_ITEMS) {
+        assert.ok(headHtml.includes(`data-iw-snd-test="${id}"`), `кнопка прослушивания ${id} должна быть в меню звука`);
+    }
+
+    const tabsHtml = renderTabs({
+        state: {
+            characters: {
+                'Анна': { name: 'Анна', mood: 'радость', moodlets: [{ emotion: 'радость', face: 'joy', tone: 'good', weight: 'medium', left: 3 }] },
+                'Борис': { name: 'Борис', mood: 'злость', moodlets: [{ emotion: 'злость', face: 'angry', tone: 'bad', weight: 'medium', left: 3 }] },
+                'Юзер': { name: 'Юзер', persona: true, mood: 'смущение', moodlets: [{ emotion: 'флирт', face: 'flirty', tone: 'good', weight: 'medium', left: 3 }] },
+            },
+        },
+        mains: ['Анна', 'Борис'],
+        view: 'main:Анна',
+        persona: { key: 'Юзер', name: 'Юзер' },
+        noActs: true,
+    });
+    assert.ok(tabsHtml.includes('iw-tab-pb iw-pb-joy'), 'у Анны должен быть зелёный пламбоб joy');
+    assert.ok(tabsHtml.includes('iw-tab-pb iw-pb-angry'), 'у Бориса должен быть красный пламбоб angry');
+    assert.ok(tabsHtml.includes('iw-tab-pb iw-pb-flirty'), 'у персоны должен быть розовый пламбоб flirty');
+
+    const panelHtml = renderPanel({
+        state: {
+            characters: {
+                'Виктор': {
+                    name: 'Виктор',
+                    mood: 'ровно',
+                    moodlets: [],
+                    wants: [{ text: 'Найти работу под чужой фамилией', status: 'open', pinned: false }],
+                    fears: [{ text: 'Что Сирил найдёт её в Даскхолме', strength: 3, level: 'В ужасе', status: 'active' }],
+                    traits: [
+                        { name: 'Спокойный', kind: 'base', about: 'Держит себя в руках.' },
+                        { name: 'Смелость', kind: 'base', kept: true, about: 'Приобретена в сцене.', why: 'Заступился за друга.' },
+                        { name: 'Доверчивость', kind: 'new', about: 'Верит людям.', why: 'Принял помощь.' },
+                    ],
+                },
+            },
+            order: ['Виктор'],
+        },
+        settings: mergeSettings({}),
+        theme: 'sims',
+        view: 'main:Виктор',
+        busy: false,
+        mains: ['Виктор'],
+        npcKeys: [],
+        memes: { every: 5, list: [{ at: 42, format: 'err', title: 'Тест.exe', text: 'Ошибка', lines: [{ text: 'ОК' }] }] },
+    });
+    assert.ok(panelHtml.includes('iw-trait-row-base') && panelHtml.includes('iw-trait-row-gained'), 'черты должны быть в компактных строках по образцу «Привлекает и отталкивает»');
+    assert.match(panelHtml, /<li class="iw-want[\s\S]*?<span class="iw-item-main"><span class="iw-row-tools">/, 'в желаниях должен быть .iw-item-main с обтекаемым .iw-row-tools');
+    assert.match(panelHtml, /<li class="iw-fear[\s\S]*?<span class="iw-item-main"><span class="iw-row-tools">[\s\S]*?<\/span><span class="iw-fear-text">[\s\S]*?<\/span> <span class="iw-fear-power">В ужасе<\/span>/, 'в страхах .iw-fear-power должен идти инлайн после текста вне .iw-row-tools');
+    assert.match(panelHtml, /<summary class="iw-trait-name"[^>]*>[\s\S]*?Смелость[\s\S]*?iw-trait-kept[\s\S]*?<\/summary>/, 'бейдж «Приобретена» должен быть инлайн в summary');
+    assert.match(panelHtml, /<div class="iw-meme-meta">[\s\S]*?data-iw-meme-del="42"[\s\S]*?<\/div>/, 'кнопка удаления мема должна находиться внутри .iw-meme-meta');
+
+    const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    assert.ok(!uiCss.includes('iw-sims-fear-pulse'), 'пульсация страхов в Sims должна быть удалена');
+    assert.ok(!uiCss.toLowerCase().includes('#ff9f2e'), 'оранжевый #ff9f2e в Sims должен быть убран');
+    assert.ok(/@media \(min-width: 761px\)\s*\{\s*\.iw-panel \.iw-head \.iw-shop-tool\s*\{\s*display:\s*none\s*!important;/.test(uiCss), 'на ПК круглая кнопка лавки должна быть скрыта');
+    assert.match(uiCss, /\.iw-dark \.iw-merr-btns span\s*\{[^}]*#f6f6f6[^}]*color:\s*#111111/, 'в тёмной теме кнопки WinXP-мема должны быть светлыми с тёмным текстом');
+    assert.match(uiCss, /\.iw-theme-cyber\s*\{[^}]*--iw-scroll-glow:\s*none/, 'в cyber скроллбар не должен иметь outer glow');
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

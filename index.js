@@ -18,6 +18,7 @@ import {
     sanitizeLoadedState,
     loreSectionsFor, resetBornOrientChecks, charAge, isMinor, shouldSkipLife, shouldSkipAttraction, infertileFromText,
     hasPropheticGift, rollPropheticDream, attachProphecyBuff, buildProphecyInjection,
+    extractPersonaAliases, isPersonaMatch, healSplitPersona,
 } from './src/core.js';
 import { cleanAchievement, addAchievement } from './src/showcase.js';
 import {
@@ -25,7 +26,7 @@ import {
     upcoming, monthGrid, monthMarks, shiftMonth, monthName, monthCount, monthDays, clockInjection, buildCalendarPrompt, parseCalendarAnswer, sceneTimeFix,
     parseClockCommand, CALENDAR_TYPES, MONTHS_RU, WEEKDAYS_RU, buildCustomCalendar, dayIndex, plainForClock,
 } from './src/clock.js';
-import { playSound, setVolume, setSilentMode } from './src/sound.js';
+import { playSound, previewSound, SOUND_TEST_ITEMS, setVolume, setSilentMode } from './src/sound.js';
 import { THEMES, THEME_IDS, validTheme, themeFontUrls, themeParts, icon as iconHtml } from './src/themes.js';
 import { lifeEmpty, lifeText as lifeTextIb } from './src/core.js';
 import { simsTipAt, renderPanel, renderToast, renderGroupToast, renderInfobarHtml, ibShortName, renderErrorToast, renderFab, renderBooksField, setSignInfo, esc, orderOfBlocks, PTYPE_TEXT, PTYPE_TAIL, TEMPER_TEXT } from './src/render.js';
@@ -33,7 +34,7 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.24';
+const VERSION = '1.0.25';
 const UPDATED = '29.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
@@ -216,10 +217,34 @@ function guessRel(e) {
     if (m) e.rel = m;
 }
 
+const PERSONA_REL_WHO_RE = /(?:^|[\s,;(])(мать|мама|отец|папа|сестр[аы]|брат[а]?|бабушк[аи]|дедушк[аи]|т[её]т[яи]|дяд[яи]|доч[ьи]|сын[а]?|жен[аы]|муж[а]?|невест[аы]|жених[а]?|подруг[аи]|друг|бывш(?:ий|ая)|кузин[аы]|кузен[а]?|мачех[аи]|отчим[а]?|внук|внучк[аи]|племянни[кц]|mother|father|mom|dad|sister|brother|grandmother|grandfather|aunt|uncle|daughter|son|wife|husband|fiance|friend|ex)(?=$|[\s,;.)!?])/i;
+
+function currentPersonaAliases(extraText = '') {
+    const c = ctx();
+    const uName = c.name1 || '';
+    if (!uName) return [];
+    const pDesc = (c.powerUserSettings && c.powerUserSettings.persona_description) || '';
+    return extractPersonaAliases(uName, extraText ? `${pDesc}\n${extraText}` : pDesc);
+}
+
+function isSelfNpcEntry(e, userName, pAliases = []) {
+    if (!e || !userName || !e.name) return false;
+    if (sameName(e.name, userName)) return true;
+    const kp = String(e.relUser || '').trim();
+    if (kp && !/^(?:игрок|персона|сама|сам|она\s+сама|он\s+сам|гг|главн(?:ая|ый)\s+геро(?:иня|й)|player|persona|self|user)$/i.test(kp)) return false;
+    if (e.who && PERSONA_REL_WHO_RE.test(String(e.who))) return false;
+    return isPersonaMatch(e.name, userName, pAliases);
+}
+
 function roster() {
     const r = rawRoster();
-    for (const e of r.npc || []) guessRel(e);
-    return Object.assign({}, r, { find: name => rosterFind(r, name) });
+    const c = ctx();
+    const pAliases = currentPersonaAliases();
+    const filteredNpc = (r.npc || []).filter(e => !isSelfNpcEntry(e, c.name1, pAliases));
+    for (const e of filteredNpc) guessRel(e);
+    const out = Object.assign({}, r, { npc: filteredNpc });
+    out.find = name => rosterFind(out, name);
+    return out;
 }
 
 // Открыт ли чат с персонажем или группой (на главной странице таверны — нет).
@@ -413,7 +438,7 @@ async function collectLoreSources(onlyBook = '') {
     const card = off.has('__card') ? '' : cardDescription(c);
     if (card.trim()) out.push({ title: `Карточка: ${c.name2}`, text: cleanMessageText(card, 5000), srcKind: 'card' });
     const persona = !off.has('__persona') && c.powerUserSettings && c.powerUserSettings.persona_description;
-    if (persona) out.push({ title: `Игрок: ${c.name1}`, text: cleanMessageText(persona, 1500), srcKind: 'persona' });
+    if (persona) out.push({ title: `Игрок: ${c.name1}`, text: cleanMessageText(persona, 4000), srcKind: 'persona' });
 
     const books = new Set();
     const charBook = ch && ch.data && ch.data.extensions && ch.data.extensions.world;
@@ -481,11 +506,12 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false, fillGaps 
     rosterBusy = true;
     busyKind = mode === 'all' ? 'all' : 'lore';
     status = book ? `Читаю лорбук «${book}»…` : 'Читаю карточку и лорбуки…';
-    setLive({ kind: 'roster', stage: 'prep', t0: Date.now(), chars: [], len: 0 });
+    setLive({ kind: mode === 'all' ? 'all' : 'lore', multiPhase: true, phase: 'prep', stage: 'prep', t0: Date.now(), chars: [], len: 0 });
     renderAll();
     let sources = [];
     let loreScope = null;
     let loreFp = '';
+    let rosterSrcFp = '';
     let loreOk = false;
     try {
         sources = await collectLoreSources(book);
@@ -506,8 +532,10 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false, fillGaps 
         });
         // ничего не поменялось с прошлого разбора — новое не добавляем
         loreFp = hashStr(mode + '|' + sources.map(x => x.title + '\n' + x.text).join('\n'));
+        rosterSrcFp = hashStr(ROSTER_V + '|' + (isMulti ? '1' : '0') + '|' + (loreScope.onlyPersona ? 'p|' : '') + sources.filter(x => x.srcKind !== 'persona' || loreScope.onlyPersona).map(x => x.title + '\n' + x.text).join('\n'));
         const fp = chatMeta().fp || {};
         const sameLore = fp.lore === loreFp;
+        const sameRosterSrc = !!(curRos && curRos.at && (curRos.v || 0) >= ROSTER_V && curRos.srcFp === rosterSrcFp && !book);
         const last0 = lastBotMessageId();
         const sameChat = last0 < 0 || (!!recordOf((c.chat || [])[last0]) && fp.chat === chatFp(last0));
         const needPersonaCheck = (mode === 'all' || loreScope.hasPersona || loreScope.hasPersonaBook) && (missingPersona() || personaHasGaps());
@@ -523,18 +551,21 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false, fillGaps 
         }
         const rosterOld = !curRos || (curRos.v || 0) < ROSTER_V;
         // Если отмечено ТОЛЬКО описание персоны без лорбуков — список НПС мира не перестраиваем
-        const needRosterCall = (!sameLore || rosterOld) && (settings().showNpc !== false || !(curRos && curRos.at)) && !(loreScope.onlyPersona && !loreScope.hasPersonaBook);
+        // Если состав источников для ростера уже разбирался (в т.ч. при смене режима Лорбук ↔ Всё сразу или после остановки фазы 2) — фазу 1 пропускаем
+        const needRosterCall = (!sameRosterSrc && (!sameLore || rosterOld || !!book)) && (settings().showNpc !== false || !(curRos && curRos.at)) && !(loreScope.onlyPersona && !loreScope.hasPersonaBook);
         if (needRosterCall) {
+            const pBookText = sources.filter(x => x.srcKind === 'persona' || x.srcKind === 'personaBook').map(x => x.text).join('\n');
+            const pAliases = currentPersonaAliases(pBookText);
             const { system, user } = buildRosterPrompt(sources, c.name1, settings().language, { multi: isMulti, botName: c.name2, onlyPersona: loreScope.onlyPersona });
             const rAsk = withBudget('roster');
-            if (live) live.est = tokenEstimate(system, user, rAsk.responseLength);
+            if (live) { live.est = tokenEstimate(system, user, rAsk.responseLength); live.phase = 'roster'; live.rosterSkipped = false; }
             liveStage('think');
             const raw = await callModel(system, user, rAsk, text => {
                 if (live && text && live.stage !== 'write') liveStage('write');
                 if (live) live.len = text.length;
             });
             if (my !== runId || (loreChatId && ctx().getCurrentChatId?.() !== loreChatId)) return;
-            const fresh = verifyAliases(parseRoster(raw, c.name1), sources.map(x => x.text).join('\n'));
+            const fresh = verifyAliases(parseRoster(raw, c.name1, { personaAliases: pAliases }), sources.map(x => x.text).join('\n'));
             const old = rawRoster();
             // Защита от попадания НПС из лорбука персоны или общего лорбука без карточки в main у обычного (не мультибот) бота
             if (!isMulti) {
@@ -564,7 +595,7 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false, fillGaps 
             const merged = old && old.at ? mergeRoster(old, fresh, { multi: isMulti, replace: fullReplace }) : { main: fresh.main, npc: fresh.npc };
             const books = new Set((old && old.books) || []);
             if (book) books.add(book);
-            const nextRoster = Object.assign({ main: merged.main, npc: merged.npc, at: Date.now(), books: [...books], v: ROSTER_V, persona: c.name1 || '' },
+            const nextRoster = Object.assign({ main: merged.main, npc: merged.npc, at: Date.now(), books: [...books], v: ROSTER_V, srcFp: rosterSrcFp, persona: c.name1 || '' },
                 // выбор «мультибот» и главных героев переживает повторный разбор карточки
                 old && old.modeSet ? { modeSet: true } : {},
                 old && old.multi ? { multi: true, pickedMain: old.pickedMain, picked: old.picked } : {});
@@ -575,6 +606,7 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false, fillGaps 
             historyCache.key = '';
             logInfo('lore', 'Ростер обновлён', { main: merged.main, npcCount: merged.npc.length, ms: Date.now() - t0 });
         } else {
+            if (live) live.rosterSkipped = true;
             rememberKnowledge(sources);
             invalidateCardFillCache();
         }
@@ -609,7 +641,7 @@ async function studyLore({ mode = 'lore', book = '', keepLive = false, fillGaps 
         }
         historyCache.key = '';
     }
-    if (live) live.stage = 'prep';
+    if (live) live.phase = 'think';
     renderAll();
     // сведения из карточки и лорбука — только по отмеченным источникам (работает и в пустом чате: пишется в chatMeta().base)
     const last = lastBotMessageId();
@@ -671,6 +703,13 @@ const sanitizedStates = new WeakSet();
 function ensureSafeState(st) {
     if (st && typeof st === 'object' && !sanitizedStates.has(st)) {
         sanitizeLoadedState(st);
+        try {
+            const s = settings();
+            const c = ctx();
+            if (s && s.persona !== false && c && c.name1) {
+                healSplitPersona(st, c.name1, currentPersonaAliases());
+            }
+        } catch { /* безопасная загрузка */ }
         sanitizedStates.add(st);
     }
     return st;
@@ -2122,7 +2161,7 @@ function cardText(c) {
 
 function personaText(c) {
     const p = c.powerUserSettings && c.powerUserSettings.persona_description;
-    return cleanMessageText(p || '', 600);
+    return cleanMessageText(p || '', 4000);
 }
 
 function trackNames(s) {
@@ -2414,11 +2453,12 @@ async function callModelRaw(system, user, s, signal, onText = null) {
         const missing = missingFields(s);
         if (missing.length) throw new Error(`в настройках подключения не заполнено: ${missing.join(', ')}`);
         if (s.apiKind !== 'profile') {
-            const f = (url, opts) => fetch(url, Object.assign({}, opts, { signal }));
+            const f = (url, opts) => fetch(url, opts);
+            const sWithSig = Object.assign({}, s, { signal });
             if (watch) {
-                try { return await chatRequest(s, system, user, max, f, watch); } catch (err) { fallback(err); }
+                try { return await chatRequest(sWithSig, system, user, max, f, watch); } catch (err) { fallback(err); }
             }
-            return await chatRequest(s, system, user, max, f);
+            return await chatRequest(sWithSig, system, user, max, f);
         }
     }
     if (s.source === 'custom' && s.apiKind === 'profile' && s.profileId && c.ConnectionManagerRequestService) {
@@ -2542,7 +2582,7 @@ function parseLivePreview(raw, base, s, opts) {
         const uName = ctx().name1 || '';
         const pkPrev = personaKeyOf(base);
         for (const f of fresh) {
-            if (uName && samePerson(f.name, uName)) {
+            if (uName && isPersonaMatch(f.name, uName, opts.personaAliases || [])) {
                 f.name = pkPrev || uName;
                 continue;
             }
@@ -2646,7 +2686,17 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
     activeAnalyze = { mesId: messageId, sid: startSid, manual: !!manual };
     if (manual) busyKind = kind;
     status = isFillGaps ? 'Дозаполняю недостающие блоки главных героев…' : (isLoreRun ? 'Дополняю дневник по карточке и лорбуку…' : 'Пишу в дневник…');
-    setLive({ kind: isLoreRun ? kind : (catchUp ? 'catchup' : 'chat'), stage: 'prep', t0: (live && live.t0) || Date.now(), chars: [], len: 0, hidden: !!(live && live.hidden) });
+    setLive({
+        kind: isLoreRun ? kind : (catchUp ? 'catchup' : 'chat'),
+        stage: live && live.multiPhase ? 'think' : 'prep',
+        phase: live && live.multiPhase ? 'think' : undefined,
+        multiPhase: !!(live && live.multiPhase),
+        rosterSkipped: !!(live && live.rosterSkipped),
+        t0: (live && live.t0) || Date.now(),
+        chars: [],
+        len: 0,
+        hidden: !!(live && live.hidden),
+    });
     // При ручном разборе календарь узнаём параллельно; при авто-разборе откладываем на конец, чтобы не слать 2 запроса разом.
     let calP = null;
     const deferCal = !manual && s.clock !== false && hasChat() && calendarNeedsModel(manual) && !clockBusy;
@@ -2735,9 +2785,11 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         const clk = s.clock !== false ? clockNow(messageId + 1) : null;
         const ageCtx = { clock: clk, now: clk && clk.t ? clk.t : null };
         const hasLore = Boolean(knowledgeEntries(6).length) || Boolean(fromLore && fromLore.length);
+        const personaAliases = currentPersonaAliases((fromLore || []).join('\n'));
         const info = {
             botName: c.name2,
             userName: c.name1,
+            personaAliases,
             card: includeCard ? cardText(c) : '',
             persona: includePersona ? personaText(c) : '',
             trackNames: [c.name2, ...trackNames(s)],
@@ -2995,6 +3047,42 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             info.memeDue = false;
             info.memeFirst = false;
         }
+        // Не перегружаем один вызов модели десятками фоновых НПС (остальные подтянутся в следующих разборах)
+        {
+            const bgCap = (kind === 'chat' && !(catchUp && catchUp.length)) ? 3 : 6;
+            const inSceneSet = new Set((present || []).map(k => (base.characters[k] && base.characters[k].name) || k));
+            let bgUsed = 0;
+            const keepBg = name => {
+                if (inSceneSet.has(name)) return true;
+                if (bgUsed >= bgCap) return false;
+                bgUsed++;
+                return true;
+            };
+            if (info.fillNpc && info.fillNpc.length) {
+                info.fillNpc = info.fillNpc.filter(keepBg);
+                if (!info.fillNpc.length) delete info.fillNpc;
+            }
+            if (info.acquainted && info.acquainted.length) {
+                const keptAcq = [];
+                for (let idx = 0; idx < info.acquainted.length; idx++) {
+                    const e = acqEntries[idx];
+                    if (e && keepBg(e.name)) keptAcq.push(info.acquainted[idx]);
+                }
+                info.acquainted = keptAcq;
+            }
+            if (info.lore && info.lore.length) {
+                const keptLore = [];
+                for (const line of info.lore) {
+                    const n = String(line || '').split(/[:(]/)[0].trim();
+                    if (keepBg(n)) keptLore.push(line);
+                }
+                info.lore = keptLore;
+            }
+            if (present && info.fillNpc) {
+                const allowedFill = new Set(info.fillNpc.map(n => normText(n)));
+                present = present.filter(k => inSceneSet.has((base.characters[k] && base.characters[k].name) || k) || allowedFill.has(normText((base.characters[k] && base.characters[k].name) || k)));
+            }
+        }
         const system = buildSystemPrompt(s, info);
         const user = buildUserPrompt(info, base, s.modules, present);
         const cast = present || base.order;
@@ -3003,19 +3091,22 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         const ask = withBudget(catchUp || fromLore ? 'all' : 'chat', { mains: castMains, npcs: castNpcs });
         budget = ask.responseLength;
         if (live) live.est = tokenEstimate(system, user, ask.responseLength);
-        const previewOpts = { maxChars: Number(s.maxChars) || 4, userName: c.name1, mains: mn, noChat: !(msgs && msgs.length), mesId: messageId, points: false, persona: trackPersonaNow, rebuild: kind !== 'chat' || !!(catchUp && catchUp.length), fillOnly: isFillGaps };
-        liveStage('think');
+        const previewOpts = { maxChars: Number(s.maxChars) || 4, userName: c.name1, personaAliases, mains: mn, noChat: !(msgs && msgs.length), mesId: messageId, points: false, persona: trackPersonaNow, rebuild: kind !== 'chat' || !!(catchUp && catchUp.length), fillOnly: isFillGaps };
+        liveStage('think', live && live.multiPhase ? { phase: 'think' } : {});
         raw = await callModel(system, user, ask, (text, think) => {
             if (!live) return;
             if (text) {
-                if (live.stage !== 'write') live.stage = 'write';
+                if (live.stage !== 'write' || (live.multiPhase && live.phase !== 'write')) {
+                    live.stage = 'write';
+                    if (live.multiPhase) live.phase = 'write';
+                }
                 livePreview(text, base, s, previewOpts);
             } else if (think && live.stage === 'think' && !live.thinking) {
                 live.thinking = true;
                 renderPanelNow();
             }
         });
-        liveStage('done');
+        liveStage('done', live && live.multiPhase ? { phase: 'rewards' } : {});
         if (my !== runId || (chatId && c.getCurrentChatId && ctx().getCurrentChatId() !== chatId)) return false; // чат сменился или разбор остановлен
         if (looksCut(raw)) {
             cutBoost = Math.min(TOKENS_MAX, cutBoost + 8000);
@@ -3030,8 +3121,9 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         const userSingle = !!(c.name1 && nameScript && normText(c.name1).split(' ').filter(Boolean).length === 1);
         for (const f of fresh) {
             const fWords = normText(f.name).split(' ').filter(Boolean).length;
-            const looksLikeFullNpcForSingleUser = userSingle && fWords >= 2 && (ros.find(f.name) || base.order.some(k => k !== pkBase && sameName(k, f.name)));
-            if (c.name1 && (sameName(f.name, c.name1) || (samePerson(f.name, c.name1) && !looksLikeFullNpcForSingleUser))) {
+            const entryCheck = isMain(f.name, mn) ? null : ros.find(f.name);
+            const looksLikeDistinctNpcForSingleUser = userSingle && fWords >= 2 && !(personaAliases.some(a => sameName(a, f.name) || samePerson(a, f.name))) && ((entryCheck && entryCheck.who && PERSONA_REL_WHO_RE.test(String(entryCheck.who))) || base.order.some(k => k !== pkBase && !base.characters[k]?.persona && sameName(k, f.name) && !(base.characters[k]?.who && !PERSONA_REL_WHO_RE.test(String(base.characters[k].who)) && isPersonaMatch(f.name, c.name1, personaAliases))));
+            if (c.name1 && (sameName(f.name, c.name1) || (isPersonaMatch(f.name, c.name1, personaAliases) && !looksLikeDistinctNpcForSingleUser))) {
                 f.name = pkBase || c.name1;
                 continue;
             }
@@ -3113,7 +3205,8 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         }
         if (!fresh.length) throw new Error('Модель не вернула ни одного персонажа');
         evBatch = [];
-        const { state, events: rawEvents } = applyAnalysis(base, fresh, s.modules, { maxChars: Number(s.maxChars) || 4, userName: c.name1, mains: mn, noChat: !(msgs && msgs.length), mesId: isFillGaps ? holder.index : messageId, points: !isFillGaps && s.points !== false, claimWants: !isFillGaps && s.points !== false && s.claimAuto !== true, persona: trackPersonaNow, rebuild: kind !== 'chat' || !!(catchUp && catchUp.length), force: study || null, fillOnly: isFillGaps, hasLore });
+        const { state, events: rawEvents } = applyAnalysis(base, fresh, s.modules, { maxChars: Number(s.maxChars) || 4, userName: c.name1, personaAliases, mains: mn, noChat: !(msgs && msgs.length), mesId: isFillGaps ? holder.index : messageId, points: !isFillGaps && s.points !== false, claimWants: !isFillGaps && s.points !== false && s.claimAuto !== true, persona: trackPersonaNow, rebuild: kind !== 'chat' || !!(catchUp && catchUp.length), force: study || null, fillOnly: isFillGaps, hasLore });
+        if (trackPersonaNow && c.name1) healSplitPersona(state, c.name1, personaAliases);
         if (isLoreRun || kind === 'all' || kind === 'lore') {
             for (const ch of Object.values(state.characters || {})) {
                 if (!ch) continue;
@@ -3402,7 +3495,7 @@ function showEvent(ev, delay = 0) {
         });
         box.appendChild(wrap);
         playSmiles(wrap);
-        if (settings().sound !== false) playSound(ev.type === 'achievement' ? 'dream_done' : ev.type, currentTheme, ev);
+        if (settings().sound !== false) playSound(ev.type, currentTheme, ev);
         setTimeout(close, 9000);
     }, delay);
 }
@@ -3685,8 +3778,8 @@ function panelEl() {
             if (d && d.matches && d.matches('details[data-iw-hist]')) histOpen[d.dataset.iwHist] = d.open;
             if (d && d.matches && d.matches('details[data-iw-tile]')) { if (d.open) caseSel = d.dataset.iwTile; else if (caseSel === d.dataset.iwTile) caseSel = ''; }
             if (d && d.matches && d.matches('details[data-iw-case]')) { const s = settings(); s.caseFold = Object.assign({}, s.caseFold || {}, { [d.dataset.iwCase]: d.open }); saveSettings(); }
-            fitOpenPopup(d);
-            requestAnimationFrame(() => fitOpenPopup(d));
+            fitOpenPopup(d && d.matches && d.matches('details.iw-snd-test') ? d.closest('details.iw-vol') : d);
+            requestAnimationFrame(() => fitOpenPopup(d && d.matches && d.matches('details.iw-snd-test') ? d.closest('details.iw-vol') : d));
             masonrySoon();
         }, true);
         window.addEventListener('resize', masonrySoon);
@@ -5122,6 +5215,18 @@ async function onPanelClick(e) {
         if (s.popups) showEvent({ type: 'note', who: 'Дневник', text: 'Всплывающие уведомления снова включены.' });
         return;
     }
+    if (t.dataset.iwSndTest) {
+        const entry = SOUND_TEST_ITEMS.find(x => x[0] === t.dataset.iwSndTest);
+        if (!entry) return;
+        const themeId = currentDark ? `${currentTheme}_dark` : currentTheme;
+        previewSound(entry[2], themeId, entry[3]);
+        const grid = t.closest('.iw-snd-test-grid');
+        if (grid) for (const b of grid.querySelectorAll('.iw-vol-snd.is-playing')) b.classList.remove('is-playing');
+        t.classList.add('is-playing');
+        clearTimeout(t._iwPlayTimer);
+        t._iwPlayTimer = setTimeout(() => t.classList.remove('is-playing'), 650);
+        return;
+    }
     if (t.classList.contains('iw-sound')) {
         s.sound = s.sound === false;
         saveSettings();
@@ -5845,7 +5950,7 @@ function missingPersona() {
     });
 }
 
-// Если у персоны игрока ещё нет записи или не заполнен блок «Брак и дети», разбор по лорбуку нельзя пропускать.
+// Если у персоны игрока ещё нет записи или не заполнен один из базовых блоков, разбор нельзя пропускать.
 function personaHasGaps() {
     if (!hasChat() || settings().persona === false || !ctx().name1) return false;
     const st = currentState();
@@ -5856,6 +5961,11 @@ function personaHasGaps() {
     const mods = settings().modules || {};
     const clk = settings().clock !== false ? clockNow() : null;
     const ageCtx = { clock: clk, now: clk && clk.t ? clk.t : null };
+    if (mods.ptype !== false && (!ch.ptype || !ch.temper)) return true;
+    if (mods.traits !== false && (ch.traits || []).filter(t => t.kind !== 'gone').length < 4) return true;
+    if (mods.wants !== false && (ch.wants || []).filter(w => w.status === 'active').length < 2) return true;
+    if (mods.fears !== false && (ch.fears || []).filter(f => f.status === 'active').length < 2) return true;
+    if (mods.dream !== false && (!ch.dream || (ch.dream.steps || []).length < 3)) return true;
     return mods.life !== false && !ch.lifeSet && lifeEmpty(ch.life) && !shouldSkipLife(ch, ageCtx);
 }
 
@@ -6206,8 +6316,8 @@ async function regenShop(forKey = null, { quiet = false } = {}) {
     shopBusy = true;
     if (quiet) {
         status = `Подбираю награды: ${ch.name}…`;
-        // листок разбора остаётся и показывает, что идёт ещё подбор наград
-        if (live) Object.assign(live, { kind: 'rewards', stage: 'think', chars: [], len: 0, est: null });
+        // листок разбора остаётся и монотонно показывает шаг подбора наград
+        if (live) Object.assign(live, { kind: 'rewards', stage: 'done', ...(live.multiPhase ? { phase: 'rewards' } : {}), chars: [], len: 0, est: null });
     }
     renderAll();
     try {
@@ -6356,6 +6466,7 @@ async function claimWantReward(i) {
     await saveEditedState(st);
     updateInjection();
     renderAll();
+    if (settings().popups === false && settings().sound !== false) playSound('reward', currentTheme);
     showEvent({ type: 'reward', who: ch.name, text: `«${text}» — награда получена: +${got.toLocaleString('ru-RU')}`, icon: 'coin' });
 }
 
@@ -6388,6 +6499,7 @@ async function claimAllWantRewards() {
     await saveEditedState(st);
     updateInjection();
     renderAll();
+    if (settings().popups === false && settings().sound !== false) playSound('reward', currentTheme);
     showEvent({ type: 'reward', who: ch.name, text: `Награды за ${n} ${plural(n, 'желание', 'желания', 'желаний')} получены: +${got.toLocaleString('ru-RU')}`, icon: 'coin' });
 }
 

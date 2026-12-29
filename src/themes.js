@@ -58,7 +58,7 @@ export const THEMES = {
 // Тёмные варианты: та же тема (вёрстка, значки, звуки, подписи), только в тёмных цветах — класс iw-dark.
 // В выборе темы они не отдельные карточки, а переключатель «день / ночь» у своей темы.
 // У «Дневника» тёмный вариант — давняя отдельная тема «Тёмный дневник».
-export const THEME_VARIANTS = { diary: 'dark', sims: 'sims_dark', medieval: 'medieval_dark', vk: 'vk_dark', bimbo: 'bimbo_dark', grid: 'grid_dark' };
+export const THEME_VARIANTS = { diary: 'dark', sims: 'sims_dark', medieval: 'medieval_dark', vk: 'vk_dark', bimbo: 'bimbo_dark', grid: 'grid_dark', dossier: 'dossier_dark' };
 for (const [base, id] of Object.entries(THEME_VARIANTS)) {
     if (THEMES[id]) continue;
     THEMES[id] = Object.assign({}, THEMES[base], { name: `${THEMES[base].name} · ночь`, base, dark: true });
@@ -98,6 +98,7 @@ export const THEME_SWATCHES = {
     vk_dark: ['#19191a', '#e1e3e6', '#71aaeb'],
     bimbo_dark: ['#2a0f22', '#ff7ab8', '#d77be6'],
     grid_dark: ['#16181f', '#a9bdf5', '#ff6b6b'],
+    dossier_dark: ['#181512', '#26221d', '#ef5b5b'],
 };
 
 export const THEME_IDS = Object.keys(THEMES);
@@ -112,7 +113,8 @@ const CURRENCY_ICONS = {
     vk: 'cur_vote', icq: 'cur_flower',
 };
 export function currencyIcon(theme) {
-    return CURRENCY_ICONS[theme] || 'coin';
+    const { base } = themeParts(validTheme(theme));
+    return CURRENCY_ICONS[base] || CURRENCY_ICONS[theme] || 'coin';
 }
 
 // Подписи блоков: у каждой темы свой голос. {он} → он/она.

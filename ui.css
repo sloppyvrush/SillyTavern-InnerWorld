@@ -148,8 +148,8 @@ ol {
     --iw-traits: #2f73c0;
     --iw-hl-good: #c9f2b0;
     --iw-hl-bad: #ffd9d3;
-    --iw-hl-mid: #ffd6ea;
-    --iw-hl-main: #ff9f2e;
+    --iw-hl-mid: #e6f1fc;
+    --iw-hl-main: #d4e8ff;
     --iw-block-bg: #fff;
     --iw-block-border: none;
     --iw-block-radius: 18px;
@@ -4532,7 +4532,7 @@ ol {
 
 .iw-theme-sims { --iw-scroll-thumb: #7fb2e5; --iw-scroll-hover: #4a8fd6; --iw-scroll-radius: 8px; }
 .iw-theme-medieval { --iw-scroll-thumb: linear-gradient(180deg, #a8763e, #7a4f22); --iw-scroll-hover: #6a421a; --iw-scroll-track: rgba(122, 79, 34, .14); --iw-scroll-radius: 3px; }
-.iw-theme-cyber { --iw-scroll-thumb: #3ef0ff; --iw-scroll-hover: #f5e663; --iw-scroll-track: rgba(62, 240, 255, .08); --iw-scroll-radius: 0; --iw-scroll-glow: 0 0 8px rgba(62, 240, 255, .7); }
+.iw-theme-cyber { --iw-scroll-thumb: #3ef0ff; --iw-scroll-hover: #f5e663; --iw-scroll-track: rgba(62, 240, 255, .08); --iw-scroll-radius: 0; --iw-scroll-border: 2px solid transparent; --iw-scroll-glow: none; }
 .iw-theme-grid { --iw-scroll-thumb: rgba(31, 58, 147, .55); --iw-scroll-hover: #1f3a93; --iw-scroll-radius: 2px 6px 3px 7px; }
 .iw-theme-bimbo { --iw-scroll-thumb: linear-gradient(180deg, #ff9ccc, #ff3d96); --iw-scroll-hover: #ff3d96; --iw-scroll-track: rgba(255, 193, 227, .4); --iw-scroll-radius: 999px; --iw-scroll-border: 2px solid #fff; --iw-scroll-glow: 0 1px 4px rgba(255, 61, 150, .35); }
 
@@ -5739,9 +5739,9 @@ ol {
     opacity: 1;
 }
 
-.iw-theme-dossier .iw-block-head { border-bottom: 1px dashed var(--iw-divider); }
-.iw-theme-dossier .iw-block:nth-child(2n) { transform: rotate(.35deg); }
-.iw-theme-dossier .iw-block:nth-child(2n + 1) { transform: rotate(-.3deg); }
+.iw-theme-dossier .iw-block-head { border-bottom: 1px solid var(--iw-divider); }
+.iw-theme-dossier .iw-block:nth-child(2n) { transform: none; }
+.iw-theme-dossier .iw-block:nth-child(2n + 1) { transform: none; }
 
 .iw-theme-dossier .iw-mood-word {
     font-family: 'IBM Plex Mono', monospace;
@@ -5750,27 +5750,27 @@ ol {
 }
 
 .iw-theme-dossier .iw-new {
-    border: 2px solid #c0262d;
+    border: 2px solid #b3262d;
     font-weight: 700;
     text-transform: uppercase;
-    transform: rotate(-6deg);
+    transform: none;
 }
 
 .iw-theme-dossier .iw-b-impression {
-    transform: rotate(.8deg);
-    background: #fffbe0;
+    transform: none;
+    background: #fdf9ee;
 }
 
 .iw-theme-dossier .iw-tab {
-    background: #f7f3e8;
-    transform: rotate(-1.5deg);
-    box-shadow: 2px 3px 0 rgba(60, 40, 10, .25);
+    background: #faf6ed;
+    transform: none;
+    box-shadow: 0 2px 6px rgba(45, 32, 15, .14);
 }
 
 .iw-theme-dossier .iw-toast-card {
-    transform: rotate(-.6deg);
-    background: #f7f3e8;
-    border-left: 4px solid #c0262d;
+    transform: none;
+    background: #faf6ed;
+    border-left: 4px solid #b3262d;
     font-family: 'IBM Plex Mono', monospace;
     font-size: 13px;
 }
@@ -7106,12 +7106,11 @@ ol {
 
 /* НПС — карточка из картотеки с красной строкой */
 .iw-theme-dossier .iw-npc-sticker {
-    border: 1px solid rgba(0, 0, 0, .25);
-    border-radius: 0;
-    background: #fff repeating-linear-gradient(transparent 0 15px, rgba(47, 93, 138, .18) 15px 16px);
-    background-position: 0 6px;
-    box-shadow: inset 0 3px 0 #c0262d, 2px 3px 0 rgba(60, 40, 10, .2);
-    transform: rotate(-1.5deg);
+    border: 1px solid rgba(40, 34, 26, .24);
+    border-radius: 3px;
+    background: #faf6ed;
+    box-shadow: inset 0 3px 0 #b3262d, 0 2px 6px rgba(45, 32, 15, .14);
+    transform: none;
 }
 
 .iw-theme-dossier .iw-npc-sticker-title { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; }
@@ -17639,8 +17638,9 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-mpl-opt span, .iw-mpl-opt b { position: relative; }
 /* окно ошибки */
 .iw-meme-err { border: 1px solid #7a96c2; border-radius: 6px; overflow: hidden; background: #f0f0f0; color: #111; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
-.iw-merr-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 6px; padding: 5px 8px; background: linear-gradient(#3d7bd9, #1f5bbf); color: #fff; font-size: 12.5px; font-weight: 600; }
-.iw-merr-bar i { font-style: normal; display: grid; place-items: center; width: 18px; height: 16px; border-radius: 3px; background: #e0533e; font-size: 10px; }
+.iw-merr-bar { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: center; gap: 6px; padding: 5px 8px; background: linear-gradient(#3d7bd9, #1f5bbf); color: #fff; font-size: 12.5px; font-weight: 600; }
+.iw-merr-bar > span { min-width: 0; flex: 1 1 auto; overflow-wrap: break-word; }
+.iw-merr-bar i { flex: 0 0 auto; font-style: normal; display: grid; place-items: center; width: 18px; height: 16px; border-radius: 3px; background: #e0533e; font-size: 10px; }
 .iw-merr-body { display: flex; gap: 10px; align-items: center; padding: 12px; }
 .iw-merr-ico { font-size: 28px; }
 .iw-merr-btns { display: flex; justify-content: flex-end; gap: 6px; padding: 0 10px 10px; }
@@ -20974,7 +20974,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     color: #f4d685;
 }
 .iw-dark .iw-mt-soon {
-    color: #484059;
+    color: #c8c2d6;
 }
 .iw-dark .iw-mq-box {
     background-image: linear-gradient(transparent, rgba(0, 0, 0, 0.85));
@@ -21129,9 +21129,9 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     color: #e9e6f0;
 }
 .iw-dark .iw-mti-row b {
-    color: #e9e6f0;
+    color: #111111;
     background-image: none;
-    background-color: #ff3d3d;
+    background-color: #ff6b6b;
 }
 .iw-dark .iw-mti-A {
     background-image: none !important;
@@ -21159,7 +21159,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 }
 .iw-dark .iw-mss-row i {
     background-image: none;
-    background-color: #e6e8f0;
+    background-color: #2a3146;
 }
 .iw-dark .iw-mss-row u {
     background-image: linear-gradient(90deg, #3dc9ff, #553dff);
@@ -21173,7 +21173,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     box-shadow: 0 0 0 2px #2d2937;
 }
 .iw-dark .iw-mmt-cap {
-    color: #bfbfbf;
+    color: #4e5360;
 }
 .iw-dark .iw-mld-bar {
     border: 1px solid #484059;
@@ -21184,14 +21184,15 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     background-image: repeating-linear-gradient(90deg, #06b025 0 8px, #2d2937 8px 10px);
 }
 .iw-dark .iw-mld-row {
-    color: #e9e6f0;
+    color: #333333;
 }
 .iw-dark .iw-merr-bar {
     color: #ffffff;
 }
 .iw-dark .iw-merr-btns span {
-    border: 1px solid #afafaf;
-    background-image: linear-gradient(#2a2632, #1e1c25);
+    border: 1px solid #707070;
+    background-image: linear-gradient(#f6f6f6, #dcdcdc);
+    color: #111111;
 }
 .iw-dark .iw-mach-ico {
     background-image: radial-gradient(#ffd23d, #c79a1d);
@@ -21214,19 +21215,19 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     color: #f58497;
 }
 .iw-dark .iw-mnw-text {
-    color: #e9e6f0;
+    color: #333333;
 }
 .iw-dark .iw-mrv-stars {
-    color: #f9cc80;
+    color: #d98800;
 }
 .iw-dark .iw-mrv-stars s {
-    color: #484059;
+    color: #c8c8c8;
 }
 .iw-dark .iw-mcd-row {
-    border-top: 1px dotted rgba(233, 230, 240, 0.18);
+    border-top: 1px dotted rgba(0, 0, 0, 0.18);
 }
 .iw-dark .iw-mdc-ex {
-    color: #bfbfbf;
+    color: #555555;
 }
 .iw-dark .iw-mvs-a {
     background-image: none;
@@ -21248,16 +21249,16 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     color: #ff7a7a;
 }
 .iw-dark .iw-mdy-date {
-    color: #e49595;
+    color: #9e2626;
 }
 .iw-dark .iw-mct-title {
-    color: #eb958e;
+    color: #962018;
 }
 .iw-dark .iw-mct-seal {
-    color: #ffdb7a;
+    color: #ffd76a;
 }
 .iw-dark .iw-mwt-reward {
-    color: #f0948a;
+    color: #8a1e12;
 }
 .iw-dark .iw-mtk-stub {
     border-left: 2px dashed rgba(232, 199, 146, 0.5);
@@ -21281,7 +21282,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     color: #ffffff;
 }
 .iw-dark .iw-mbat-cap {
-    color: #bfbfbf;
+    color: #4e5360;
 }
 .iw-dark .iw-mtl-row {
     border-left: 2px solid #484059;
@@ -21982,8 +21983,8 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     --iw-traits: #94bae5;
     --iw-hl-good: #437326;
     --iw-hl-bad: #5f322b;
-    --iw-hl-mid: #5f2b44;
-    --iw-hl-main: #ffc785;
+    --iw-hl-mid: rgba(79, 148, 227, .16);
+    --iw-hl-main: rgba(79, 148, 227, .28);
     --iw-block-bg: #2d343d;
     --iw-block-shadow: 0 3px 0 #2b465f;
     --iw-divider: #2b435f;
@@ -22124,8 +22125,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     background-color: color-mix(in srgb, #2f73c0 12%, var(--iw-bg, #292f37));
 }
 .iw-panel.iw-theme-sims.iw-dark .iw-block-icon {
-    background-image: none !important;
-    background-color: #292f37 var(--si-b, none) center / 78% no-repeat !important;
+    background: #1d2f49 var(--si-b, none) center / 76% no-repeat !important;
 }
 .iw-panel.iw-theme-sims.iw-dark .iw-si {
     background-image: none, radial-gradient(circle at 35% 30%, #292f37 0 45%, #2b465f);
@@ -28324,4 +28324,1461 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     font-size: 12.5px;
     color: #3f4756;
     font-style: italic;
+}
+
+/* Прогресс-бар мечты жизни (скрыт во всех темах, кроме Sims 4) */
+.iw-dream-bar { display: none; }
+
+/* =====================================================================
+   1-TO-1 THE SIMS 4 UI OVERHAUL — LIGHT (sims) & NIGHT NAVY (sims_dark)
+   ===================================================================== */
+.iw-panel.iw-theme-sims, .iw-toasts.iw-theme-sims {
+    --sims-blue: #2468b8;
+    --sims-blue-2: #3b82d6;
+    --sims-green: #38a832;
+    --sims-green-rim: #7ad854;
+    --sims-green-bg: #eefaf0;
+    --sims-green-ink: #1e571b;
+    --sims-red: #d9384a;
+    --sims-red-rim: #f07e8b;
+    --sims-red-bg: #fff1f3;
+    --sims-red-ink: #7d1a26;
+    --sims-gold: #d49612;
+    --sims-gold-rim: #f5c644;
+    --sims-gold-bg: #fff9e8;
+    --sims-gold-ink: #6f4c06;
+    --iw-label-size: 13.5px;
+    --iw-sub-size: 16px;
+    --iw-text-size: 14px;
+    --iw-bg: #e7f1fb;
+    --iw-block-bg: #ffffff;
+    --iw-block-radius: 18px;
+    --iw-block-shadow: 0 3px 0 rgba(36, 104, 184, .12), 0 8px 20px -14px rgba(20, 50, 95, .28);
+    --iw-block-pad: 14px 16px;
+    --iw-divider: #dce8f5;
+    font-family: 'Nunito', system-ui, sans-serif;
+}
+
+.iw-panel.iw-theme-sims.iw-dark, .iw-toasts.iw-theme-sims.iw-dark {
+    --iw-bg: #142236;
+    --iw-ink: #edf4fc;
+    --iw-muted: #9eb5d1;
+    --iw-title-color: #ffffff;
+    --iw-label-color: #7eb8ff;
+    --iw-wants: #73e060;
+    --iw-fears: #ff8e9b;
+    --iw-dream: #ffd257;
+    --iw-traits: #7eb8ff;
+    --iw-block-bg: #1b2d45;
+    --iw-block-shadow: 0 3px 0 rgba(7, 14, 24, .55), 0 10px 24px -14px rgba(0, 0, 0, .55);
+    --iw-divider: #2d4668;
+    --iw-note-bg: #20344f;
+    --iw-note-ink: #edf4fc;
+    --iw-bar-bg: #223754;
+    --iw-sticker-bg: #20344f;
+    --iw-shell: #0e1929;
+    --iw-feel-bg: #213550;
+    --sims-green: #58cc4c;
+    --sims-green-rim: #48b83e;
+    --sims-green-bg: #172f26;
+    --sims-green-ink: #a6f09c;
+    --sims-red: #f06777;
+    --sims-red-rim: #d94b5c;
+    --sims-red-bg: #311b24;
+    --sims-red-ink: #ffabb4;
+    --sims-gold: #f0be3c;
+    --sims-gold-rim: #d6a428;
+    --sims-gold-bg: #2d2616;
+    --sims-gold-ink: #ffe08a;
+}
+
+/* Единая типографика Sims 4 */
+.iw-panel.iw-theme-sims .iw-title {
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -.01em;
+    line-height: 1.15;
+    padding: 7px 16px;
+    border-radius: 999px;
+    box-shadow: 0 3px 0 rgba(20, 62, 118, .25);
+}
+.iw-panel.iw-theme-sims .iw-head .iw-tool:not(.iw-shop-tool) {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.iw-panel.iw-theme-sims .iw-head .iw-tool.iw-shop-tool {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+}
+.iw-panel.iw-theme-sims .iw-block {
+    border: 1.5px solid #d5e4f3;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-block {
+    border: 1.5px solid #2b4466;
+}
+.iw-panel.iw-theme-sims .iw-block-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 11px;
+    margin-bottom: 11px;
+    border-bottom: 1.5px solid var(--iw-divider);
+}
+.iw-panel.iw-theme-sims .iw-block-icon {
+    width: 38px;
+    height: 38px;
+    box-sizing: border-box;
+    flex: none;
+    border-radius: 50%;
+    border: 2.5px solid var(--sims-blue);
+    background: #ffffff var(--si-b, none) center / 58% no-repeat !important;
+    box-shadow: 0 2px 6px rgba(20, 62, 118, .16) !important;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-block-icon {
+    border-color: #4f94e3;
+    background: #213652 var(--si-b, none) center / 58% no-repeat !important;
+    box-shadow: 0 2px 7px rgba(0, 0, 0, .34) !important;
+}
+.iw-panel.iw-theme-sims .iw-label {
+    font-size: 13.5px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    line-height: 1.2;
+}
+.iw-panel.iw-theme-sims .iw-b-mood .iw-mood-now,
+.iw-panel.iw-theme-sims .iw-imp-label,
+.iw-panel.iw-theme-sims .iw-dream-title {
+    font-size: 16px !important;
+    font-weight: 800;
+    line-height: 1.3;
+}
+.iw-panel.iw-theme-sims :is(.iw-want-text, .iw-fear-text, .iw-step, .iw-feel-text, .iw-persona-note, .iw-life-why) {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+.iw-panel.iw-theme-sims :is(.iw-count, .iw-tag, .iw-fear-power, .iw-trait-mark, .iw-trait-kept) {
+    font-size: 11.5px;
+    font-weight: 800;
+}
+
+/* ЖЕЛАНИЯ (Sims 4 — зелёные карточки-прихоти) */
+.iw-panel.iw-theme-sims :is(.iw-b-wants, .iw-b-fears) {
+    padding: 13px 13px;
+}
+.iw-panel.iw-theme-sims .iw-b-wants {
+    border-color: color-mix(in srgb, var(--sims-green-rim) 55%, var(--iw-divider));
+}
+.iw-panel.iw-theme-sims .iw-b-wants > .iw-block-head {
+    border-bottom-color: color-mix(in srgb, var(--sims-green-rim) 40%, var(--iw-divider));
+}
+.iw-panel.iw-theme-sims .iw-b-wants > .iw-block-head .iw-label {
+    color: var(--sims-green-ink);
+}
+.iw-panel.iw-theme-sims .iw-b-wants > .iw-block-head .iw-block-icon {
+    border-color: var(--sims-green);
+}
+.iw-panel.iw-theme-sims .iw-b-wants .iw-list,
+.iw-panel.iw-theme-sims .iw-b-fears .iw-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+}
+.iw-panel.iw-theme-sims .iw-b-wants .iw-want {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    margin: 0;
+    border-radius: 16px;
+    background: var(--sims-green-bg);
+    border: 1.5px solid var(--sims-green-rim);
+    box-shadow: 0 2px 0 rgba(56, 168, 50, .16);
+    color: var(--iw-ink);
+}
+.iw-panel.iw-theme-sims .iw-b-wants .iw-want.pinned {
+    border-width: 2px;
+    border-color: var(--sims-green);
+}
+.iw-panel.iw-theme-sims .iw-b-wants .iw-want.done {
+    background: color-mix(in srgb, var(--sims-green-bg) 82%, #cbf2b8);
+    border-color: var(--sims-green);
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-b-wants .iw-want.done {
+    background: #1d3c2e;
+    border-color: #6ce05a;
+}
+.iw-panel.iw-theme-sims .iw-b-wants .iw-want.dropped {
+    opacity: .6;
+    border-style: dashed;
+}
+.iw-panel.iw-theme-sims .iw-si-want {
+    width: 38px !important;
+    height: 38px !important;
+    position: relative;
+    border-radius: 50%;
+    background: var(--si) center / 64% no-repeat, radial-gradient(circle at 35% 30%, #ffffff 0 52%, #dff6d8) !important;
+    box-shadow: 0 0 0 2.5px var(--sims-green), 0 2px 6px rgba(56, 168, 50, .25) !important;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-si-want {
+    background: var(--si) center / 64% no-repeat, radial-gradient(circle at 35% 30%, #244738 0 52%, #173026) !important;
+    box-shadow: 0 0 0 2.5px var(--sims-green), 0 2px 6px rgba(0, 0, 0, .4) !important;
+}
+.iw-panel.iw-theme-sims .iw-si-want::before {
+    content: "";
+    position: absolute;
+    left: -3px;
+    bottom: -2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 2px solid var(--sims-green);
+    box-sizing: border-box;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-si-want::before {
+    background: #1d3a2e;
+}
+.iw-panel.iw-theme-sims .iw-want-text {
+    display: inline;
+    min-width: 0;
+}
+.iw-panel.iw-theme-sims .iw-want-text br,
+.iw-panel.iw-theme-sims .iw-fear-text br {
+    display: none;
+}
+.iw-panel.iw-theme-sims .iw-b-wants .iw-tag {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--sims-green);
+    color: #ffffff;
+}
+.iw-panel.iw-theme-sims .iw-claim {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    margin: 2px 0 0;
+    border-radius: 999px;
+    border: 0;
+    background: linear-gradient(180deg, #54c943, #359e2d);
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 12.5px;
+    box-shadow: 0 2px 0 #267520;
+    cursor: pointer;
+}
+.iw-panel.iw-theme-sims .iw-claim:hover:where(:not(.iw-noanim *)) {
+    filter: brightness(1.06);
+}
+.iw-panel.iw-theme-sims .iw-row-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex: none;
+}
+.iw-panel.iw-theme-sims .iw-row-tools .iw-mini,
+.iw-panel.iw-theme-sims .iw-row-tools .iw-del {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    padding: 0;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* СТРАХИ (Sims 4 — красные / малиновые карточки) */
+.iw-panel.iw-theme-sims .iw-b-fears {
+    border-color: color-mix(in srgb, var(--sims-red-rim) 55%, var(--iw-divider));
+}
+.iw-panel.iw-theme-sims .iw-b-fears > .iw-block-head {
+    border-bottom-color: color-mix(in srgb, var(--sims-red-rim) 40%, var(--iw-divider));
+}
+.iw-panel.iw-theme-sims .iw-b-fears > .iw-block-head .iw-label {
+    color: var(--sims-red-ink);
+}
+.iw-panel.iw-theme-sims .iw-b-fears > .iw-block-head .iw-block-icon {
+    border-color: var(--sims-red);
+}
+.iw-panel.iw-theme-sims .iw-b-fears .iw-fear {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    margin: 0;
+    border-radius: 16px;
+    background: var(--sims-red-bg);
+    border: 1.5px solid var(--sims-red-rim);
+    box-shadow: 0 2px 0 rgba(217, 56, 74, .16);
+    color: var(--iw-ink);
+}
+.iw-panel.iw-theme-sims .iw-b-fears .iw-fear.iw-fs-2 {
+    border-width: 2px;
+    border-color: var(--sims-red);
+}
+.iw-panel.iw-theme-sims .iw-b-fears .iw-fear.iw-fs-3 {
+    border-width: 2px;
+    border-color: #c22236;
+    box-shadow: 0 2px 0 rgba(194, 34, 54, .24), 0 0 0 2px rgba(217, 56, 74, .14);
+}
+.iw-panel.iw-theme-sims .iw-si-fear {
+    width: 38px !important;
+    height: 38px !important;
+    border-radius: 50%;
+    background: var(--si) center / 64% no-repeat, radial-gradient(circle at 35% 30%, #ffffff 0 52%, #fde0e4) !important;
+    box-shadow: 0 0 0 2.5px var(--sims-red), 0 2px 6px rgba(217, 56, 74, .26) !important;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-si-fear {
+    background: var(--si) center / 64% no-repeat, radial-gradient(circle at 35% 30%, #4b2633 0 52%, #311a23) !important;
+    box-shadow: 0 0 0 2.5px var(--sims-red), 0 2px 6px rgba(0, 0, 0, .4) !important;
+}
+.iw-panel.iw-theme-sims .iw-fear-text {
+    display: inline;
+    min-width: 0;
+}
+.iw-panel.iw-theme-sims .iw-fear-power {
+    padding: 2px 8px;
+    margin-left: 5px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1.25;
+    vertical-align: 1px;
+    white-space: nowrap;
+    background: rgba(217, 56, 74, .14);
+    color: var(--sims-red-ink);
+    border: 1px solid rgba(217, 56, 74, .32);
+}
+.iw-panel.iw-theme-sims .iw-fear.iw-fs-2 .iw-fear-power {
+    background: #d9384a;
+    color: #ffffff;
+    border-color: transparent;
+}
+.iw-panel.iw-theme-sims .iw-fear.iw-fs-3 .iw-fear-power {
+    background: #a8182b;
+    color: #ffffff;
+    border-color: transparent;
+}
+.iw-panel.iw-theme-sims .iw-b-fears .iw-tag {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--sims-red);
+    color: #ffffff;
+}
+.iw-panel.iw-theme-sims .iw-fear-cross {
+    background: linear-gradient(180deg, #e05363, #bc2d3e) !important;
+    box-shadow: 0 2px 0 #8a1d2a !important;
+}
+
+/* МЕЧТА ЖИЗНИ (Sims 4 — золотой медальон + шкала этапов) */
+.iw-panel.iw-theme-sims .iw-b-dream {
+    border-color: color-mix(in srgb, var(--sims-gold-rim) 55%, var(--iw-divider));
+}
+.iw-panel.iw-theme-sims .iw-b-dream > .iw-block-head .iw-label {
+    color: var(--sims-gold-ink);
+}
+.iw-panel.iw-theme-sims .iw-b-dream > .iw-block-head .iw-block-icon {
+    border-color: var(--sims-gold);
+}
+.iw-panel.iw-theme-sims .iw-b-dream > .iw-block-head .iw-count {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--sims-gold-bg);
+    color: var(--sims-gold-ink);
+    border: 1.5px solid var(--sims-gold-rim);
+}
+.iw-panel.iw-theme-sims .iw-dream-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px;
+    border-radius: 16px;
+    background: var(--sims-gold-bg);
+    border: 1.5px solid color-mix(in srgb, var(--sims-gold-rim) 65%, transparent);
+    color: var(--iw-ink);
+}
+.iw-panel.iw-theme-sims .iw-si-dream {
+    width: 46px !important;
+    height: 46px !important;
+    flex: none;
+    border-radius: 0 !important;
+    clip-path: polygon(50% 0%, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%);
+    background: var(--si) center / 66% no-repeat, radial-gradient(circle at 35% 28%, #fffdf4 0 42%, #f7dc84) !important;
+    box-shadow: none !important;
+    filter: drop-shadow(0 0 0 #d49612) drop-shadow(0 2px 4px rgba(180, 120, 10, .35));
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-si-dream {
+    background: var(--si) center / 66% no-repeat, radial-gradient(circle at 35% 28%, #5b491c 0 45%, #3b2f12) !important;
+    filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .5));
+}
+.iw-panel.iw-theme-sims .iw-dream-bar {
+    display: block;
+    width: 100%;
+    height: 8px;
+    margin: 10px 0 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--sims-gold-rim) 22%, var(--iw-divider));
+    overflow: hidden;
+}
+.iw-panel.iw-theme-sims .iw-dream-bar > span {
+    display: block;
+    height: 100%;
+    width: var(--dream-pct, 0%);
+    border-radius: 999px;
+    background: linear-gradient(90deg, #f5c644, #58cc4c);
+    transition: width .35s cubic-bezier(.16, 1, .3, 1);
+}
+.iw-panel.iw-theme-sims .iw-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+}
+.iw-panel.iw-theme-sims .iw-steps .iw-step {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 11px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--iw-bg) 55%, var(--iw-block-bg));
+    border: 1px solid var(--iw-divider);
+}
+.iw-panel.iw-theme-sims .iw-steps .iw-step.done {
+    background: var(--sims-green-bg);
+    border-color: var(--sims-green-rim);
+    color: var(--sims-green-ink);
+}
+.iw-panel.iw-theme-sims .iw-steps .iw-star {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--sims-gold-bg);
+    border: 1.5px solid var(--sims-gold-rim);
+    color: var(--sims-gold);
+    font-size: 13px;
+    line-height: 1;
+}
+.iw-panel.iw-theme-sims .iw-steps .iw-step.done .iw-star {
+    background: var(--sims-green);
+    border-color: var(--sims-green);
+    color: #ffffff !important;
+}
+
+/* ЧЕРТЫ, КАРТОЧКИ ПЕРСОНАЖЕЙ И МУДЛЕТЫ (Sims 4) */
+.iw-panel.iw-theme-sims .iw-trait {
+    border-radius: 14px;
+    border: 1.5px solid var(--iw-divider);
+    background: color-mix(in srgb, var(--iw-bg) 45%, var(--iw-block-bg));
+    padding: 5px 10px;
+}
+.iw-panel.iw-theme-sims .iw-trait.iw-k-new { border-color: #3b82d6; background: color-mix(in srgb, #3b82d6 11%, var(--iw-block-bg)); }
+.iw-panel.iw-theme-sims .iw-trait.iw-k-up { border-color: var(--sims-green); background: var(--sims-green-bg); }
+.iw-panel.iw-theme-sims .iw-trait.iw-k-down { border-color: #d98a1c; background: color-mix(in srgb, #f5b942 14%, var(--iw-block-bg)); }
+.iw-panel.iw-theme-sims .iw-si-trait {
+    width: 24px !important;
+    height: 24px !important;
+    border-radius: 0;
+    margin: 0 6px 0 0 !important;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-feel {
+    background: #213550 !important;
+    border: 1px solid #304b6f;
+    border-radius: 14px;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-tab {
+    background: #1b2d45 !important;
+    border: 1.5px solid #2f4b70 !important;
+}
+.iw-panel.iw-theme-sims.iw-dark .iw-tab.on {
+    border-color: #6ce05a !important;
+    box-shadow: 0 0 0 3px rgba(108, 224, 90, .2), 0 8px 18px -10px rgba(0, 0, 0, .65) !important;
+}
+@media (max-width: 560px) {
+    .iw-panel.iw-theme-sims .iw-title { font-size: 17px; padding: 6px 13px; }
+    .iw-panel.iw-theme-sims .iw-b-wants .iw-want,
+    .iw-panel.iw-theme-sims .iw-b-fears .iw-fear {
+        grid-template-columns: 36px minmax(0, 1fr);
+        gap: 9px;
+        padding: 9px 10px;
+    }
+    .iw-panel.iw-theme-sims .iw-si-want,
+    .iw-panel.iw-theme-sims .iw-si-fear {
+        width: 36px !important;
+        height: 36px !important;
+    }
+}
+
+/* =====================================================================
+   ДОСЬЕ 90-х («ЛИЧНОЕ ДЕЛО») — ЧИСТАЯ АРХИВНАЯ ПАПКА + ТЁМНАЯ ВЕРСИЯ (dossier_dark)
+   ===================================================================== */
+.iw-panel.iw-theme-dossier, .iw-toasts.iw-theme-dossier {
+    --iw-bg: #d7c094;
+    --iw-paper: radial-gradient(ellipse 80% 45% at 50% 0%, rgba(255, 250, 232, .38), transparent 68%), linear-gradient(180deg, #dbc59a 0%, #cdb283 100%);
+    --iw-ink: #24201b;
+    --iw-muted: #5d5345;
+    --iw-block-bg: #faf6ed;
+    --iw-block-border: 1px solid rgba(40, 34, 26, .22);
+    --iw-block-radius: 3px;
+    --iw-block-shadow: 0 1px 0 rgba(255, 255, 255, .75) inset, 0 3px 8px -2px rgba(45, 32, 15, .14);
+    --iw-divider: rgba(40, 34, 26, .18);
+    --iw-label-size: 13px;
+    --iw-sub-size: 16.5px;
+    --iw-text-size: 14px;
+    --dz-card: #f3ede0;
+    --dz-red: #b3262d;
+    --dz-blue: #234b7a;
+    --dz-olive: #486132;
+    --dz-ochre: #8a5d14;
+    --dz-ink: #24201b;
+    --dz-pencil: #5d5345;
+}
+.iw-panel.iw-theme-dossier .iw-title {
+    border: 2.5px solid var(--dz-red);
+    border-radius: 3px;
+    padding: 5px 12px;
+    font-size: 19px;
+    letter-spacing: .06em;
+    color: var(--dz-red);
+    background: rgba(250, 246, 237, .55);
+    transform: rotate(-1deg);
+    opacity: 1;
+}
+.iw-panel.iw-theme-dossier .iw-block {
+    box-shadow: inset 0 3px 0 #3d3730, 0 3px 8px -2px rgba(45, 32, 15, .14);
+    border-radius: 3px;
+    border: 1px solid rgba(40, 34, 26, .22);
+    background: var(--iw-block-bg);
+}
+.iw-panel.iw-theme-dossier .iw-b-wants { box-shadow: inset 0 3px 0 var(--dz-blue), 0 3px 8px -2px rgba(45, 32, 15, .14); }
+.iw-panel.iw-theme-dossier .iw-b-fears { box-shadow: inset 0 3px 0 var(--dz-red), 0 3px 8px -2px rgba(45, 32, 15, .14); }
+.iw-panel.iw-theme-dossier .iw-b-dream { box-shadow: inset 0 3px 0 var(--dz-ochre), 0 3px 8px -2px rgba(45, 32, 15, .14); }
+.iw-panel.iw-theme-dossier :is(.iw-b-traits, .iw-b-persona, .iw-b-life) { box-shadow: inset 0 3px 0 var(--dz-olive), 0 3px 8px -2px rgba(45, 32, 15, .14); }
+.iw-panel.iw-theme-dossier .iw-b-impression { box-shadow: inset 0 3px 0 var(--dz-red), 0 3px 8px -2px rgba(45, 32, 15, .14); }
+.iw-panel.iw-theme-dossier .iw-block-head {
+    padding-bottom: 9px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--iw-divider);
+}
+.iw-panel.iw-theme-dossier .iw-block-icon {
+    width: 26px;
+    height: 26px;
+    border-radius: 3px;
+    background: #2c2721;
+    color: #faf6ed;
+}
+.iw-panel.iw-theme-dossier .iw-b-wants .iw-block-icon { background: var(--dz-blue); }
+.iw-panel.iw-theme-dossier .iw-b-fears .iw-block-icon { background: var(--dz-red); }
+.iw-panel.iw-theme-dossier .iw-b-dream .iw-block-icon { background: var(--dz-ochre); }
+.iw-panel.iw-theme-dossier :is(.iw-b-traits, .iw-b-persona, .iw-b-life) .iw-block-icon { background: var(--dz-olive); }
+.iw-panel.iw-theme-dossier .iw-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .09em;
+}
+.iw-panel.iw-theme-dossier .iw-tabs > .iw-tab {
+    position: relative;
+    border-radius: 3px;
+    background: #faf6ed;
+    border: 1px solid rgba(40, 34, 26, .24);
+    box-shadow: 0 2px 6px rgba(45, 32, 15, .14);
+    padding: 9px 9px 12px;
+}
+.iw-panel.iw-theme-dossier .iw-tabs > .iw-tab::after {
+    content: "";
+    position: absolute;
+    top: -6px;
+    right: 10px;
+    width: 8px;
+    height: 18px;
+    border: 1.5px solid #8a8378;
+    border-radius: 999px;
+    background: transparent;
+    pointer-events: none;
+}
+.iw-panel.iw-theme-dossier .iw-tabs > .iw-tab.on {
+    border-color: var(--dz-red);
+    box-shadow: 0 0 0 1.5px var(--dz-red), 0 4px 10px rgba(45, 32, 15, .18);
+}
+.iw-panel.iw-theme-dossier .iw-want {
+    padding: 8px 10px;
+    margin-bottom: 6px;
+    background: #f1f5fa;
+    border: 1px solid rgba(35, 75, 122, .22);
+    border-radius: 2px;
+}
+.iw-panel.iw-theme-dossier .iw-fear {
+    padding: 8px 10px;
+    margin-bottom: 6px;
+    background: #fbf1f1;
+    border: 1px solid rgba(179, 38, 45, .24);
+    border-radius: 2px;
+}
+.iw-panel.iw-theme-dossier .iw-steps .iw-step {
+    padding: 7px 10px;
+    margin-bottom: 5px;
+    background: #fbf6ea;
+    border: 1px solid rgba(138, 93, 20, .24);
+    border-radius: 2px;
+}
+.iw-panel.iw-theme-dossier :is(.iw-act, .iw-btn, .iw-book-go, select.iw-select) {
+    min-height: 34px;
+    border-radius: 2px;
+}
+.iw-panel.iw-theme-dossier .iw-life-row {
+    align-items: center;
+    gap: 8px;
+}
+
+/* Ночной детективный стол — dossier_dark */
+.iw-panel.iw-theme-dossier.iw-dark, .iw-toasts.iw-theme-dossier.iw-dark {
+    --iw-bg: #161411;
+    --iw-paper: radial-gradient(ellipse 75% 45% at 50% 0%, rgba(229, 184, 92, .08), transparent 65%), linear-gradient(180deg, #1b1814 0%, #14120f 100%);
+    --iw-ink: #eee6d8;
+    --iw-muted: #b0a493;
+    --iw-title-color: #ef5b5b;
+    --iw-scribble: #ef5b5b;
+    --iw-label-color: #e9dfd0;
+    --iw-wants: #74a8e8;
+    --iw-fears: #ef5b5b;
+    --iw-dream: #e5b85c;
+    --iw-traits: #8ec06c;
+    --iw-hl-good: rgba(116, 168, 232, .18);
+    --iw-hl-bad: rgba(239, 91, 91, .2);
+    --iw-hl-mid: rgba(238, 230, 216, .1);
+    --iw-hl-main: rgba(229, 184, 92, .28);
+    --iw-block-bg: #211e1a;
+    --iw-block-border: 1px solid rgba(235, 220, 195, .15);
+    --iw-block-shadow: 0 4px 12px -4px rgba(0, 0, 0, .55);
+    --iw-divider: rgba(235, 220, 195, .14);
+    --iw-note-bg: #25211c;
+    --iw-note-ink: #eee6d8;
+    --iw-bar-border: 1px solid rgba(235, 220, 195, .28);
+    --iw-bar-bg: #181612;
+    --iw-sticker-bg: #26221d;
+    --iw-sticker-border: 1px solid rgba(235, 220, 195, .24);
+    --iw-new-ink: #ef5b5b;
+    --iw-chip-ink: #eee6d8;
+    --iw-chip-on: rgba(229, 184, 92, .3);
+    --iw-shell: #0d0c0a;
+    --iw-feel-bg: #292520;
+    --iw-scroll-thumb: #594f42;
+    --iw-scroll-hover: #ef5b5b;
+    --iw-scroll-track: rgba(235, 220, 195, .07);
+    --dz-paper: #211e1a;
+    --dz-card: #292520;
+    --dz-ink: #eee6d8;
+    --dz-pencil: #b0a493;
+    --dz-red: #ef5b5b;
+    --dz-blue: #74a8e8;
+    --dz-olive: #8ec06c;
+    --dz-ochre: #e5b85c;
+    --dz-brass: #e5b85c;
+    --rel-rose: #f08ca4;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-book {
+    text-shadow: none;
+}
+/* КРИТИЧНО: mix-blend-mode: multiply на тёмном фоне делает штамп чёрным и невидимым */
+.iw-panel.iw-theme-dossier.iw-dark .iw-title,
+.iw-panel.iw-theme-dossier.iw-dark .iw-shop-sticker {
+    mix-blend-mode: normal !important;
+    background: rgba(239, 91, 91, .12);
+    border-color: #ef5b5b;
+    color: #ff7e7e;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-block {
+    background: #211e1a;
+    border-color: rgba(235, 220, 195, .14);
+    box-shadow: inset 0 3px 0 #5b5246, 0 4px 12px -4px rgba(0, 0, 0, .5);
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-b-wants { box-shadow: inset 0 3px 0 #74a8e8, 0 4px 12px -4px rgba(0, 0, 0, .5); }
+.iw-panel.iw-theme-dossier.iw-dark .iw-b-fears { box-shadow: inset 0 3px 0 #ef5b5b, 0 4px 12px -4px rgba(0, 0, 0, .5); }
+.iw-panel.iw-theme-dossier.iw-dark .iw-b-dream { box-shadow: inset 0 3px 0 #e5b85c, 0 4px 12px -4px rgba(0, 0, 0, .5); }
+.iw-panel.iw-theme-dossier.iw-dark :is(.iw-b-traits, .iw-b-persona, .iw-b-life) { box-shadow: inset 0 3px 0 #8ec06c, 0 4px 12px -4px rgba(0, 0, 0, .5); }
+.iw-panel.iw-theme-dossier.iw-dark .iw-b-impression {
+    background: #24201b repeating-linear-gradient(transparent 0 25px, rgba(116, 168, 232, .1) 25px 26px);
+    box-shadow: inset 0 3px 0 #ef5b5b, 0 4px 12px -4px rgba(0, 0, 0, .5);
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-block-icon {
+    background: #3a342c;
+    color: #eee6d8;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-b-wants .iw-block-icon { background: #26486e; color: #b7d7ff; }
+.iw-panel.iw-theme-dossier.iw-dark .iw-b-fears .iw-block-icon { background: #5e2428; color: #ffb0b5; }
+.iw-panel.iw-theme-dossier.iw-dark .iw-b-dream .iw-block-icon { background: #57441b; color: #ffe09a; }
+.iw-panel.iw-theme-dossier.iw-dark :is(.iw-b-traits, .iw-b-persona, .iw-b-life) .iw-block-icon { background: #314526; color: #c7ebb0; }
+.iw-panel.iw-theme-dossier.iw-dark .iw-want {
+    background: #1d2633;
+    border-color: rgba(116, 168, 232, .3);
+    color: #eee6d8;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-fear {
+    background: #2f1e20;
+    border-color: rgba(239, 91, 91, .34);
+    color: #eee6d8;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-steps .iw-step {
+    background: #2c261b;
+    border-color: rgba(229, 184, 92, .28);
+    color: #eee6d8;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-tabs > .iw-tab {
+    background: #25211c;
+    border-color: rgba(235, 220, 195, .2);
+    box-shadow: 0 4px 12px -4px rgba(0, 0, 0, .55);
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-tabs > .iw-tab::after {
+    border-color: #a69c8e;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-tabs > .iw-tab.on {
+    border-color: #ef5b5b;
+    box-shadow: 0 0 0 1.5px #ef5b5b, 0 6px 14px -4px rgba(0, 0, 0, .65);
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-tab .iw-photo {
+    box-shadow: 0 0 0 2px #eee6d8, 0 0 0 3px rgba(0, 0, 0, .4);
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-tab-name { color: #eee6d8; }
+.iw-panel.iw-theme-dossier.iw-dark .iw-tab.on .iw-tab-name { color: #ff8585; }
+.iw-panel.iw-theme-dossier.iw-dark :is(.iw-act, .iw-tool, .iw-wallet > summary, .iw-back, .iw-btn, .iw-buy, .iw-mini, .iw-more > summary, .iw-mod, .iw-theme-card, .iw-lang-opt, .iw-book-go, .iw-vol-toggle) {
+    background: #292520;
+    color: #eee6d8;
+    border-color: rgba(235, 220, 195, .26);
+    box-shadow: 0 2px 0 rgba(0, 0, 0, .45);
+}
+.iw-panel.iw-theme-dossier.iw-dark :is(.iw-act, .iw-tool, .iw-back, .iw-btn, .iw-buy, .iw-book-go):hover:where(:not(.iw-noanim *)):not(:disabled) {
+    background: #353028;
+    border-color: #e5b85c;
+}
+.iw-panel.iw-theme-dossier.iw-dark :is(.iw-act-all, .iw-book-go) {
+    background: #b3262d;
+    border-color: #ef5b5b;
+    color: #fff6f6;
+}
+.iw-panel.iw-theme-dossier.iw-dark :is(.iw-act-all, .iw-book-go):hover:where(:not(.iw-noanim *)):not(:disabled) {
+    background: #c9333b;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-npc-sticker {
+    background: #25211c;
+    border-color: rgba(235, 220, 195, .22);
+    box-shadow: inset 0 3px 0 #ef5b5b, 0 4px 10px -4px rgba(0, 0, 0, .55);
+    color: #eee6d8;
+}
+.iw-panel.iw-theme-dossier.iw-dark :is(.iw-npc, .iw-dossier .iw-whois, .iw-feels .iw-feel, .iw-chem, .iw-attr-row, .iw-note, .iw-live-card, .iw-clock-sheet, .iw-modal) {
+    background: #26221d;
+    border-color: rgba(235, 220, 195, .18);
+    color: #eee6d8;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-feels .iw-feel[class*="iw-face-"] {
+    background: #292520;
+    border-color: rgba(235, 220, 195, .15);
+    box-shadow: inset 4px 0 0 var(--fk-bg, #e5b85c);
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-feels .iw-feel[class*="iw-face-"] .iw-feel-name {
+    color: color-mix(in srgb, var(--fk-bg, #eee6d8) 78%, #ffffff);
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-feels .iw-feel[class*="iw-face-"] .iw-feel-power {
+    color: color-mix(in srgb, var(--fk-bg, #eee6d8) 82%, #ffffff);
+    border-color: color-mix(in srgb, var(--fk-bg, #eee6d8) 55%, transparent);
+    background: transparent;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-feels .iw-feel[class*="iw-face-"] .iw-feel-meter > span {
+    background: var(--fk-bg, #e5b85c);
+}
+.iw-panel.iw-theme-dossier.iw-dark [class*="iw-face-"] {
+    --face-bg: color-mix(in srgb, var(--fk-bg, #ffe27a) 88%, #f2e8d5);
+    --face-bg2: color-mix(in srgb, var(--fk-bg2, var(--fk-bg, #ffe27a)) 82%, #e8dcc6);
+    --face-ink: var(--fk-ink, #3b2f22);
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-face-ico {
+    color: var(--fk-ink, #3b2f22) !important;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-mood-word .iw-hl { color: #f6efe2; }
+.iw-panel.iw-theme-dossier.iw-dark .iw-attr-chip {
+    background: #1c1916;
+    color: var(--attr);
+    border-color: color-mix(in srgb, var(--attr) 55%, transparent);
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-b-showcase :is(.iw-rewards > li.iw-reward, .iw-rewards > li.iw-case-card, .iw-case-tile) {
+    background: #28241f !important;
+    border-color: rgba(235, 220, 195, .16) !important;
+    color: #eee6d8;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-case-card-pic {
+    background: #1c1916;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-divider {
+    background: repeating-linear-gradient(rgba(235, 220, 195, .45) 0 6px, transparent 6px 11px);
+}
+.iw-panel.iw-theme-dossier.iw-dark :is(input, select, textarea) {
+    background: #1b1814;
+    color: #eee6d8;
+    border-color: rgba(235, 220, 195, .26);
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-toast-card,
+.iw-toasts.iw-theme-dossier.iw-dark .iw-toast-card {
+    background: #24201b;
+    color: #eee6d8;
+    border-color: rgba(235, 220, 195, .22);
+    border-left: 4px solid #ef5b5b;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-stop {
+    border-color: #ef5b5b;
+    color: #ff9c9c;
+    background: rgba(239, 91, 91, .16);
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-sign-nick {
+    color: #e5b85c !important;
+}
+.iw-panel.iw-theme-dossier.iw-dark :is(.iw-rk-collect, .iw-rg-collect) { --rk: #74a8e8; --rk-bg: #1e2c3e; }
+.iw-panel.iw-theme-dossier.iw-dark :is(.iw-rk-gift, .iw-rg-gift) { --rk: #ef5b5b; --rk-bg: #362022; }
+.iw-panel.iw-theme-dossier.iw-dark :is(.iw-rk-buff, .iw-rg-buff) { --rk: #8ec06c; --rk-bg: #263320; }
+.iw-panel.iw-theme-dossier.iw-dark :is(.iw-rk-event, .iw-rg-event) { --rk: #e5b85c; --rk-bg: #362b19; }
+.iw-panel.iw-theme-dossier.iw-dark .iw-rg-ach { --rk: #e5b85c; --rk-bg: #362b19; }
+.iw-panel.iw-theme-dossier.iw-dark .iw-persona-code { color: #161411 !important; }
+.iw-panel.iw-theme-dossier .iw-tabs > .iw-tab > .iw-tape {
+    display: none;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-b-life .iw-life-row :is(select, .iw-lock) {
+    background: #1b1814;
+    color: #eee6d8;
+    border-color: rgba(235, 220, 195, .26);
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-theme-dnb.on {
+    background: #ef5b5b !important;
+    color: #161411 !important;
+    border-color: #ff8e8e !important;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-theme-dnb.on svg,
+.iw-panel.iw-theme-dossier.iw-dark .iw-theme-dnb.on .iw-ico {
+    color: #161411 !important;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-steps .iw-star {
+    color: #e5b85c !important;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-steps .iw-step.done .iw-star {
+    color: #8ec06c !important;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-want .iw-box {
+    border-color: #74a8e8 !important;
+    color: #74a8e8 !important;
+}
+.iw-panel.iw-theme-dossier.iw-dark .iw-fear .iw-fear-mark {
+    color: #ef5b5b !important;
+}
+.iw-panel.iw-theme-sims .iw-si-want::before {
+    left: -2px;
+    bottom: -2px;
+    width: 9px;
+    height: 9px;
+}
+
+/* =====================================================================
+   DESKTOP GUARD: КРУГЛАЯ КНОПКА ЛАВКИ (.iw-shop-tool) ТОЛЬКО НА МОБИЛКЕ
+   ===================================================================== */
+@media (min-width: 761px) {
+    .iw-panel .iw-head .iw-shop-tool {
+        display: none !important;
+    }
+}
+
+/* =====================================================================
+   ТЕСТ ЗВУКОВ В МЕНЮ ЗВУКА ШАПКИ (.iw-snd-test)
+   ===================================================================== */
+.iw-panel .iw-vol-menu {
+    width: 214px;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+}
+.iw-panel .iw-vol-menu:has(.iw-snd-test[open]) {
+    width: min(334px, calc(100vw - 24px));
+}
+.iw-panel .iw-snd-test {
+    border-top: 1px solid var(--iw-divider, rgba(128, 128, 128, .28));
+    margin-top: 2px;
+    padding-top: 6px;
+}
+.iw-panel .iw-snd-test-sum {
+    list-style: none;
+    width: 100%;
+    box-sizing: border-box;
+    justify-content: flex-start;
+    background: color-mix(in srgb, var(--iw-ink) 6%, transparent);
+    border-color: color-mix(in srgb, var(--iw-ink) 32%, transparent);
+    font-size: 13px;
+}
+.iw-panel .iw-snd-test-sum::-webkit-details-marker {
+    display: none;
+}
+.iw-panel .iw-snd-test-sum .iw-snd-chev {
+    margin-left: auto;
+    display: inline-flex;
+    transition: transform .16s ease;
+}
+.iw-panel .iw-snd-test[open] .iw-snd-test-sum .iw-snd-chev {
+    transform: rotate(180deg);
+}
+.iw-panel .iw-snd-test-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    margin-top: 7px;
+    max-height: min(300px, 50dvh);
+    overflow-y: auto;
+    padding-right: 2px;
+}
+@media (max-width: 340px) {
+    .iw-panel .iw-snd-test-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.iw-panel .iw-vol-snd {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 29px;
+    padding: 4px 7px;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, var(--iw-ink) 22%, transparent);
+    background: color-mix(in srgb, var(--iw-ink) 5%, var(--iw-block-bg, transparent));
+    color: var(--iw-ink);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.15;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+    min-width: 0;
+}
+.iw-panel .iw-vol-snd > span:last-child {
+    min-width: 0;
+    overflow-wrap: break-word;
+}
+.iw-panel .iw-vol-snd-play {
+    flex: none;
+    font-size: 9px;
+    opacity: .72;
+}
+.iw-panel .iw-vol-snd:hover,
+.iw-panel .iw-vol-snd:focus-visible {
+    border-color: var(--iw-label-color, var(--iw-ink));
+    background: color-mix(in srgb, var(--iw-label-color, var(--iw-ink)) 14%, var(--iw-block-bg, transparent));
+    outline: none;
+}
+.iw-panel .iw-vol-snd.is-playing {
+    border-color: var(--iw-label-color, var(--iw-ink));
+    background: color-mix(in srgb, var(--iw-label-color, var(--iw-ink)) 22%, var(--iw-block-bg, transparent));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--iw-label-color, var(--iw-ink)) 35%, transparent);
+}
+.iw-panel .iw-vol-snd.is-playing .iw-vol-snd-play {
+    opacity: 1;
+    color: var(--iw-label-color, var(--iw-ink));
+}
+.iw-panel:is(.iw-theme-cyber, .iw-theme-dossier, .iw-theme-grid) .iw-vol-snd {
+    border-radius: 2px;
+}
+
+/* =====================================================================
+   МЕМЫ: КНОПКА УДАЛЕНИЯ В .iw-meme-meta (НЕ ПЕРЕКРЫВАЕТ УГОЛ МЕМА)
+   ===================================================================== */
+.iw-panel .iw-meme-meta {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+}
+.iw-panel .iw-meme-meta .iw-meme-del {
+    position: static;
+    top: auto;
+    right: auto;
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border-radius: 50%;
+    border: 1.5px solid color-mix(in srgb, var(--iw-ink) 32%, transparent);
+    background: color-mix(in srgb, var(--iw-block-bg, #fff) 72%, transparent);
+    color: var(--iw-ink);
+    opacity: .75;
+    box-shadow: none;
+    transform: none;
+    cursor: pointer;
+}
+.iw-panel .iw-meme-meta .iw-meme-del:hover,
+.iw-panel .iw-meme-meta .iw-meme-del:focus-visible {
+    opacity: 1;
+    border-color: var(--iw-fears, var(--iw-ink));
+    color: var(--iw-fears, var(--iw-ink));
+    outline: none;
+}
+
+/* =====================================================================
+   ЧЕРТЫ ХАРАКТЕРА: КОМПАКТНО КАК «ПРИВЛЕКАЕТ И ОТТАЛКИВАЕТ» ВО ВСЕХ ТЕМАХ
+   ===================================================================== */
+.iw-panel .iw-b-traits .iw-trait-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+.iw-panel .iw-trait-row {
+    --tr-accent: var(--iw-traits, var(--iw-label-color, var(--iw-ink)));
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin: 0;
+    padding: 9px 11px 10px;
+    border-radius: 10px;
+    border: 1.5px solid color-mix(in srgb, var(--tr-accent) 34%, var(--iw-divider));
+    background: color-mix(in srgb, var(--tr-accent) 6%, transparent);
+    min-width: 0;
+}
+.iw-panel .iw-trait-row-gained {
+    --tr-accent: var(--iw-gained, #b0569a);
+}
+.iw-panel .iw-trait-row-gained.is-empty {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 10px;
+    padding: 6px 11px;
+}
+.iw-panel .iw-trait-cap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 7px;
+    line-height: 1.2;
+}
+.iw-panel .iw-trait-cap-title {
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--tr-accent) 82%, var(--iw-ink));
+}
+.iw-panel .iw-trait-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: color-mix(in srgb, var(--tr-accent) 18%, transparent);
+    color: color-mix(in srgb, var(--tr-accent) 88%, var(--iw-ink));
+}
+.iw-panel .iw-trait-cap-hint {
+    font-size: 11.5px;
+    color: var(--iw-muted);
+}
+.iw-panel .iw-trait-row > .iw-traits,
+.iw-panel .iw-trait-row > .iw-group-empty {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+}
+.iw-panel .iw-b-traits .iw-traits {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px 7px;
+    padding-top: 0;
+    width: 100%;
+}
+.iw-panel .iw-b-traits .iw-traits > .iw-trait,
+.iw-panel .iw-b-traits .iw-traits > .iw-trait.iw-acquired {
+    display: inline-flex !important;
+    flex-direction: column;
+    flex: 0 1 auto !important;
+    width: auto !important;
+    max-width: 100% !important;
+    box-sizing: border-box;
+    margin: 0 !important;
+    padding: 3px 6px 3px 10px !important;
+    border-radius: var(--iw-tr-r, 999px) !important;
+    clip-path: none !important;
+    transform: none !important;
+    border: 1.5px solid color-mix(in srgb, var(--iw-traits) 46%, var(--iw-divider)) !important;
+    background: color-mix(in srgb, var(--iw-traits) 11%, var(--iw-block-bg, transparent)) !important;
+    box-shadow: none !important;
+    color: var(--iw-ink);
+}
+.iw-panel .iw-b-traits .iw-traits > .iw-trait::before,
+.iw-panel .iw-b-traits .iw-traits > .iw-trait::after {
+    display: none !important;
+}
+.iw-panel .iw-b-traits .iw-traits > .iw-trait.iw-acquired,
+.iw-panel .iw-b-traits .iw-traits > .iw-trait.iw-k-new {
+    border-color: color-mix(in srgb, var(--iw-gained) 68%, transparent) !important;
+    background: color-mix(in srgb, var(--iw-gained) 16%, var(--iw-block-bg, transparent)) !important;
+    color: color-mix(in srgb, var(--iw-gained) 74%, var(--iw-ink)) !important;
+}
+.iw-panel .iw-b-traits .iw-traits > .iw-trait.iw-k-up {
+    border-color: color-mix(in srgb, #2e9e56 68%, transparent) !important;
+    background: color-mix(in srgb, #2e9e56 14%, var(--iw-block-bg, transparent)) !important;
+}
+.iw-panel .iw-b-traits .iw-traits > .iw-trait.iw-k-down {
+    border-color: color-mix(in srgb, #d4891c 62%, transparent) !important;
+    background: color-mix(in srgb, #d4891c 12%, var(--iw-block-bg, transparent)) !important;
+    opacity: .84;
+}
+.iw-panel .iw-b-traits .iw-traits > .iw-trait.iw-k-gone {
+    border-style: dashed !important;
+    opacity: .68;
+}
+.iw-panel .iw-b-traits .iw-trait-head {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+}
+.iw-panel .iw-b-traits .iw-trait-det {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.iw-panel .iw-b-traits .iw-trait-name {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+    color: inherit;
+    text-decoration: none;
+}
+.iw-panel .iw-b-traits .iw-trait-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.iw-panel .iw-b-traits .iw-trait.iw-k-down .iw-trait-label {
+    text-decoration: line-through;
+    text-decoration-thickness: 1.2px;
+}
+.iw-panel .iw-b-traits .iw-si-trait {
+    width: 18px !important;
+    height: 18px !important;
+    margin: 0 2px 0 0 !important;
+    flex: none;
+}
+.iw-panel .iw-b-traits .iw-trait-mark,
+.iw-panel .iw-b-traits .iw-trait-kept {
+    margin: 0;
+    padding: 0 5px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.45;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    flex: none;
+    white-space: nowrap;
+}
+.iw-panel .iw-b-traits .iw-trait-chev {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    opacity: .6;
+    flex: none;
+    transition: transform .15s ease;
+}
+.iw-panel .iw-b-traits .iw-trait-det[open] .iw-trait-chev {
+    transform: rotate(180deg);
+    opacity: .95;
+}
+.iw-panel .iw-b-traits .iw-trait-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin: 0;
+    flex: none;
+}
+.iw-panel .iw-b-traits .iw-trait-tools :is(.iw-del, .iw-trait-tool) {
+    position: static;
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    padding: 0;
+    border-radius: 50%;
+    opacity: .55;
+    box-shadow: none;
+}
+.iw-panel .iw-b-traits .iw-trait:hover .iw-trait-tools :is(.iw-del, .iw-trait-tool),
+.iw-panel .iw-b-traits .iw-trait-tools :is(.iw-del, .iw-trait-tool):focus-visible {
+    opacity: 1;
+}
+.iw-panel .iw-b-traits .iw-traits > .iw-trait:has(.iw-trait-det[open]) {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    padding: 7px 10px 9px 12px !important;
+    border-radius: var(--iw-tr-open-r, 12px) !important;
+}
+.iw-panel .iw-b-traits .iw-trait:has(.iw-trait-det[open]) .iw-trait-head {
+    display: flex;
+    width: 100%;
+    align-items: flex-start;
+}
+.iw-panel .iw-b-traits .iw-trait:has(.iw-trait-det[open]) .iw-trait-name {
+    white-space: normal;
+    flex-wrap: wrap;
+    overflow-wrap: break-word;
+}
+.iw-panel .iw-b-traits .iw-trait:has(.iw-trait-det[open]) .iw-trait-label {
+    overflow: visible;
+    text-overflow: clip;
+}
+.iw-panel .iw-b-traits .iw-trait-more {
+    display: block;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed color-mix(in srgb, currentColor 24%, transparent);
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--iw-ink);
+    white-space: normal;
+    overflow-wrap: break-word;
+}
+.iw-panel .iw-b-traits .iw-trait-more p {
+    margin: 0 0 4px;
+}
+.iw-panel .iw-b-traits .iw-trait-more p:last-child {
+    margin-bottom: 0;
+}
+.iw-panel .iw-b-traits .iw-trait-left {
+    margin-top: 3px;
+    font-size: 11px;
+    color: var(--iw-muted);
+}
+/* Угловатые темы сохраняют свою геометрию для черт */
+.iw-panel:is(.iw-theme-cyber, .iw-theme-dossier, .iw-theme-grid, .iw-theme-china, .iw-theme-medieval, .iw-theme-nav) .iw-trait-row {
+    border-radius: 3px;
+}
+.iw-panel:is(.iw-theme-cyber, .iw-theme-dossier, .iw-theme-grid, .iw-theme-china, .iw-theme-medieval, .iw-theme-nav) {
+    --iw-tr-r: 3px;
+    --iw-tr-open-r: 4px;
+}
+.iw-panel:is(.iw-theme-cyber, .iw-theme-dossier, .iw-theme-grid, .iw-theme-china, .iw-theme-medieval, .iw-theme-nav) .iw-b-traits :is(.iw-trait-mark, .iw-trait-kept) {
+    border-radius: 2px;
+}
+.iw-panel.iw-dark .iw-b-traits .iw-traits > .iw-trait.iw-acquired,
+.iw-panel.iw-dark .iw-b-traits .iw-traits > .iw-trait.iw-k-new {
+    color: color-mix(in srgb, var(--iw-gained) 82%, #ffffff) !important;
+}
+.iw-panel.iw-theme-sims.iw-dark {
+    --iw-gained: #b89cff;
+}
+.iw-panel.iw-theme-dossier.iw-dark {
+    --iw-gained: #e5a096;
+}
+.iw-panel.iw-theme-cyber {
+    --iw-gained: #ff69e8;
+}
+@media (max-width: 560px) {
+    .iw-panel .iw-b-traits .iw-trait-name {
+        font-size: 12.5px;
+    }
+    .iw-panel .iw-b-traits .iw-trait-row {
+        padding: 8px 9px 9px;
+    }
+}
+
+/* =====================================================================
+   SIMS 4: УБИРАЕМ ОРАНЖЕВЫЕ ПОДСВЕТКИ И ВРАЩАЮЩИЕСЯ ПЛАМБОБЫ ПО НАСТРОЕНИЮ
+   ===================================================================== */
+.iw-tab-pb {
+    display: none;
+}
+.iw-panel.iw-theme-sims .iw-tab .iw-photo-wrap::before {
+    display: none !important;
+}
+.iw-panel.iw-theme-sims .iw-tab .iw-tab-pb {
+    display: block;
+    position: absolute;
+    left: 50%;
+    top: -17px;
+    width: 14px;
+    height: 24px;
+    transform: translateX(-50%);
+    z-index: 4;
+    pointer-events: none;
+    filter: drop-shadow(0 2px 4px var(--pb-glow, rgba(84, 214, 58, .55)));
+}
+.iw-panel.iw-theme-sims .iw-tab .iw-tab-pb-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform-origin: 50% 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .iw-panel.iw-theme-sims:not(.iw-noanim) .iw-tab .iw-tab-pb-svg {
+        animation: iw-pb-spin 4.2s ease-in-out infinite;
+    }
+}
+@keyframes iw-pb-spin {
+    0%, 100% { transform: translateY(0) rotateY(0deg); }
+    25% { transform: translateY(-2px) rotateY(32deg); }
+    50% { transform: translateY(-3px) rotateY(0deg); }
+    75% { transform: translateY(-1px) rotateY(-32deg); }
+}
+
+/* Палитры пламбобов по эмоциям Sims 4 */
+.iw-pb-joy, .iw-pb-calm, .iw-pb-grateful, .iw-pb-neutral {
+    --pb-1: #c6ff5e; --pb-2: #76ef34; --pb-3: #35b617; --pb-4: #6ee22c; --pb-5: #42bf1a; --pb-6: #1c7e0d; --pb-stroke: #16680a; --pb-glow: rgba(84, 214, 58, .55);
+}
+.iw-pb-energized, .iw-pb-excited {
+    --pb-1: #ecff85; --pb-2: #a8f52e; --pb-3: #61b30d; --pb-4: #99e620; --pb-5: #72c410; --pb-6: #3d7506; --pb-stroke: #326005; --pb-glow: rgba(168, 245, 46, .58);
+}
+.iw-pb-flirty, .iw-pb-love, .iw-pb-desire {
+    --pb-1: #ffc7e5; --pb-2: #ff69b4; --pb-3: #d9267d; --pb-4: #ff5ca8; --pb-5: #e62e84; --pb-6: #9c1456; --pb-stroke: #820e46; --pb-glow: rgba(255, 92, 168, .58);
+}
+.iw-pb-inspired, .iw-pb-curious, .iw-pb-hope {
+    --pb-1: #b8fbff; --pb-2: #3be0f2; --pb-3: #109db0; --pb-4: #2cd4e6; --pb-5: #17acc0; --pb-6: #096978; --pb-stroke: #075461; --pb-glow: rgba(47, 217, 235, .58);
+}
+.iw-pb-focus {
+    --pb-1: #d4c7ff; --pb-2: #8a6eff; --pb-3: #5232d4; --pb-4: #7b5cf5; --pb-5: #5a38db; --pb-6: #331999; --pb-stroke: #2a1480; --pb-glow: rgba(126, 92, 255, .58);
+}
+.iw-pb-playful {
+    --pb-1: #f7c7ff; --pb-2: #df69ff; --pb-3: #a626cc; --pb-4: #d65cff; --pb-5: #b434db; --pb-6: #6f148c; --pb-stroke: #5b0f73; --pb-glow: rgba(214, 92, 255, .55);
+}
+.iw-pb-confident, .iw-pb-pride {
+    --pb-1: #fff0a8; --pb-2: #ffc436; --pb-3: #d4860a; --pb-4: #ffb626; --pb-5: #de8e0d; --pb-6: #965b04; --pb-stroke: #7a4902; --pb-glow: rgba(255, 196, 54, .58);
+}
+.iw-pb-shy {
+    --pb-1: #fff8b8; --pb-2: #ffe548; --pb-3: #cfb00c; --pb-4: #ffdc2e; --pb-5: #e0bd10; --pb-6: #9c7e04; --pb-stroke: #7d6402; --pb-glow: rgba(255, 224, 51, .52);
+}
+.iw-pb-uncomfortable, .iw-pb-anxious, .iw-pb-tired, .iw-pb-bored {
+    --pb-1: #ffd8ad; --pb-2: #ff9436; --pb-3: #cf590a; --pb-4: #ff8524; --pb-5: #d9620d; --pb-6: #8f3904; --pb-stroke: #732c02; --pb-glow: rgba(255, 136, 38, .55);
+}
+.iw-pb-sad, .iw-pb-melancholy, .iw-pb-hurt, .iw-pb-guilt {
+    --pb-1: #bddcff; --pb-2: #4c96ff; --pb-3: #1f60cf; --pb-4: #3d8bff; --pb-5: #2368de; --pb-6: #0e3f96; --pb-stroke: #0b327a; --pb-glow: rgba(61, 139, 255, .58);
+}
+.iw-pb-angry, .iw-pb-irritated, .iw-pb-envy, .iw-pb-disgust, .iw-pb-contempt {
+    --pb-1: #ffb3ba; --pb-2: #ff4454; --pb-3: #c71a29; --pb-4: #f23545; --pb-5: #cc1e2d; --pb-6: #820c16; --pb-stroke: #690811; --pb-glow: rgba(255, 56, 72, .6);
+}
+.iw-pb-fear, .iw-pb-suspicious, .iw-pb-surprise {
+    --pb-1: #e4c7ff; --pb-2: #a85cff; --pb-3: #6c22cc; --pb-4: #994df5; --pb-5: #772bd6; --pb-6: #45108c; --pb-stroke: #370b73; --pb-glow: rgba(157, 77, 255, .58);
+}
+.iw-pb-dazed, .iw-pb-confused {
+    --pb-1: #e3e8ff; --pb-2: #9db0ff; --pb-3: #5b72d4; --pb-4: #8ea3fc; --pb-5: #667de0; --pb-6: #394ba6; --pb-stroke: #2c3b85; --pb-glow: rgba(148, 168, 255, .55);
+}
+
+/* Спокойная голубая подсветка Sims 4 вместо оранжевой при наведении */
+.iw-panel.iw-theme-sims :is(.iw-tool, .iw-act, .iw-btn, .iw-mini, .iw-fold, .iw-vol-toggle, .iw-qopt, .iw-book-opt, .iw-back, .iw-npc-study):hover:not(:disabled) {
+    border-color: var(--sims-blue-2, #3b82d6);
+    background-color: color-mix(in srgb, var(--sims-blue-2, #3b82d6) 14%, var(--iw-block-bg, #fff));
+}
+.iw-panel.iw-theme-sims.iw-dark :is(.iw-tool, .iw-act, .iw-btn, .iw-mini, .iw-fold, .iw-vol-toggle, .iw-qopt, .iw-book-opt, .iw-back, .iw-npc-study):hover:not(:disabled) {
+    border-color: #6ab0ff;
+    background-color: #284263;
+}
+
+/* =====================================================================
+   НЕЙРОЛИНК (cyber): ЧИСТЫЙ СКРОЛЛБАР БЕЗ ГЛИТЧА СПРАВА
+   ===================================================================== */
+.iw-panel.iw-theme-cyber ::-webkit-scrollbar-track {
+    background: rgba(62, 240, 255, .08);
+    border-left: 1px solid rgba(62, 240, 255, .18);
+    border-radius: 0;
+}
+.iw-panel.iw-theme-cyber ::-webkit-scrollbar-thumb {
+    background: #3ef0ff;
+    background-clip: content-box;
+    border: 2px solid transparent;
+    border-radius: 0;
+    box-shadow: none !important;
+}
+.iw-panel.iw-theme-cyber ::-webkit-scrollbar-thumb:hover:where(:not(.iw-noanim *)) {
+    background: #f5e663;
+    background-clip: content-box;
+    box-shadow: none !important;
+}
+@media (min-width: 761px) {
+    .iw-panel.iw-theme-cyber .iw-book {
+        padding-right: 10px;
+    }
+    .iw-panel.iw-theme-cyber .iw-body {
+        padding-right: 10px;
+    }
+}
+
+/* =====================================================================
+   ЖЕЛАНИЯ И СТРАХИ: ШИРОКИЕ СТРОКИ ВО ВСЕХ ТЕМАХ (.iw-item-main)
+   ===================================================================== */
+.iw-panel :is(.iw-want, .iw-fear) > .iw-item-main {
+    flex: 1 1 0%;
+    min-width: 0;
+    display: flow-root;
+    line-height: 1.42;
+}
+.iw-panel :is(.iw-want, .iw-fear) > .iw-item-main > :is(.iw-want-text, .iw-fear-text) {
+    display: inline;
+}
+.iw-panel :is(.iw-want, .iw-fear) > .iw-item-main > .iw-row-tools {
+    float: right;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin: -2px -2px 2px 7px;
+    min-height: 24px;
+}
+.iw-panel :is(.iw-want, .iw-fear) > .iw-item-main > .iw-row-tools :is(.iw-mini, .iw-want-pin, .iw-del) {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    margin: 0;
+}
+.iw-panel :is(.iw-want, .iw-fear) > .iw-item-main > .iw-row-tools .iw-del :is(.iw-ico, svg) {
+    width: 15px;
+    height: 15px;
+    font-size: 15px;
+}
+.iw-panel .iw-item-main > .iw-fear-power {
+    display: inline-block;
+    vertical-align: middle;
+    margin-left: 4px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: .74em;
+    line-height: 1.25;
+    white-space: nowrap;
+    text-decoration: none;
+}
+.iw-panel .iw-item-main > .iw-claim {
+    clear: both;
+    display: flex;
+    width: fit-content;
+    align-items: center;
+    margin-top: 6px;
+    text-decoration: none;
 }
