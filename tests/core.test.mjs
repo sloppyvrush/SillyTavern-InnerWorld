@@ -5,7 +5,7 @@ import { dominantMood, settleMood, purseOf,
     DEFAULT_SETTINGS, mergeSettings, emptyState, parseAnalysis, applyAnalysis, buildInjection, buildAttrInjection, decayState,
     buildSystemPrompt, buildUserPrompt, buildDreamPrompt, cleanMessageText, extractJson, eventText, lowerWord, moodletLeftLabel, mentioned, plural,
 } from '../src/core.js';
-import { themeLabels, validTheme } from '../src/themes.js';
+import { THEMES, THEME_IDS, THEME_CARDS, themeLabels, validTheme } from '../src/themes.js';
 import { renderPanel, renderToast } from '../src/render.js';
 import { parseRoster, rosterFind, isMain, loreText, buildRosterPrompt, namesLookAlike, parseRewards, buyReward, mergeRoster, guessFace, moodFaces, carryOwnEdits, genderOf, restoreTrait, responseBudget, classifyError, looksCut, parseBorn, zodiacOf } from '../src/core.js';
 import { renderNpcList, renderErrorToast, layoutBlocks } from '../src/render.js';
@@ -705,6 +705,9 @@ test('пустой дневник: без фото, с быстрыми наст
 
 test('пиксельная тема убрана: старый выбор переезжает в «Дневник»', () => {
     assert.equal(validTheme('pixel'), 'diary');
+    assert.equal(THEMES.pixel, undefined);
+    assert.equal(THEME_CARDS.length, 16);
+    assert.equal(THEME_IDS.filter(k => !THEMES[k].base).length, 17);
 });
 
 test('персона игрока: ведётся отдельно, не влияет на ответы, карточка вместо наклейки лавки', () => {
@@ -740,7 +743,7 @@ test('привязанные лорбуки, карточку и персону 
 
 test('валюта: своё имя в каждой теме, пояснение в кошельке, очки во всплывашке', async () => {
     const { renderToast } = await import('../src/render.js');
-    for (const th of ['diary', 'pixel', 'logbook', 'medieval', 'cyber']) assert.ok(themeLabels(th, 'm').currency, th);
+    for (const th of ['diary', 'logbook', 'medieval', 'cyber']) assert.ok(themeLabels(th, 'm').currency, th);
     const t = renderToast({ type: 'want_done', who: 'Марк', text: 'чай', points: 10 }, 'medieval');
     assert.ok(t.includes('iw-toast-points') && t.includes('+10') && t.includes('золотые'));
     assert.ok(!renderToast({ type: 'want_done', who: 'Марк', text: 'чай' }, 'medieval').includes('iw-toast-points'));
@@ -772,8 +775,8 @@ test('что привлекает: модель заполняет один ра
     st.characters['Марк'].attrSet = true;
     st = applyAnalysis(st, one({ name: 'Марк', turn_ons: ['другое'] }), all).state;
     assert.deepEqual(st.characters['Марк'].likes, []);
-    const h = renderPanel({ state: applyAnalysis(emptyState(), one({ name: 'Марк', mood: 'спокоен', turn_ons: ['темноволосые'] }), all).state, settings: DEFAULT_SETTINGS, theme: 'pixel', view: 'main:Марк', mains: ['Марк'], npcKeys: [] });
-    assert.ok(h.includes('iw-b-attraction') && h.includes('Симпатии') && h.includes('Темноволосые') && h.includes('data-iw-attr="toggle:likes:рыжие"'));
+    const h = renderPanel({ state: applyAnalysis(emptyState(), one({ name: 'Марк', mood: 'спокоен', turn_ons: ['темноволосые'] }), all).state, settings: DEFAULT_SETTINGS, theme: 'diary', view: 'main:Марк', mains: ['Марк'], npcKeys: [] });
+    assert.ok(h.includes('iw-b-attraction') && h.includes('Что привлекает') && h.includes('Темноволосые') && h.includes('data-iw-attr="toggle:likes:рыжие"'));
 });
 
 test('совместимость: первая не меняется, «сейчас» двигается плавно (±1, ±2 с changed+why); давно знакомые; «что привлекает» — только из лорбука', () => {
@@ -828,7 +831,7 @@ test('очки коротко: 1,2К и 15К, полное число — в п�
     assert.equal(shortPoints(2500000), '2,5М');
     const st = applyAnalysis(emptyState(), one({ name: 'Марк', mood: 'спокоен' }), all).state;
     st.characters['Марк'].points = 1234;
-    const h = renderPanel({ state: st, settings: DEFAULT_SETTINGS, theme: 'pixel', view: 'main:Марк', mains: ['Марк'], npcKeys: [] });
+    const h = renderPanel({ state: st, settings: DEFAULT_SETTINGS, theme: 'diary', view: 'main:Марк', mains: ['Марк'], npcKeys: [] });
     assert.ok(h.includes('<b>1,2К</b>') && h.includes('1\u00a0234'));
 });
 

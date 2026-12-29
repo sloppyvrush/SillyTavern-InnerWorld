@@ -139,12 +139,12 @@
    Живёт прямо на странице, чтобы её находили и копировали расширения-«папки» (STFolder и т. п.).
    Всё привязано к #iw_fab — темы таверны не перекрашивают. Цвета — по теме дневника. */
 #iw_fab.iw-theme-diary { --iwf-bg: #fbf6ea; --iwf-paper: repeating-linear-gradient(to bottom, transparent 0 7px, #d9e3f2 7px 8px); --iwf-ink: #2b2a4a; --iwf-spine: #6b43b5; --iwf-accent: #f28cb4; --iwf-work-bg: #fbf6ea; --iwf-work-fg: #6b43b5; }
-#iw_fab.iw-theme-dark { --iwf-bg: #1f1d26; --iwf-paper: repeating-linear-gradient(to bottom, transparent 0 7px, #2e2b39 7px 8px); --iwf-ink: #ece6f5; --iwf-spine: #c6a8ff; --iwf-accent: #ff9ec7; }
+#iw_fab.iw-theme-dark { --iwf-bg: #1f1d26; --iwf-paper: repeating-linear-gradient(to bottom, transparent 0 7px, #2e2b39 7px 8px); --iwf-ink: #ece6f5; --iwf-spine: #c6a8ff; --iwf-accent: #ff9ec7; --iwf-work-bg: #23202d; --iwf-work-fg: #d0b8ff; }
 #iw_fab.iw-theme-sims { --iwf-bg: #2f73c0; --iwf-paper: none; --iwf-ink: #ffffff; --iwf-spine: #2f73c0; --iwf-accent: #ffffff; --iwf-work-bg: #163a66; --iwf-work-fg: #7be86b; }
-#iw_fab.iw-theme-medieval { --iwf-bg: #efe0bd; --iwf-paper: none; --iwf-ink: #8a5a2b; --iwf-spine: #7a1f14; --iwf-accent: #a3241a; }
-#iw_fab.iw-theme-cyber { --iwf-bg: #0b0d14; --iwf-paper: none; --iwf-ink: #3ef0ff; --iwf-spine: #3ef0ff; --iwf-accent: #ff3ea5; }
-#iw_fab.iw-theme-vk { --iwf-bg: #1e3a5f; --iwf-ink: #ffffff; --iwf-accent: #8cc4ff; }
-#iw_fab.iw-theme-icq { --iwf-bg: #1e2e1d; --iwf-ink: #ffffff; --iwf-accent: #7be86b; }
+#iw_fab.iw-theme-medieval { --iwf-bg: #efe0bd; --iwf-paper: none; --iwf-ink: #8a5a2b; --iwf-spine: #7a1f14; --iwf-accent: #a3241a; --iwf-work-bg: #f6ecd2; --iwf-work-fg: #8c261b; }
+#iw_fab.iw-theme-cyber { --iwf-bg: #0b0d14; --iwf-paper: none; --iwf-ink: #3ef0ff; --iwf-spine: #3ef0ff; --iwf-accent: #ff3ea5; --iwf-work-bg: #0b0d14; --iwf-work-fg: #3ef0ff; }
+#iw_fab.iw-theme-vk { --iwf-bg: #1e3a5f; --iwf-ink: #ffffff; --iwf-accent: #8cc4ff; --iwf-work-bg: #1a3354; --iwf-work-fg: #9cd0ff; }
+#iw_fab.iw-theme-icq { --iwf-bg: #1e2e1d; --iwf-ink: #ffffff; --iwf-accent: #7be86b; --iwf-work-bg: #182717; --iwf-work-fg: #7be86b; }
 
 #iw_fab {
     all: initial;
@@ -264,22 +264,27 @@
     display: none;
 }
 
+#iw_fab.iw-working .iw-fab-dot {
+    display: none;
+}
+
 #iw_fab .iw-fab-work {
     position: absolute;
-    bottom: -3px;
-    right: -3px;
+    top: -2px;
+    right: -2px;
     z-index: 3;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
-    border: 1.8px solid color-mix(in srgb, var(--iwf-ink, #fff) 65%, #fff);
+    border: 1.15px solid color-mix(in srgb, var(--iwf-work-fg, var(--iwf-accent, #c6a8ff)) 45%, var(--iwf-ink, #2b2a4a));
     background: var(--iwf-work-bg, var(--iwf-bg, #23212c));
     color: var(--iwf-work-fg, var(--iwf-accent, #c6a8ff));
-    box-shadow: 0 2px 7px rgba(0, 0, 0, .38);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .26);
     pointer-events: none;
+    animation: iw-fab-work-in .22s cubic-bezier(.16, 1, .3, 1);
 }
 
 #iw_fab .iw-fab-work[hidden] {
@@ -287,31 +292,45 @@
 }
 
 #iw_fab .iw-fab-spin {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     overflow: visible;
+    animation: iw-fab-spin 1.75s linear infinite;
 }
 
 #iw_fab .iw-fab-track {
-    opacity: .24;
+    opacity: .16;
 }
 
 #iw_fab .iw-fab-arc {
+    stroke-dasharray: 28 72;
+    stroke-dashoffset: 0;
     transform-origin: 10px 10px;
-    animation: iw-fab-spin 1.05s linear infinite;
+    animation: iw-fab-dash 1.4s cubic-bezier(.4, 0, .2, 1) infinite;
 }
 
-#iw_fab .iw-fab-core {
-    transform-origin: 10px 10px;
-    animation: iw-fab-breathe 1.6s ease-in-out infinite;
+#iw_fab.iw-working:not(.iw-noanim):not(.iw-dragging) .iw-fab-heart {
+    transform-origin: 50% 50%;
+    animation: iw-fab-heart-soft 2.2s ease-in-out infinite;
+}
+
+@keyframes iw-fab-work-in {
+    from { opacity: 0; transform: scale(.65); }
+    to { opacity: 1; transform: scale(1); }
 }
 
 @keyframes iw-fab-spin {
     to { transform: rotate(360deg); }
 }
 
-@keyframes iw-fab-breathe {
-    50% { opacity: .45; transform: scale(.78); }
+@keyframes iw-fab-dash {
+    0% { stroke-dasharray: 10 90; stroke-dashoffset: 0; }
+    50% { stroke-dasharray: 64 36; stroke-dashoffset: -24; }
+    100% { stroke-dasharray: 10 90; stroke-dashoffset: -100; }
+}
+
+@keyframes iw-fab-heart-soft {
+    50% { transform: scale(1.09); opacity: .88; }
 }
 
 @keyframes iw-fab-pulse {
@@ -343,8 +362,11 @@
     #iw_fab .iw-fab-spine { width: 6px; border-width: 1.5px; border-right-width: 1px; }
     #iw_fab .iw-fab-ribbon { right: 6px; bottom: -6px; width: 6px; height: 11px; }
     #iw_fab .iw-fab-dot { width: 11px; height: 11px; border-width: 2px; top: -3px; right: -3px; }
-    #iw_fab .iw-fab-work { width: 17px; height: 17px; border-width: 1.5px; bottom: -3px; right: -3px; }
-    #iw_fab .iw-fab-spin { width: 11px; height: 11px; }
+    #iw_fab.iw-theme-sims .iw-fab-dot { top: 2px; right: 5px; }
+    #iw_fab.iw-theme-icq .iw-fab-dot { top: 0; right: 0; }
+    #iw_fab .iw-fab-work { width: 14px; height: 14px; border-width: 1px; top: -2px; right: -2px; }
+    #iw_fab.iw-theme-icq .iw-fab-work { top: -3px; right: -3px; width: 22px; height: 22px; border: 0; }
+    #iw_fab .iw-fab-spin { width: 9.5px; height: 9.5px; }
 }
 
 /* бимбо-пикми: розовый глянцевый блокнотик с сердечком */
@@ -401,31 +423,20 @@
 }
 
 /* новые темы: красный лаковый свиток, травница, аркан, сеанс, папка «дело», бортовой журнал */
-#iw_fab.iw-theme-china { --iwf-bg: #3a1216; --iwf-paper: none; --iwf-ink: #d4a64a; --iwf-spine: #d4a64a; --iwf-accent: #e65a46; --iwf-work-fg: #f0c975; }
+#iw_fab.iw-theme-china { --iwf-bg: #3a1216; --iwf-paper: none; --iwf-ink: #d4a64a; --iwf-spine: #d4a64a; --iwf-accent: #e65a46; --iwf-work-bg: #2d0d11; --iwf-work-fg: #f0c975; }
 #iw_fab.iw-theme-china .iw-fab-cover { border-radius: 2px; box-shadow: inset 0 3px 0 #d4a64a, inset 0 -3px 0 #d4a64a, 0 0 10px rgba(212, 166, 74, .3); }
-#iw_fab.iw-theme-herbal { --iwf-bg: #2a321f; --iwf-paper: radial-gradient(circle at 70% 30%, rgba(169, 191, 110, .4) 0 6%, transparent 7%); --iwf-ink: #d29a3c; --iwf-spine: #6f7f3a; --iwf-accent: #a9bf6e; }
+#iw_fab.iw-theme-herbal { --iwf-bg: #2a321f; --iwf-paper: radial-gradient(circle at 70% 30%, rgba(169, 191, 110, .4) 0 6%, transparent 7%); --iwf-ink: #d29a3c; --iwf-spine: #6f7f3a; --iwf-accent: #a9bf6e; --iwf-work-bg: #1d2415; --iwf-work-fg: #e2ab4f; }
 #iw_fab.iw-theme-herbal .iw-fab-cover { box-shadow: 0 0 10px rgba(210, 154, 60, .35); }
-#iw_fab.iw-theme-arcana { --iwf-bg: #151b42; --iwf-paper: radial-gradient(circle at 25% 30%, #f1d27f 0 1px, transparent 1.5px), radial-gradient(circle at 72% 62%, #a8b8f2 0 1px, transparent 1.5px); --iwf-ink: #e6c46e; --iwf-spine: #c9a45c; --iwf-accent: #a8b8f2; }
+#iw_fab.iw-theme-arcana { --iwf-bg: #151b42; --iwf-paper: radial-gradient(circle at 25% 30%, #f1d27f 0 1px, transparent 1.5px), radial-gradient(circle at 72% 62%, #a8b8f2 0 1px, transparent 1.5px); --iwf-ink: #e6c46e; --iwf-spine: #c9a45c; --iwf-accent: #a8b8f2; --iwf-work-bg: #111638; --iwf-work-fg: #f2cf7c; }
 #iw_fab.iw-theme-arcana .iw-fab-cover { border-radius: 10px 10px 4px 4px; box-shadow: 0 0 10px rgba(242, 207, 124, .4); }
-#iw_fab.iw-theme-seance { --iwf-bg: #2b2521; --iwf-paper: none; --iwf-ink: #e3d3b5; --iwf-spine: #8a7558; --iwf-accent: #d39a8c; }
-#iw_fab.iw-theme-nav { --iwf-bg: #111814; --iwf-paper: radial-gradient(circle at 50% 50%, #d6392e 0 2px, transparent 2.5px); --iwf-ink: #e3d9c2; --iwf-spine: #d6392e; --iwf-accent: #d6392e; --iwf-work-fg: #f06d63; }
+#iw_fab.iw-theme-seance { --iwf-bg: #2b2521; --iwf-paper: none; --iwf-ink: #e3d3b5; --iwf-spine: #8a7558; --iwf-accent: #d39a8c; --iwf-work-bg: #1f1a16; --iwf-work-fg: #e3d3b5; }
+#iw_fab.iw-theme-nav { --iwf-bg: #111814; --iwf-paper: radial-gradient(circle at 50% 50%, #d6392e 0 2px, transparent 2.5px); --iwf-ink: #e3d9c2; --iwf-spine: #d6392e; --iwf-accent: #d6392e; --iwf-work-bg: #111814; --iwf-work-fg: #f06d63; }
 #iw_fab.iw-theme-nav .iw-fab-cover { border-radius: 3px; box-shadow: inset 0 0 0 2px #111814, inset 0 0 0 3px rgba(214, 57, 46, .6); }
 #iw_fab.iw-theme-seance .iw-fab-cover { border-radius: 3px; box-shadow: inset 0 0 0 2px #2b2521, inset 0 0 0 3px rgba(214, 201, 179, .45); }
-#iw_fab.iw-theme-dossier { --iwf-bg: #d6bd88; --iwf-paper: none; --iwf-ink: #262422; --iwf-spine: #b89a5e; --iwf-accent: #c0262d; --iwf-work-fg: #9c1b21; }
+#iw_fab.iw-theme-dossier { --iwf-bg: #d6bd88; --iwf-paper: none; --iwf-ink: #262422; --iwf-spine: #b89a5e; --iwf-accent: #c0262d; --iwf-work-bg: #f0e3c3; --iwf-work-fg: #9c1b21; }
 #iw_fab.iw-theme-dossier .iw-fab-cover { border-radius: 2px 6px 6px 2px; }
-#iw_fab.iw-theme-logbook { --iwf-bg: #0a1022; --iwf-paper: radial-gradient(circle at 25% 30%, #dce6ff 0 1px, transparent 1.5px), radial-gradient(circle at 70% 65%, #dce6ff 0 1px, transparent 1.5px); --iwf-ink: #ffb347; --iwf-spine: #8fb8ff; --iwf-accent: #ffb347; }
+#iw_fab.iw-theme-logbook { --iwf-bg: #0a1022; --iwf-paper: radial-gradient(circle at 25% 30%, #dce6ff 0 1px, transparent 1.5px), radial-gradient(circle at 70% 65%, #dce6ff 0 1px, transparent 1.5px); --iwf-ink: #ffb347; --iwf-spine: #8fb8ff; --iwf-accent: #ffb347; --iwf-work-bg: #0c1428; --iwf-work-fg: #ffb347; }
 #iw_fab.iw-theme-logbook .iw-fab-cover { border-radius: 8px; box-shadow: 0 0 10px rgba(143, 184, 255, .45); }
-
-/* пиксельная игра: розовый блокнотик с шоколадной пиксельной рамкой */
-#iw_fab.iw-theme-pixel { --iwf-bg: #f4b6c4; --iwf-paper: linear-gradient(45deg, transparent 46%, #f8c9d4 46% 54%, transparent 54%) 0 0 / 8px 8px); --iwf-ink: #4a2730; --iwf-spine: #d9667f; --iwf-accent: #d9667f; --iwf-work-bg: #fff2f5; --iwf-work-fg: #b83d5b; }
-#iw_fab.iw-theme-pixel .iw-fab-work { border-radius: 3px; }
-#iw_fab.iw-theme-pixel .iw-fab-arc { animation-timing-function: steps(8); }
-#iw_fab.iw-theme-pixel .iw-fab-book { transform: none; image-rendering: pixelated; }
-#iw_fab.iw-theme-pixel .iw-fab-cover { border-radius: 0; border-width: 3px; box-shadow: 3px 3px 0 #4a2730; }
-#iw_fab.iw-theme-pixel .iw-fab-spine { border-radius: 0; border-width: 3px; }
-#iw_fab.iw-theme-pixel .iw-fab-ribbon { border-radius: 0; background: #7ccf5b; }
-#iw_fab.iw-theme-pixel .iw-fab-heart { fill: #d9667f; stroke: #4a2730; stroke-linejoin: miter; }
-#iw_fab.iw-theme-pixel:hover .iw-fab-book { transform: translateY(-2px); }
 
 /* подраздел в настройках расширения */
 .iw-settings-form .iw-f-sub {
@@ -446,17 +457,31 @@
     transform: rotate(-7deg) !important;
 }
 
+#iw_fab.iw-noanim .iw-fab-work,
+#iw_fab.iw-noanim .iw-fab-spin,
 #iw_fab.iw-noanim .iw-fab-arc,
-#iw_fab.iw-noanim .iw-fab-core,
+#iw_fab.iw-noanim .iw-fab-heart,
 #iw_fab.iw-noanim .iw-fab-dot {
     animation: none !important;
 }
 
+#iw_fab.iw-noanim .iw-fab-arc {
+    stroke-dasharray: 52 48;
+    stroke-dashoffset: -8;
+}
+
 @media (prefers-reduced-motion: reduce) {
+    #iw_fab .iw-fab-work,
+    #iw_fab .iw-fab-spin,
     #iw_fab .iw-fab-arc,
-    #iw_fab .iw-fab-core,
+    #iw_fab .iw-fab-heart,
     #iw_fab .iw-fab-dot {
         animation: none !important;
+    }
+
+    #iw_fab .iw-fab-arc {
+        stroke-dasharray: 52 48;
+        stroke-dashoffset: -8;
     }
 }
 
@@ -469,22 +494,153 @@
 .iw-form-st .iw-sign-nick { color: inherit; font-weight: 700; text-decoration: underline dotted; }
 .iw-form-st .iw-lang-opt.on { background: var(--SmartThemeQuoteColor, #e18a24); color: var(--SmartThemeBlurTintColor, #111); }
 
-/* Плавающая кнопка: в «ВКонтакте» — синяя плитка-приложение, в «Аське» — цветочек, в остальных — блокнот */
+/* Плавающая кнопка: в «ВКонтакте» — синяя плитка-приложение, в «Симс» — 3D плюмбоб, в «Аське» — цветочек, в остальных — блокнот */
 #iw_fab .iw-fab-app,
 #iw_fab .iw-fab-sims,
 #iw_fab .iw-fab-flower { display: none; position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; margin: 0; padding: 0; border: 0; object-fit: contain; pointer-events: none; user-select: none; }
-/* плитка ВК и плюмбоб — квадратные, не растягиваются по блокноту */
-#iw_fab .iw-fab-app,
-#iw_fab .iw-fab-sims { inset: 50% auto auto 50%; width: auto; height: 100%; aspect-ratio: 1; transform: translate(-50%, -50%); }
-#iw_fab .iw-fab-app { filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .3)); }
+/* плитка ВК — квадратная; плюмбоб Sims — 36×68 с 3D-гранями и орбитой свечения при загрузке */
+#iw_fab .iw-fab-app { inset: 50% auto auto 50%; width: auto; height: 100%; aspect-ratio: 1; transform: translate(-50%, -50%); filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .3)); }
+#iw_fab .iw-fab-sims { inset: 50% auto auto 50%; width: auto; height: 100%; aspect-ratio: 36 / 68; overflow: visible; transform: translate(-50%, -50%); filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .35)); transition: transform .25s ease, filter .25s ease; }
 #iw_fab.iw-theme-sims .iw-fab-book { transform: none; }
 #iw_fab.iw-theme-sims :is(.iw-fab-cover, .iw-fab-spine, .iw-fab-ribbon) { display: none; }
 #iw_fab.iw-theme-sims .iw-fab-sims { display: block; }
+#iw_fab.iw-theme-sims .iw-fab-dot { top: 3px; right: 8px; }
+#iw_fab.iw-theme-sims .iw-fab-work { display: none !important; }
+#iw_fab.iw-theme-sims .iw-pb-orbit-bg,
+#iw_fab.iw-theme-sims .iw-pb-orbit-fg,
+#iw_fab.iw-theme-sims .iw-pb-spark { opacity: 0; transition: opacity .22s ease; }
+#iw_fab.iw-theme-sims .iw-pb-orbit-bg { stroke: #b8ff6b; stroke-width: 1.4; stroke-opacity: .38; }
+#iw_fab.iw-theme-sims .iw-pb-orbit-fg { stroke: #eeffba; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 46 54; filter: drop-shadow(0 0 2px #9dff4a); }
+#iw_fab.iw-theme-sims .iw-pb-spark { fill: #f4ffd1; transform-box: fill-box; transform-origin: center; }
+#iw_fab.iw-theme-sims:hover:not(.iw-working):not(.iw-noanim) .iw-fab-sims { transform: translate(-50%, calc(-50% - 2px)); filter: drop-shadow(0 4px 8px rgba(108, 224, 52, .45)); }
+#iw_fab.iw-theme-sims.iw-working .iw-fab-sims { filter: drop-shadow(0 0 7px rgba(124, 245, 58, .75)); animation: iw-sims-fab-glow 1.5s ease-in-out infinite; }
+#iw_fab.iw-theme-sims.iw-working .iw-pb-orbit-bg { opacity: .65; }
+#iw_fab.iw-theme-sims.iw-working .iw-pb-orbit-fg { opacity: .95; animation: iw-pb-orbit 1.4s linear infinite; }
+#iw_fab.iw-theme-sims.iw-working .iw-pb-sp1 { opacity: .95; animation: iw-pb-twinkle 1.6s ease-in-out infinite; }
+#iw_fab.iw-theme-sims.iw-working .iw-pb-sp2 { opacity: .9; animation: iw-pb-twinkle 1.6s ease-in-out .8s infinite; }
+#iw_fab.iw-theme-sims.iw-working .iw-pb-u0 { animation: iw-pb-u0 .58s linear infinite; }
+#iw_fab.iw-theme-sims.iw-working .iw-pb-u1 { animation: iw-pb-u1 .58s linear infinite; }
+#iw_fab.iw-theme-sims.iw-working .iw-pb-u2 { animation: iw-pb-u2 .58s linear infinite; }
+#iw_fab.iw-theme-sims.iw-working .iw-pb-u3 { animation: iw-pb-u3 .58s linear infinite; }
+#iw_fab.iw-theme-sims.iw-working .iw-pb-l0 { animation: iw-pb-l0 .58s linear infinite; }
+#iw_fab.iw-theme-sims.iw-working .iw-pb-l1 { animation: iw-pb-l1 .58s linear infinite; }
+#iw_fab.iw-theme-sims.iw-working .iw-pb-l2 { animation: iw-pb-l2 .58s linear infinite; }
+#iw_fab.iw-theme-sims.iw-working .iw-pb-l3 { animation: iw-pb-l3 .58s linear infinite; }
+@keyframes iw-sims-fab-glow {
+    0%, 100% { transform: translate(-50%, -50%); filter: drop-shadow(0 0 6px rgba(124, 245, 58, .65)); }
+    50% { transform: translate(-50%, calc(-50% - 2px)); filter: drop-shadow(0 0 11px rgba(162, 255, 84, .95)); }
+}
+@keyframes iw-pb-orbit {
+    from { stroke-dashoffset: 0; }
+    to { stroke-dashoffset: -100; }
+}
+@keyframes iw-pb-twinkle {
+    0%, 100% { opacity: .25; transform: scale(.65); }
+    50% { opacity: 1; transform: scale(1.18); }
+}
+@keyframes iw-pb-u0 {
+    0% { d: path('M18 3 L3 34 L3 34 Z'); fill: #dcff82; }
+    25% { d: path('M18 3 L3 34 L3.51 34 Z'); fill: #d6ff79; }
+    50% { d: path('M18 3 L3 34 L5.01 34 Z'); fill: #d1ff70; }
+    75% { d: path('M18 3 L3 34 L7.39 34 Z'); fill: #ccff67; }
+    100% { d: path('M18 3 L3 34 L10.5 34 Z'); fill: #c6ff5e; }
+}
+@keyframes iw-pb-u1 {
+    0% { d: path('M18 3 L3 34 L10.5 34 Z'); fill: #c6ff5e; }
+    25% { d: path('M18 3 L3.51 34 L14.12 34 Z'); fill: #b2fb54; }
+    50% { d: path('M18 3 L5.01 34 L18 34 Z'); fill: #9ef749; }
+    75% { d: path('M18 3 L7.39 34 L21.88 34 Z'); fill: #8af33e; }
+    100% { d: path('M18 3 L10.5 34 L25.5 34 Z'); fill: #76ef34; }
+}
+@keyframes iw-pb-u2 {
+    0% { d: path('M18 3 L10.5 34 L25.5 34 Z'); fill: #76ef34; }
+    25% { d: path('M18 3 L14.12 34 L28.61 34 Z'); fill: #66e12d; }
+    50% { d: path('M18 3 L18 34 L30.99 34 Z'); fill: #56d226; }
+    75% { d: path('M18 3 L21.88 34 L32.49 34 Z'); fill: #45c41e; }
+    100% { d: path('M18 3 L25.5 34 L33 34 Z'); fill: #35b617; }
+}
+@keyframes iw-pb-u3 {
+    0% { d: path('M18 3 L25.5 34 L33 34 Z'); fill: #35b617; }
+    25% { d: path('M18 3 L28.61 34 L33 34 Z'); fill: #2ea714; }
+    50% { d: path('M18 3 L30.99 34 L33 34 Z'); fill: #269812; }
+    75% { d: path('M18 3 L32.49 34 L33 34 Z'); fill: #1f890f; }
+    100% { d: path('M18 3 L33 34 L33 34 Z'); fill: #187a0c; }
+}
+@keyframes iw-pb-l0 {
+    0% { d: path('M3 34 L3 34 L18 65 Z'); fill: #92f044; }
+    25% { d: path('M3 34 L3.51 34 L18 65 Z'); fill: #89ec3e; }
+    50% { d: path('M3 34 L5.01 34 L18 65 Z'); fill: #80e938; }
+    75% { d: path('M3 34 L7.39 34 L18 65 Z'); fill: #77e632; }
+    100% { d: path('M3 34 L10.5 34 L18 65 Z'); fill: #6ee22c; }
+}
+@keyframes iw-pb-l1 {
+    0% { d: path('M3 34 L10.5 34 L18 65 Z'); fill: #6ee22c; }
+    25% { d: path('M3.51 34 L14.12 34 L18 65 Z'); fill: #63d928; }
+    50% { d: path('M5.01 34 L18 34 L18 65 Z'); fill: #58d023; }
+    75% { d: path('M7.39 34 L21.88 34 L18 65 Z'); fill: #4dc81e; }
+    100% { d: path('M10.5 34 L25.5 34 L18 65 Z'); fill: #42bf1a; }
+}
+@keyframes iw-pb-l2 {
+    0% { d: path('M10.5 34 L25.5 34 L18 65 Z'); fill: #42bf1a; }
+    25% { d: path('M14.12 34 L28.61 34 L18 65 Z'); fill: #38af17; }
+    50% { d: path('M18 34 L30.99 34 L18 65 Z'); fill: #2f9e14; }
+    75% { d: path('M21.88 34 L32.49 34 L18 65 Z'); fill: #268e10; }
+    100% { d: path('M25.5 34 L33 34 L18 65 Z'); fill: #1c7e0d; }
+}
+@keyframes iw-pb-l3 {
+    0% { d: path('M25.5 34 L33 34 L18 65 Z'); fill: #1c7e0d; }
+    25% { d: path('M28.61 34 L33 34 L18 65 Z'); fill: #19720c; }
+    50% { d: path('M30.99 34 L33 34 L18 65 Z'); fill: #16660a; }
+    75% { d: path('M32.49 34 L33 34 L18 65 Z'); fill: #125b08; }
+    100% { d: path('M33 34 L33 34 L18 65 Z'); fill: #0f4f07; }
+}
+#iw_fab.iw-noanim.iw-theme-sims .iw-fab-sims,
+#iw_fab.iw-noanim.iw-theme-sims .iw-fab-sims *,
+#iw_fab.iw-noanim.iw-theme-sims.iw-working .iw-fab-sims,
+#iw_fab.iw-noanim.iw-theme-sims.iw-working .iw-fab-sims * { animation: none !important; }
 #iw_fab:is(.iw-theme-vk, .iw-theme-icq) .iw-fab-book { transform: none; }
 #iw_fab:is(.iw-theme-vk, .iw-theme-icq) :is(.iw-fab-cover, .iw-fab-spine, .iw-fab-ribbon) { display: none; }
 #iw_fab.iw-theme-vk .iw-fab-app { display: block; }
 #iw_fab.iw-theme-icq .iw-fab-flower { display: block; transition: transform .5s ease; }
 #iw_fab.iw-theme-icq:hover:not(.iw-noanim) .iw-fab-flower { transform: rotate(72deg); }
+#iw_fab .iw-fab-icq-think { display: none; }
+#iw_fab.iw-theme-icq .iw-fab-dot { top: 1px; right: 1px; }
+#iw_fab.iw-theme-icq .iw-fab-work {
+    top: -4px;
+    right: -4px;
+    width: 27px;
+    height: 27px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    filter: drop-shadow(0 2px 3.5px rgba(0, 0, 0, .45));
+}
+#iw_fab.iw-theme-icq .iw-fab-work .iw-fab-spin { display: none; }
+#iw_fab.iw-theme-icq .iw-fab-work .iw-fab-icq-think { display: block; width: 100%; height: 100%; overflow: visible; }
+#iw_fab.iw-theme-icq.iw-working .iw-fab-icq-think .iw-icq-hand { transform-box: fill-box; transform-origin: 70% 70%; animation: iw-icq-rub 1.15s ease-in-out infinite; }
+#iw_fab.iw-theme-icq.iw-working .iw-fab-icq-think .iw-icq-pupils { animation: iw-icq-look 2.4s ease-in-out infinite; }
+#iw_fab.iw-theme-icq.iw-working .iw-fab-icq-think .iw-icq-b1 { transform-box: fill-box; transform-origin: center; animation: iw-icq-pop 1.6s ease-in-out infinite; }
+#iw_fab.iw-theme-icq.iw-working .iw-fab-icq-think .iw-icq-b2 { transform-box: fill-box; transform-origin: center; animation: iw-icq-pop 1.6s ease-in-out .32s infinite; }
+@keyframes iw-icq-rub {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    50% { transform: translate(-0.9px, -0.6px) rotate(-6deg); }
+}
+@keyframes iw-icq-look {
+    0%, 100% { transform: translate(0, 0); }
+    50% { transform: translate(-0.7px, -0.3px); }
+}
+@keyframes iw-icq-pop {
+    0%, 100% { transform: scale(.86); opacity: .78; }
+    50% { transform: scale(1.12); opacity: 1; }
+}
+#iw_fab.iw-noanim .iw-fab-icq-think *,
+#iw_fab.iw-noanim.iw-theme-icq .iw-fab-icq-think * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+    #iw_fab.iw-theme-sims.iw-working .iw-fab-sims,
+    #iw_fab.iw-theme-sims.iw-working .iw-fab-sims * { animation: none !important; }
+    #iw_fab .iw-fab-icq-think * { animation: none !important; }
+}
 
 /* ---------- Теги влияния «Внутреннего мира» под сообщениями (только для игрока) ---------- */
 .iw-diag {
@@ -621,7 +777,7 @@
 .iw-form-st .iw-preset-btns .menu_button { width: auto; }
 .iw-form-st .iw-preset-btns button:disabled { opacity: .45; cursor: default; }
 .iw-form-st .iw-preset-dirty { opacity: .85; font-size: .88em; }
-#iw_fab.iw-theme-noir { --iwf-bg: #120d11; --iwf-paper: radial-gradient(ellipse 80% 60% at 50% 100%, rgba(229, 138, 174, .35), transparent 70%); --iwf-ink: #e8a0b8; --iwf-spine: #c77a97; --iwf-accent: #e8a0b8; }
+#iw_fab.iw-theme-noir { --iwf-bg: #120d11; --iwf-paper: radial-gradient(ellipse 80% 60% at 50% 100%, rgba(229, 138, 174, .35), transparent 70%); --iwf-ink: #e8a0b8; --iwf-spine: #c77a97; --iwf-accent: #e8a0b8; --iwf-work-bg: #181017; --iwf-work-fg: #f2a6c2; }
 #iw_fab.iw-theme-noir .iw-fab-cover { border-radius: 10px; box-shadow: 0 0 12px rgba(229, 138, 174, .45); }
 
 /* Название в списке расширений — только текст, без подложки.

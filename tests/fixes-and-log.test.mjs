@@ -6,7 +6,7 @@ import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/s
 import { memeBody, memePost, rumorBody, renderPanel, renderHeader, layoutBlocks, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop, renderToast, nightCard, renderFab } from '../src/render.js';
 import { normCalendar, fmtDate, fmtTime, parseCalendarAnswer, sceneTimeFix, parseClockCommand, monthGrid, partOfDay, MONTHS_RU, findSkip, atHour, applySkip, buildCustomCalendar, advance, findStamp, guessStep, clockInjection } from '../src/clock.js';
 import { baseUrl, rejectedParamsFromError, rejectedParamFromError, rejectedParamCacheKey, rememberRejectedParam, clearRejectedParamCache, stripRejectedParams, geminiThinkingConfig, chatRequest } from '../src/api.js';
-import { THEME_IDS, themeFontUrls } from '../src/themes.js';
+import { THEMES, THEME_IDS, THEME_CARDS, validTheme, themeFontUrls } from '../src/themes.js';
 
 let n = 0;
 function test(name, fn) {
@@ -947,7 +947,6 @@ test('ui.css: шкалы отношений в инфоблоке использ
     assert.ok(css.includes('.iw-ib-note .iw-ib-relcol .iw-ib-rel'));
     assert.ok(css.includes('grid-template-columns: subgrid'));
     assert.ok(css.includes('auto max-content minmax(24px, 1fr) max-content'));
-    assert.ok(css.includes('.iw-ib-wrap.iw-theme-pixel .iw-ib-note .iw-ib-rel'));
 });
 
 test('безопасность: XSS-пейлоады в сохранённом состоянии и мемах не проходят ни через рендер, ни через sanitizeLoadedState', () => {
@@ -2506,7 +2505,7 @@ test('GLM off/low thinking, repairJson, английские инъекции, �
         npcKeys: [],
         live: { hidden: true, stage: 'write', kind: 'chat', t0: Date.now() - 4000, chars: [{ name: 'Олег Баринов', parts: [] }] },
     });
-    assert.ok(panelLive.includes('iw-peek-ring') && panelLive.includes('Пишу: Олег') && panelLive.includes('iw-live-secs'));
+    assert.ok(panelLive.includes('iw-peek-ring') && panelLive.includes('pathLength="100"') && !panelLive.includes('iw-peek-dot') && panelLive.includes('Пишу: Олег') && panelLive.includes('iw-live-secs'));
     const panelTask = renderPanel({
         state: { order: ['Олег'], characters: { 'Олег': { name: 'Олег Баринов', mood: 'спокоен' } } },
         settings: DEFAULT_SETTINGS,
@@ -2522,15 +2521,15 @@ test('GLM off/low thinking, repairJson, английские инъекции, �
     });
     assert.ok(panelTask.includes('iw-live-peek iw-live-task') && panelTask.includes('Придумываю мем'));
     const fabHtml = renderFab();
-    assert.ok(fabHtml.includes('iw-fab-work') && fabHtml.includes('iw-fab-spin'));
+    assert.ok(fabHtml.includes('iw-fab-work') && fabHtml.includes('iw-fab-spin') && fabHtml.includes('pathLength="100"') && !fabHtml.includes('iw-fab-core'));
     const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
     assert.ok(uiCss.includes('overflow-x: clip') && uiCss.includes('overflow-y: visible !important'));
     assert.ok(uiCss.includes('.iw-b-memes { grid-column: 1 / -1; }'));
     assert.ok(!/\.iw-meme[^\{]*\{[^}]*overflow-wrap:\s*anywhere/.test(uiCss), 'В мемах не должно быть overflow-wrap: anywhere');
     assert.ok(!/\.iw-meme :where\([^)]+\)\s*\{[^}]*overflow-x:\s*hidden/.test(uiCss), 'В :where(...) мемов не должно быть overflow-x: hidden');
-    assert.ok(uiCss.includes('.iw-peek-ring') && uiCss.includes('@keyframes iw-peek-spin') && !uiCss.includes('.iw-work-pill'));
+    assert.ok(uiCss.includes('.iw-peek-ring') && uiCss.includes('@keyframes iw-peek-spin') && uiCss.includes('@keyframes iw-peek-dash') && !uiCss.includes('.iw-work-pill'));
     const styleCss = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
-    assert.ok(styleCss.includes('#iw_fab .iw-fab-work') && styleCss.includes('@keyframes iw-fab-spin'));
+    assert.ok(styleCss.includes('#iw_fab .iw-fab-work') && styleCss.includes('#iw_fab.iw-working .iw-fab-dot') && styleCss.includes('@keyframes iw-fab-spin') && styleCss.includes('@keyframes iw-fab-dash'));
     const idxSrc = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
     for (const needle of ["thinking: ['low', 'medium', 'off', 'chat']", 'function personaHasGaps()', 'function waitAfterCharacterRendered(', 'function diaryWorkLabel()', 'function isDiaryWorking()', 'function syncFabWork()', 'async function flushAutoMeme(', '!personaHasGaps()', 'autoMemeDue', 'if (loreOk)']) {
         assert.ok(idxSrc.includes(needle), `В index.js отсутствует ${needle}`);
@@ -2660,6 +2659,62 @@ test('пятая волна CSS/SVG мемов: 7 форматов (bsod..checki
     }
     const renderSrc = fs.readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
     assert.ok(renderSrc.includes("'bsod', 'kinopoisk', 'antivirus', 'navigator', 'checkin'"));
+});
+
+test('1:1 плюмбоб Sims, думающий смайлик ICQ и полное удаление пиксельной темы', () => {
+    assert.equal(THEMES.pixel, undefined, 'pixel не должен быть в THEMES');
+    assert.equal(validTheme('pixel'), 'diary', 'старый выбор pixel должен переезжать в diary');
+    assert.equal(THEME_CARDS.length, 16, `Ожидалось 16 карточек тем (17 базовых включая dark), получено ${THEME_CARDS.length}`);
+    assert.equal(THEME_IDS.filter(k => !THEMES[k].base).length, 17, 'Должно быть 17 базовых тем (включая dark)');
+    assert.ok(!fs.existsSync(new URL('../src/pixel-icons.js', import.meta.url)), 'src/pixel-icons.js должен быть удалён');
+
+    const styleCss = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+    const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    assert.ok(!styleCss.includes('.iw-theme-pixel'), 'в style.css не должно остаться .iw-theme-pixel');
+    assert.ok(!uiCss.includes('.iw-theme-pixel'), 'в ui.css не должно остаться .iw-theme-pixel');
+    assert.ok(uiCss.includes('.iw-mfr-f-pixel'), 'шрифт pixel для свободных мемов должен сохраниться');
+    assert.ok(!uiCss.includes('#iw-pixelate'), 'не должно остаться #iw-pixelate');
+
+    const fabHtml = renderFab();
+    assert.ok(fabHtml.includes('iw-plumbob iw-fab-sims') && fabHtml.includes('iw-pb-orbit-fg'), 'FAB Sims должен быть 3D-плюмбобом SVG с орбитой');
+    assert.ok(fabHtml.includes('iw-icq-think iw-fab-icq-think'), 'FAB ICQ должен быть векторным думающим колобком SVG');
+    assert.ok(!fabHtml.includes('fab.webp'), 'FAB Sims не должен использовать старый fab.webp');
+    assert.ok(styleCss.includes('#iw_fab.iw-theme-sims .iw-fab-work { display: none !important; }'));
+    assert.ok(styleCss.includes('@keyframes iw-pb-u0') && styleCss.includes('@keyframes iw-pb-l3'));
+    assert.ok(!styleCss.includes('smiles/icq/cs.gif'), 'В style.css не должно остаться обрезанного cs.gif');
+    assert.ok(uiCss.includes('smiles/icq/dt.gif') && uiCss.includes('smiles/icq/cs.gif'), 'Внутри окна «Аськи» должны остаться родные гифки QIP');
+
+    const simsPanel = renderPanel({
+        state: { order: ['Олег'], characters: { 'Олег': { name: 'Олег Баринов', mood: 'спокоен' } } },
+        settings: DEFAULT_SETTINGS,
+        theme: 'sims',
+        view: 'main:Олег',
+        busy: false,
+        avatarFor: () => '',
+        mains: ['Олег'],
+        npcKeys: [],
+        live: null,
+        writing: true,
+        writeText: 'Пишу дневник…',
+    });
+    assert.ok(simsPanel.includes('iw-peek-sims') && !simsPanel.includes('iw-peek-ring'), 'в Sims live-peek должен быть плюмбоб');
+    assert.ok(!/<img\b/i.test(simsPanel), 'в renderPanel не должно быть <img>');
+
+    const icqPanel = renderPanel({
+        state: { order: ['Олег'], characters: { 'Олег': { name: 'Олег Баринов', mood: 'спокоен' } } },
+        settings: DEFAULT_SETTINGS,
+        theme: 'icq',
+        view: 'main:Олег',
+        busy: false,
+        avatarFor: () => '',
+        mains: ['Олег'],
+        npcKeys: [],
+        live: null,
+        writing: true,
+        writeText: 'Пишу дневник…',
+    });
+    assert.ok(icqPanel.includes('iw-peek-smile') && icqPanel.includes('cs.png') && icqPanel.includes('cs.gif') && !icqPanel.includes('iw-peek-ring'), 'в ICQ live-peek должен быть родной смайлик cs');
+    assert.ok(!/<img\b/i.test(icqPanel), 'в renderPanel не должно быть <img>');
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

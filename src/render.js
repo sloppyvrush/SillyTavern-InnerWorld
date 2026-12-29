@@ -1,7 +1,7 @@
 // Разметка дневника и всплывашек. Только строки — без обращений к таверне.
 import { buyBlock, dedupeSteps, settleMood, cleanKnown, purseOf, isHearsay, isDead, npcWeight, loveFor, loveToAttitude, moodletLeftLabel, WEIGHT_NAMES, WEIGHT_TURNS, eventTitle, eventText, signed, shownAliases, SHOWN_MOODLETS, FACE_NAMES, guessFace, moodFaces, plural, genderOf, gw, PTYPES, PTYPE_GROUPS, ptypeGroup, TEMPERS, ZODIAC, bornText, CHEM_NAMES, ATTRACT_CATALOG, CHEM_SCORE, CHEM_NOW_NAMES, chemLevelOf, CONTEXT_OPTIONS, CATCHUP_OPTIONS, catchUpTokens, BUDGET_CAP_OPTIONS, RESPONSE_LENGTH_OPTIONS, MODULES, MODULE_NAMES, LIFE_FIELDS, COUNT_WORDS, relStatus, friendLevel, romanceLevel, seedRel, ORIENTS, orientName, MEME_PIC, rumorPlain as rumorPlainIb, EXTRA_MODULES, cleanArt, safeFace, shouldSkipLife, isKinPlatonically } from './core.js';
 import { ageNow, annivText } from './clock.js';
-import { themeLabels, EVENT_ICONS, BLOCK_ICONS, toastKicker, errorKicker, icon, pictIcon, smileHtml, faceIcon, currencyIcon, bimboNicks, setIconTheme, iconStyle } from './themes.js';
+import { themeLabels, EVENT_ICONS, BLOCK_ICONS, toastKicker, errorKicker, icon, pictIcon, smileHtml, faceIcon, currencyIcon, bimboNicks, setIconTheme, iconStyle, simsPlumbobSvg, icqThinkSvg } from './themes.js';
 import { npcBadge } from './npc-icons.js';
 import { tokenPick } from './settings-ui.js';
 import { REL_THEMED } from './rel-themes.js';
@@ -38,7 +38,7 @@ function badgeInfo(c, entry) {
 }
 
 // Невидимый фильтр «дрожащей линии» для рисованных тем.
-const ROUGH_FILTER = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="iw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter><filter id="iw-rough"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter><filter id="iw-pixelate" x="0" y="0" width="100%" height="100%" primitiveUnits="userSpaceOnUse"><feFlood x="1" y="1" width="1" height="1" flood-color="#000"/><feComposite width="2" height="2"/><feTile result="dots"/><feComposite in="SourceGraphic" in2="dots" operator="in"/><feMorphology operator="dilate" radius="1"/></filter><filter id="iw-brush"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="1" seed="8" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.2"/></filter><filter id="iw-stamp"><feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="5" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.6" result="holes"/><feComposite in="SourceGraphic" in2="holes" operator="in"/></filter></svg>';
+const ROUGH_FILTER = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="iw-ink" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter><filter id="iw-rough"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter><filter id="iw-brush"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="1" seed="8" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.2"/></filter><filter id="iw-stamp"><feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="5" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.6" result="holes"/><feComposite in="SourceGraphic" in2="holes" operator="in"/></filter></svg>';
 
 export function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -274,7 +274,7 @@ function analyzeButtons(busyKind, labels = {}, books = [], picked = [], linked =
     };
     vkLoadPick(working);
     const cap = working
-        ? `<span class="iw-loader" aria-hidden="true"><i></i><i></i><i></i><b></b></span><span class="iw-cap-text">${esc(labels.analyzing || 'Записываю')}</span><span class="iw-vk-st iw-vk-st-${VK_LOAD.cap}" aria-hidden="true"></span>`
+        ? `<span class="iw-loader" aria-hidden="true"><i></i><i></i><i></i><b>${iconStyle() === 'sims' ? simsPlumbobSvg('iw-loader-pb') : ''}</b></span><span class="iw-cap-text">${esc(labels.analyzing || 'Записываю')}</span><span class="iw-vk-st iw-vk-st-${VK_LOAD.cap}" aria-hidden="true"></span>`
         : `<span class="iw-cap-text">${esc(labels.analyze || 'Проанализировать')}</span><span class="iw-cap-arrow" aria-hidden="true">${icon('pointer')}</span>`;
     return `
   <div class="iw-acts-wrap">
@@ -2524,7 +2524,7 @@ ${renderCharacter(c, settings.modules, theme, Object.assign({ key, npc: true }, 
   ${renderHeader(settings, theme, busy, false, wallet, shopKey ? { key: shopKey, on: view.startsWith('shop:') } : null, mobile ? analyzeButtons(busyKind, L, books, picked, linked, working || !!busyKind, off, !!persona) : '')}
   ${ROUGH_FILTER}
   ${renderTabs({ state, mains, view, avatarFor, npc: npcInfo, busyKind, persona, labels: L, books, picked, linked, working, off, noActs: mobile, clock: clock && clock.t ? clock : null, customOrder: Array.isArray(settings.blockOrder) && settings.blockOrder.length > 0, carDir, multi: !!(roster && roster.multi), canSwitchMulti: !isGroup && !diaryEmpty })}
-  <div class="iw-body${live && !live.hidden ? ' iw-live-on' : ''}">${live && !live.hidden ? renderLive(live, theme, L) : (live && live.hidden ? livePeek(live, writeText) : (writing && writeText ? livePeek(null, writeText) : ''))}${topStatus}${renderClock(clock)}${body}</div>
+  <div class="iw-body${live && !live.hidden ? ' iw-live-on' : ''}">${live && !live.hidden ? renderLive(live, theme, L) : (live && live.hidden ? livePeek(live, writeText, theme) : (writing && writeText ? livePeek(null, writeText, theme) : ''))}${topStatus}${renderClock(clock)}${body}</div>
   ${footHtml()}
 </div>`;
     } finally {
@@ -2549,14 +2549,18 @@ function livePeekLabel(live, writeText = '') {
     }
     return 'Сохраняю';
 }
-function livePeek(live, writeText = '') {
+function livePeek(live, writeText = '', theme = '') {
     const lbl = livePeekLabel(live, writeText);
-    const ring = '<svg class="iw-peek-ring" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle class="iw-peek-track" cx="10" cy="10" r="7.2" stroke="currentColor" stroke-width="2"/><path class="iw-peek-arc" d="M10 2.8A7.2 7.2 0 0 1 17.2 10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle class="iw-peek-dot" cx="10" cy="10" r="2.1" fill="currentColor"/></svg>';
+    const mark = theme === 'sims'
+        ? simsPlumbobSvg('iw-peek-sims')
+        : (theme === 'icq'
+            ? smileHtml('cs', 'iw-play iw-peek-smile')
+            : '<svg class="iw-peek-ring" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle class="iw-peek-track" cx="10" cy="10" r="7.2" stroke="currentColor" stroke-width="1.75"/><circle class="iw-peek-arc" cx="10" cy="10" r="7.2" pathLength="100" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>');
     if (!live) {
-        return `<div class="iw-live iw-live-mini" role="status" aria-live="polite"><span class="iw-live-peek iw-live-task" title="${esc(writeText || lbl)}">${ring}<span class="iw-peek-what">${esc(lbl)}</span></span></div>`;
+        return `<div class="iw-live iw-live-mini" role="status" aria-live="polite"><span class="iw-live-peek iw-live-task" title="${esc(writeText || lbl)}">${mark}<span class="iw-peek-what">${esc(lbl)}</span></span></div>`;
     }
     const secs = Math.max(0, Math.round((Date.now() - live.t0) / 1000));
-    return `<div class="iw-live iw-live-mini"><button type="button" class="iw-live-peek" data-iw-live-show title="Вернуть листок">${ring}<span class="iw-peek-what">${esc(lbl)}</span><span class="iw-peek-time" aria-hidden="true">· <span class="iw-live-secs">${secs}</span> с</span></button></div>`;
+    return `<div class="iw-live iw-live-mini"><button type="button" class="iw-live-peek" data-iw-live-show title="Вернуть листок">${mark}<span class="iw-peek-what">${esc(lbl)}</span><span class="iw-peek-time" aria-hidden="true">· <span class="iw-live-secs">${secs}</span> с</span></button></div>`;
 }
 
 // Живой листок, пока модель пишет дневник: этап, секунды, что уже готово. За ним — размытый черновик.
@@ -2617,7 +2621,7 @@ function renderLive(live, theme, L) {
       <div class="iw-live-card" ${delay}>
         <span class="iw-tape" aria-hidden="true"></span>
         <div class="iw-live-head">
-          ${theme === 'vk' ? `<span class="iw-vk-st iw-vk-sheet iw-vk-st-${VK_LOAD.sheet}" aria-hidden="true"></span>` : ''}${theme === 'sims' ? `<span class="iw-sims-spin" ${delay} aria-hidden="true"></span>` : ''}<span class="iw-live-title">${esc(L.analyzing || 'Записываю')}</span>
+          ${theme === 'vk' ? `<span class="iw-vk-st iw-vk-sheet iw-vk-st-${VK_LOAD.sheet}" aria-hidden="true"></span>` : ''}${theme === 'sims' ? `<span class="iw-sims-spin" ${delay} aria-hidden="true">${simsPlumbobSvg('iw-sims-spin-svg')}</span>` : ''}<span class="iw-live-title">${esc(L.analyzing || 'Записываю')}</span>
           ${theme === 'icq' ? `<div class="iw-runner" aria-hidden="true"><span class="iw-runner-go" ${delay}>${smileHtml('cw', 'iw-play')}</span></div>` : ''}
           <span class="iw-live-time"><span class="iw-live-secs">${secs}</span> с</span>
           <button type="button" class="iw-mini iw-mini-stop iw-live-stop" data-iw-stop title="Остановить: модель перестанет думать и писать, дневник останется как был" aria-label="Остановить">${icon('stop')}</button>
@@ -2980,10 +2984,10 @@ export function renderFab() {
   <span class="iw-fab-spine"></span>
   <span class="iw-fab-cover">${icon('heart', 'iw-fab-heart')}</span>
   <img class="iw-fab-app" src="${FAB_IMG_BASE}img/vk-fab.png" alt="" draggable="false">
-  <img class="iw-fab-sims" src="${FAB_IMG_BASE}icons/sims/fab.webp" alt="" draggable="false">
+  ${simsPlumbobSvg('iw-fab-sims', true)}
   <svg class="iw-fab-flower" viewBox="0 0 64 64"><g fill="#6cc24a" stroke="#2f7a1f" stroke-width="2.2"><ellipse cx="32" cy="15" rx="9" ry="13" transform="rotate(0 32 32)"/><ellipse cx="32" cy="15" rx="9" ry="13" transform="rotate(72 32 32)"/><ellipse cx="32" cy="15" rx="9" ry="13" transform="rotate(144 32 32)"/><ellipse cx="32" cy="15" rx="9" ry="13" transform="rotate(216 32 32)"/><ellipse cx="32" cy="15" rx="9" ry="13" transform="rotate(288 32 32)"/></g><circle cx="32" cy="32" r="8" fill="#ffe36b" stroke="#2f7a1f" stroke-width="2.2"/></svg>
   <span class="iw-fab-ribbon"></span>
 </span>
 <span class="iw-fab-dot" hidden></span>
-<span class="iw-fab-work" hidden aria-hidden="true"><svg class="iw-fab-spin" viewBox="0 0 20 20" fill="none"><circle class="iw-fab-track" cx="10" cy="10" r="7" stroke="currentColor" stroke-width="2.2"/><path class="iw-fab-arc" d="M10 3A7 7 0 0 1 17 10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle class="iw-fab-core" cx="10" cy="10" r="2.3" fill="currentColor"/></svg></span>`;
+<span class="iw-fab-work" hidden aria-hidden="true"><svg class="iw-fab-spin" viewBox="0 0 20 20" fill="none"><circle class="iw-fab-track" cx="10" cy="10" r="7.2" stroke="currentColor" stroke-width="1.8"/><circle class="iw-fab-arc" cx="10" cy="10" r="7.2" pathLength="100" stroke="currentColor" stroke-width="2.15" stroke-linecap="round"/></svg>${icqThinkSvg('iw-fab-icq-think')}</span>`;
 }

@@ -34,7 +34,6 @@ ol {
     vertical-align: -0.12em;
 }
 
-
 /* ---------- Темы: наборы переменных ---------- */
 .iw-theme-diary {
     --iw-bg: #fbf6ea;
@@ -1099,7 +1098,6 @@ ol {
     border-bottom-color: rgba(0, 0, 0, .15);
 }
 
-
 .iw-imp-row {
     display: flex;
     gap: 10px;
@@ -1134,7 +1132,6 @@ ol {
 .iw-imp-why {
     font-size: .95em;
 }
-
 
 /* кнопка «убрать» у пунктов */
 .iw-del {
@@ -3914,7 +3911,6 @@ ol {
     margin-top: 2px;
 }
 
-
 /* ===================== 0.3.1: стрелка разбора, магазин в ряду, кошелёк, выбор темы ===================== */
 .iw-panel button,
 .iw-panel summary,
@@ -6241,19 +6237,18 @@ ol {
     z-index: 2;
 }
 
-/* симс — зелёный кристалл над головой */
+/* симс — гранёный кристалл-плюмбоб над головой */
 .iw-theme-sims .iw-tab .iw-photo-wrap::before {
     content: '';
     position: absolute;
     left: 50%;
-    top: -12px;
-    width: 11px;
-    height: 17px;
+    top: -15px;
+    width: 12px;
+    height: 22px;
     z-index: 2;
     transform: translateX(-50%);
-    background: linear-gradient(135deg, #b8f59a, #4caf2f 60%, #2d7a1a);
-    clip-path: polygon(50% 0, 100% 45%, 50% 100%, 0 45%);
-    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .3));
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 68'%3E%3Cpath d='M18 3 L3 34 L10.5 34 Z' fill='%23c6ff5e'/%3E%3Cpath d='M18 3 L10.5 34 L25.5 34 Z' fill='%2376ef34'/%3E%3Cpath d='M18 3 L25.5 34 L33 34 Z' fill='%2335b617'/%3E%3Cpath d='M3 34 L10.5 34 L18 65 Z' fill='%236ee22c'/%3E%3Cpath d='M10.5 34 L25.5 34 L18 65 Z' fill='%2342bf1a'/%3E%3Cpath d='M25.5 34 L33 34 L18 65 Z' fill='%231c7e0d'/%3E%3Cpath d='M18 18 L24.5 34 L18 50 L11.5 34 Z' fill='%23eeffad' fill-opacity='.32'/%3E%3Cpath d='M3 34 H33' stroke='%23eaffb0' stroke-opacity='.45' stroke-width='.8'/%3E%3Cpath d='M18 3 L33 34 L18 65 L3 34 Z' fill='none' stroke='%2316680a' stroke-opacity='.75' stroke-width='1' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .28));
     animation: iw-bob 2.4s ease-in-out infinite;
 }
 
@@ -9151,766 +9146,64 @@ ol {
     color: #e6f7ff;
 }
 
-
 /* плавающая кнопка: свой слой заранее, а тень на время перетаскивания убираем — без неё не лагает */
 #iw_fab {
     will-change: transform;
 }
 
-/* =====================================================================
-   ПИКСЕЛЬНАЯ ИГРА — розовый и шоколадный, окна как в старой консольной игре,
-   кружево, лапки и искорки, пиксельные шрифты с кириллицей:
-   Всё — шрифтом Press Start 2P, как на старых приставках. Жирного у них нет, поэтому браузеру
-   не даём рисовать поддельный жирный: выделяем цветом и размером
-   ===================================================================== */
-.iw-theme-pixel {
-    --px-heart: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 11 10%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%222%22 y=%220%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%220%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%221%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%224%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%226%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%221%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%229%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%222%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%222%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%225%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%226%22 y=%222%22 width=%224%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%2210%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%223%22 width=%229%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%2210%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%224%22 width=%229%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%2210%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%225%22 width=%227%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%229%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%226%22 width=%225%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%228%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%227%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%227%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%225%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%226%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%225%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3C/svg%3E");
-    --px-smile: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 11 11%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%223%22 y=%220%22 width=%225%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%221%22 width=%225%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%228%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%222%22 width=%227%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%229%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%223%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%223%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%223%22 width=%223%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%227%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%228%22 y=%223%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%2210%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%224%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%223%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%224%22 width=%223%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%227%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%228%22 y=%224%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%2210%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%225%22 width=%229%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%2210%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%23e88aa0%22/%3E%3Crect x=%222%22 y=%226%22 width=%227%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%229%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%23e88aa0%22/%3E%3Crect x=%2210%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%227%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%223%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%227%22 width=%223%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%227%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%228%22 y=%227%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%2210%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%228%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%224%22 y=%228%22 width=%223%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%228%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%229%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%229%22 width=%225%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%228%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%2210%22 width=%225%22 height=%221%22 fill=%22%234a2730%22/%3E%3C/svg%3E");
-    --px-ghost: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 11 11%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%223%22 y=%220%22 width=%225%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%221%22 width=%225%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%228%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%222%22 width=%227%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%229%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%223%22 width=%223%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%227%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%228%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%229%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%224%22 width=%223%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%227%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%228%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%229%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%225%22 width=%227%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%229%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%23e88aa0%22/%3E%3Crect x=%223%22 y=%226%22 width=%225%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%228%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%23e88aa0%22/%3E%3Crect x=%229%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%227%22 width=%227%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%229%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%228%22 width=%227%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%229%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%229%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%225%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%226%22 y=%229%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%228%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%229%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%2210%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%225%22 y=%2210%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%228%22 y=%2210%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3C/svg%3E");
-    --px-star: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 11 11%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%225%22 y=%220%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%225%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%226%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%225%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%226%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%223%22 width=%224%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%223%22 width=%223%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%227%22 y=%223%22 width=%224%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%224%22 width=%229%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%2210%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%225%22 width=%227%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%229%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%226%22 width=%225%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%228%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%227%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%225%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%226%22 y=%227%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%228%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%228%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%224%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%226%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%228%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%229%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%223%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%228%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%229%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%2210%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%228%22 y=%2210%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3C/svg%3E");
-    --px-bolt: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 9 12%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%224%22 y=%220%22 width=%224%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%221%22 width=%223%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%227%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%222%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%226%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%223%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%225%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%224%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%224%22 y=%224%22 width=%224%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%225%22 width=%226%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%227%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%226%22 width=%224%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%226%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%226%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%227%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%226%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%228%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%225%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%224%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%2210%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%2210%22 width=%221%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%223%22 y=%2210%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%2211%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3C/svg%3E");
-    --px-bubble: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 11 11%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%221%22 y=%220%22 width=%229%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%221%22 width=%229%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%2210%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%222%22 y=%222%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%224%22 y=%222%22 width=%223%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%227%22 y=%222%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%229%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%2210%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%222%22 y=%223%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%225%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%226%22 y=%223%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%229%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%2210%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%222%22 y=%224%22 width=%227%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%229%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%2210%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%225%22 width=%222%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%225%22 width=%225%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%228%22 y=%225%22 width=%222%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%2210%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%226%22 width=%223%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%224%22 y=%226%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%227%22 y=%226%22 width=%223%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%2210%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%227%22 width=%224%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%225%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%226%22 y=%227%22 width=%224%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%2210%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%228%22 width=%223%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%228%22 width=%222%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%226%22 y=%228%22 width=%224%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%225%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%2210%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3C/svg%3E");
-    --px-book: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 11 9%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%221%22 y=%220%22 width=%224%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%226%22 y=%220%22 width=%224%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%221%22 width=%224%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%225%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%226%22 y=%221%22 width=%224%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%2210%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%222%22 y=%222%22 width=%222%22 height=%221%22 fill=%22%238a5a44%22/%3E%3Crect x=%224%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%225%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%226%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%227%22 y=%222%22 width=%222%22 height=%221%22 fill=%22%238a5a44%22/%3E%3Crect x=%229%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%2210%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%223%22 width=%224%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%225%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%226%22 y=%223%22 width=%224%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%2210%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%222%22 y=%224%22 width=%222%22 height=%221%22 fill=%22%238a5a44%22/%3E%3Crect x=%224%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%225%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%226%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%227%22 y=%224%22 width=%222%22 height=%221%22 fill=%22%238a5a44%22/%3E%3Crect x=%229%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%2210%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%225%22 width=%224%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%225%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%226%22 y=%225%22 width=%224%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%2210%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%222%22 y=%226%22 width=%222%22 height=%221%22 fill=%22%238a5a44%22/%3E%3Crect x=%224%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%225%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%226%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%227%22 y=%226%22 width=%222%22 height=%221%22 fill=%22%238a5a44%22/%3E%3Crect x=%229%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%2210%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%227%22 width=%224%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%225%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%226%22 y=%227%22 width=%224%22 height=%221%22 fill=%22%23fff4f6%22/%3E%3Crect x=%2210%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%228%22 width=%2211%22 height=%221%22 fill=%22%234a2730%22/%3E%3C/svg%3E");
-    --px-gift: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 11 11%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%222%22 y=%220%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%220%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%221%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%224%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%226%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%221%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%229%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%222%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%225%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%226%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%227%22 y=%222%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%223%22 width=%225%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%225%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%226%22 y=%223%22 width=%225%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%224%22 width=%224%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%225%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%226%22 y=%224%22 width=%224%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%2210%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%225%22 width=%225%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%225%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%226%22 y=%225%22 width=%225%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%226%22 width=%223%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%225%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%226%22 y=%226%22 width=%223%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%229%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%227%22 width=%223%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%225%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%226%22 y=%227%22 width=%223%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%229%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%228%22 width=%223%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%225%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%226%22 y=%228%22 width=%223%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%229%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%229%22 width=%223%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%225%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%226%22 y=%229%22 width=%223%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%229%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%2210%22 width=%229%22 height=%221%22 fill=%22%234a2730%22/%3E%3C/svg%3E");
-    --px-person: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 11 11%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%223%22 y=%220%22 width=%225%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%221%22 width=%225%22 height=%221%22 fill=%22%238a5a44%22/%3E%3Crect x=%228%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%238a5a44%22/%3E%3Crect x=%223%22 y=%222%22 width=%225%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%228%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%238a5a44%22/%3E%3Crect x=%229%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%223%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%223%22 width=%223%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%227%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%228%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%229%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%224%22 width=%227%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%229%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%23e88aa0%22/%3E%3Crect x=%223%22 y=%225%22 width=%225%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%228%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%23e88aa0%22/%3E%3Crect x=%229%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%226%22 width=%225%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%228%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%227%22 width=%225%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%228%22 width=%225%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%228%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%229%22 width=%227%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%229%22 y=%229%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%2210%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%2210%22 width=%229%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%2210%22 y=%2210%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3C/svg%3E");
-    --px-paw: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 9 8%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%221%22 y=%220%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%226%22 y=%220%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%221%22 y=%221%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%226%22 y=%221%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%220%22 y=%223%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%223%22 y=%223%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%227%22 y=%223%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%220%22 y=%224%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%223%22 y=%224%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%227%22 y=%224%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%222%22 y=%225%22 width=%225%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%222%22 y=%226%22 width=%225%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%223%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%225%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3C/svg%3E");
-    --px-sparkle: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 7 7%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%223%22 y=%220%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%222%22 y=%222%22 width=%223%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%220%22 y=%223%22 width=%227%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%222%22 y=%224%22 width=%223%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3C/svg%3E");
-    --px-bow: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 11 9%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%220%22 y=%220%22 width=%223%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%228%22 y=%220%22 width=%223%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%221%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%223%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%228%22 y=%221%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%2210%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%222%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%224%22 y=%222%22 width=%223%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%222%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%2210%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%223%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%224%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%225%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%226%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%223%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%2210%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%224%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%224%22 y=%224%22 width=%223%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%224%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%2210%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%225%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%223%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%225%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%228%22 y=%225%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%2210%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%226%22 width=%223%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%225%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%226%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%228%22 y=%226%22 width=%223%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%224%22 y=%227%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%227%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%228%22 width=%225%22 height=%221%22 fill=%22%234a2730%22/%3E%3C/svg%3E");
-    --px-hearts: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 7%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%221%22 y=%221%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%224%22 y=%221%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%220%22 y=%222%22 width=%227%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%220%22 y=%223%22 width=%227%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%221%22 y=%224%22 width=%225%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%222%22 y=%225%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%223%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3C/svg%3E");
-    --px-coin: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 11 11%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%223%22 y=%220%22 width=%225%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%221%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%221%22 width=%225%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%228%22 y=%221%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%222%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%224%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%225%22 y=%222%22 width=%224%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%229%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%223%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%223%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%224%22 y=%223%22 width=%222%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%226%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%223%22 width=%223%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%2210%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%224%22 width=%225%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%226%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%224%22 width=%223%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%2210%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%225%22 width=%225%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%226%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%225%22 width=%223%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%2210%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%226%22 width=%225%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%226%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%227%22 y=%226%22 width=%223%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%2210%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%23c98d1e%22/%3E%3Crect x=%222%22 y=%227%22 width=%227%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%229%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%23c98d1e%22/%3E%3Crect x=%2210%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%23c98d1e%22/%3E%3Crect x=%223%22 y=%228%22 width=%225%22 height=%221%22 fill=%22%23ffd35c%22/%3E%3Crect x=%228%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%23c98d1e%22/%3E%3Crect x=%229%22 y=%228%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%229%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%229%22 width=%225%22 height=%221%22 fill=%22%23c98d1e%22/%3E%3Crect x=%228%22 y=%229%22 width=%222%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%223%22 y=%2210%22 width=%225%22 height=%221%22 fill=%22%234a2730%22/%3E%3C/svg%3E");
-    --px-btn_g: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 7 7%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%222%22 y=%220%22 width=%223%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%221%22 width=%223%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%225%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%222%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%222%22 width=%222%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%225%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%233f8f3a%22/%3E%3Crect x=%226%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%223%22 width=%224%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%225%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%233f8f3a%22/%3E%3Crect x=%226%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%224%22 width=%223%22 height=%221%22 fill=%22%237ccf5b%22/%3E%3Crect x=%224%22 y=%224%22 width=%222%22 height=%221%22 fill=%22%233f8f3a%22/%3E%3Crect x=%226%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%225%22 width=%223%22 height=%221%22 fill=%22%233f8f3a%22/%3E%3Crect x=%225%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%226%22 width=%223%22 height=%221%22 fill=%22%234a2730%22/%3E%3C/svg%3E");
-    --px-btn_r: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 7 7%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%222%22 y=%220%22 width=%223%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%221%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%225%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%222%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%222%22 width=%222%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%225%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%236b3a44%22/%3E%3Crect x=%226%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%223%22 width=%224%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%225%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%236b3a44%22/%3E%3Crect x=%226%22 y=%223%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%220%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%224%22 width=%223%22 height=%221%22 fill=%22%23d9667f%22/%3E%3Crect x=%224%22 y=%224%22 width=%222%22 height=%221%22 fill=%22%236b3a44%22/%3E%3Crect x=%226%22 y=%224%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%221%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%225%22 width=%223%22 height=%221%22 fill=%22%236b3a44%22/%3E%3Crect x=%225%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect x=%222%22 y=%226%22 width=%223%22 height=%221%22 fill=%22%234a2730%22/%3E%3C/svg%3E");
-    --px-bg: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%220%22 y=%220%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2246%22 y=%220%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%222%22 y=%222%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2244%22 y=%222%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%224%22 y=%224%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2242%22 y=%224%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%226%22 y=%226%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2240%22 y=%226%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%228%22 y=%228%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2238%22 y=%228%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2210%22 y=%2210%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2236%22 y=%2210%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2212%22 y=%2212%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2234%22 y=%2212%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2214%22 y=%2214%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2232%22 y=%2214%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2216%22 y=%2216%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2230%22 y=%2216%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2218%22 y=%2218%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2228%22 y=%2218%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2220%22 y=%2220%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2226%22 y=%2220%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2222%22 y=%2222%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2224%22 y=%2222%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2224%22 y=%2224%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2222%22 y=%2224%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2226%22 y=%2226%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2220%22 y=%2226%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2228%22 y=%2228%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2218%22 y=%2228%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2230%22 y=%2230%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2216%22 y=%2230%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2232%22 y=%2232%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2214%22 y=%2232%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2234%22 y=%2234%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2212%22 y=%2234%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2236%22 y=%2236%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2210%22 y=%2236%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2238%22 y=%2238%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%228%22 y=%2238%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2240%22 y=%2240%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%226%22 y=%2240%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2242%22 y=%2242%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%224%22 y=%2242%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2244%22 y=%2244%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%222%22 y=%2244%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%2246%22 y=%2246%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Crect x=%220%22 y=%2246%22 width=%222%22 height=%222%22 fill=%22%23f8c9d4%22/%3E%3Cg transform=%22translate%2819 4%29%22 opacity=%22.5%22%3E%3Crect x=%221%22 y=%220%22 width=%222%22 height=%221%22 fill=%22%23eea0b2%22/%3E%3Crect x=%226%22 y=%220%22 width=%222%22 height=%221%22 fill=%22%23eea0b2%22/%3E%3Crect x=%221%22 y=%221%22 width=%222%22 height=%221%22 fill=%22%23eea0b2%22/%3E%3Crect x=%226%22 y=%221%22 width=%222%22 height=%221%22 fill=%22%23eea0b2%22/%3E%3Crect x=%220%22 y=%223%22 width=%222%22 height=%221%22 fill=%22%23eea0b2%22/%3E%3Crect x=%223%22 y=%223%22 width=%223%22 height=%221%22 fill=%22%23eea0b2%22/%3E%3Crect x=%227%22 y=%223%22 width=%222%22 height=%221%22 fill=%22%23eea0b2%22/%3E%3Crect x=%220%22 y=%224%22 width=%222%22 height=%221%22 fill=%22%23eea0b2%22/%3E%3Crect x=%223%22 y=%224%22 width=%223%22 height=%221%22 fill=%22%23eea0b2%22/%3E%3Crect x=%227%22 y=%224%22 width=%222%22 height=%221%22 fill=%22%23eea0b2%22/%3E%3Crect x=%222%22 y=%225%22 width=%225%22 height=%221%22 fill=%22%23eea0b2%22/%3E%3Crect x=%222%22 y=%226%22 width=%225%22 height=%221%22 fill=%22%23eea0b2%22/%3E%3Crect x=%223%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%23eea0b2%22/%3E%3Crect x=%225%22 y=%227%22 width=%221%22 height=%221%22 fill=%22%23eea0b2%22/%3E%3C/g%3E%3Cg transform=%22translate%286 30%29%22 opacity=%22.7%22%3E%3Crect x=%223%22 y=%220%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%222%22 y=%222%22 width=%223%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%220%22 y=%223%22 width=%227%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%222%22 y=%224%22 width=%223%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3C/g%3E%3Cg transform=%22translate%2836 28%29%22 opacity=%22.45%22%3E%3Crect x=%223%22 y=%220%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%221%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%222%22 y=%222%22 width=%223%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%220%22 y=%223%22 width=%227%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%222%22 y=%224%22 width=%223%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%225%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3Crect x=%223%22 y=%226%22 width=%221%22 height=%221%22 fill=%22%23ffffff%22/%3E%3C/g%3E%3C/svg%3E");
-    --px-lace: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 8 7%22 shape-rendering=%22crispEdges%22%3E%3Crect x=%220%22 y=%220%22 width=%228%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%220%22 y=%221%22 width=%228%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%220%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%222%22 y=%222%22 width=%224%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%227%22 y=%222%22 width=%221%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%220%22 y=%223%22 width=%223%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%225%22 y=%223%22 width=%223%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%221%22 y=%224%22 width=%226%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%222%22 y=%225%22 width=%224%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3Crect x=%223%22 y=%226%22 width=%222%22 height=%221%22 fill=%22%23ffe3ea%22/%3E%3C/svg%3E");
-    --px-stripes: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 4 12%22 shape-rendering=%22crispEdges%22%3E%3Crect width=%224%22 height=%222%22 fill=%22%234a2730%22/%3E%3Crect y=%222%22 width=%224%22 height=%222%22 fill=%22%23d9667f%22/%3E%3Crect y=%224%22 width=%224%22 height=%221%22 fill=%22%234a2730%22/%3E%3Crect y=%225%22 width=%224%22 height=%227%22 fill=%22%23f4b6c4%22/%3E%3C/svg%3E");
-    --px-k: #4a2730;
-    --px-rose: #d9667f;
-    --px-pink: #f4b6c4;
-    --px-cream: #fff4f6;
-    --px-green: #7ccf5b;
-    --px-edge: 0 -3px 0 0 var(--px-k), 0 3px 0 0 var(--px-k), -3px 0 0 0 var(--px-k), 3px 0 0 0 var(--px-k);
-    --iw-bg: #f4b6c4;
-    --iw-paper: var(--px-bg);
-    --iw-paper-size: 96px 96px;
-    --iw-ink: #4a2730;
-    --iw-muted: #8b5462;
-    --iw-title-font: 'Press Start 2P', monospace;
-    --iw-body-font: 'Press Start 2P', monospace;
-    --iw-title-color: #4a2730;
-    --iw-scribble: #d9667f;
-    --iw-label-color: #4a2730;
-    --iw-label-size: 12px;
-    --iw-sub-size: 19px;
-    --iw-wants: #3f8f3a;
-    --iw-fears: #c23a55;
-    --iw-dream: #b07612;
-    --iw-traits: #8a4fa0;
-    --iw-hl-good: rgba(124, 207, 91, .4);
-    --iw-hl-bad: rgba(217, 102, 127, .38);
-    --iw-hl-mid: rgba(244, 182, 196, .7);
-    --iw-hl-main: rgba(255, 211, 92, .6);
-    --iw-block-bg: #fff4f6;
-    --iw-block-border: 0;
-    --iw-block-radius: 0;
-    --iw-block-shadow: var(--px-edge), 7px 7px 0 0 rgba(74, 39, 48, .22);
-    --iw-block-pad: 0 14px 14px;
-    --iw-divider: rgba(74, 39, 48, .22);
-    --iw-note-bg: #4a2730;
-    --iw-note-ink: #fff4f6;
-    --iw-bar-border: 2px solid #4a2730;
-    --iw-bar-bg: #fff;
-    --iw-lvl-low: #ffd35c;
-    --iw-lvl-mid: #7ccf5b;
-    --iw-lvl-high: #d9667f;
-    --iw-dream-fill: #ffd35c;
-    --iw-dream-border: 0;
-    --iw-dream-radius: 0;
-    --iw-sticker-bg: #fff4f6;
-    --iw-sticker-border: 0;
-    --iw-sticker-radius: 0;
-    --iw-new-bg: #7ccf5b;
-    --iw-new-ink: #4a2730;
-    --iw-margin: transparent;
-    --iw-tape: transparent;
-    --iw-chip-ink: #4a2730;
-    --iw-chip-on: #ffd35c;
-    --iw-shell: #4a2730;
-    --iw-text-size: 19px;
-    --iw-feel-bg: #ffffff;
-    --iw-scroll-thumb: #d9667f;
-    --iw-scroll-hover: #4a2730;
-    --iw-scroll-track: #f8c9d4;
-    --iw-scroll-radius: 0;
-    --iw-frame: 0 0 0 3px #fff4f6, 0 0 0 6px #4a2730, 5px 5px 0 6px rgba(74, 39, 48, .25);
-    --iw-frame-radius: 0;
-    --iw-gained: #8a4fa0;
-}
-
-.iw-theme-pixel,
-.iw-toasts.iw-theme-pixel {
-    font-synthesis: none;
-}
-
 /* всё квадратное — это же пиксели */
-.iw-theme-pixel :is(*, *::before, *::after) {
-    border-radius: 0 !important;
-}
-
-.iw-theme-pixel .iw-book {
-    padding: 64px 20px 14px;
-    border-radius: 0;
-    -webkit-font-smoothing: none;
-}
 
 /* шапка: полоски как в игровом меню и кружевная кайма */
-.iw-theme-pixel .iw-book::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto;
-    height: 12px;
-    background: var(--px-stripes) 0 0 / 8px 24px repeat-x;
-    pointer-events: none;
-}
-
-.iw-theme-pixel .iw-book::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 12px;
-    height: 14px;
-    background: var(--px-lace) 0 0 / 16px 14px repeat-x;
-    pointer-events: none;
-}
-
-.iw-theme-pixel .iw-margin,
-.iw-theme-pixel .iw-scribble { display: none; }
-
-.iw-theme-pixel .iw-title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 22px;
-    font-weight: 400;
-    line-height: 1.2;
-    letter-spacing: 0;
-    text-shadow: 3px 3px 0 #fff4f6;
-}
-
-.iw-theme-pixel .iw-title::before {
-    content: '';
-    flex: none;
-    width: 33px;
-    height: 30px;
-    background: var(--px-heart) center / contain no-repeat;
-    image-rendering: pixelated;
-}
-
-.iw-theme-pixel .iw-titlebox::after {
-    content: '♥ PLAYER 1 ♥';
-    margin-top: 6px;
-    font-family: 'Press Start 2P', monospace;
-    font-size: 9px;
-    letter-spacing: .1em;
-    color: #d9667f;
-}
 
 /* блоки — окна с пиксельной рамкой и розовой полосой заголовка */
-.iw-theme-pixel .iw-block {
-    margin: 3px;
-}
-
-.iw-theme-pixel .iw-block-head {
-    align-items: center;
-    margin: 0 -14px 4px;
-    padding: 8px 12px 7px;
-    border-bottom: 0;
-    background: #d9667f;
-    box-shadow: inset 0 -3px 0 #4a2730;
-    color: #fff;
-}
-
-.iw-theme-pixel :is(.iw-b-wants, .iw-b-fears, .iw-b-dream, .iw-b-traits, .iw-b-persona, .iw-b-impression, .iw-b-mood, .iw-b-chronicle, .iw-b-shop) .iw-block-head { color: #fff; }
-.iw-theme-pixel .iw-b-wants .iw-block-head { background: #6fbf52; }
-.iw-theme-pixel .iw-b-fears .iw-block-head { background: #c23a55; }
-.iw-theme-pixel .iw-b-dream .iw-block-head { background: #e0a526; }
-.iw-theme-pixel .iw-b-traits .iw-block-head,
-.iw-theme-pixel .iw-b-persona .iw-block-head { background: #9a62b3; }
-.iw-theme-pixel .iw-b-chronicle .iw-block-head { background: #8a5a44; }
-
-.iw-theme-pixel .iw-label {
-    font-family: 'Press Start 2P', monospace;
-    font-size: var(--iw-label-size);
-    font-weight: 400;
-    line-height: 1.4;
-    letter-spacing: .02em;
-    text-transform: uppercase;
-    text-shadow: 2px 2px 0 #4a2730;
-}
-
-.iw-theme-pixel .iw-block-head .iw-count,
-.iw-theme-pixel .iw-block-head .iw-muted {
-    color: #fff4f6;
-    font-family: 'Press Start 2P', monospace;
-    font-size: 9px;
-}
 
 /* иконки блоков — пиксель-арт */
-.iw-theme-pixel .iw-block-icon {
-    display: inline-block;
-    width: 22px;
-    height: 22px;
-    flex: none;
-    opacity: 1;
-    background: center / contain no-repeat;
-    image-rendering: pixelated;
-    filter: drop-shadow(2px 2px 0 #4a2730);
-}
-
-.iw-theme-pixel .iw-block-icon .iw-ico { display: none; }
-.iw-theme-pixel .iw-b-mood .iw-block-icon { background-image: var(--px-smile); }
-.iw-theme-pixel .iw-b-wants .iw-block-icon { background-image: var(--px-heart); }
-.iw-theme-pixel .iw-b-fears .iw-block-icon { background-image: var(--px-ghost); }
-.iw-theme-pixel .iw-b-dream .iw-block-icon { background-image: var(--px-star); }
-.iw-theme-pixel .iw-b-traits .iw-block-icon { background-image: var(--px-bolt); }
-.iw-theme-pixel .iw-b-impression .iw-block-icon { background-image: var(--px-bubble); }
-.iw-theme-pixel .iw-b-chronicle .iw-block-icon { background-image: var(--px-book); }
-.iw-theme-pixel .iw-b-shop .iw-block-icon { background-image: var(--px-gift); }
-.iw-theme-pixel .iw-b-persona .iw-block-icon { background-image: var(--px-person); }
 
 /* подзаголовки и текст */
-.iw-theme-pixel :is(.iw-mood-now, .iw-imp-label, .iw-dream-title, .iw-npc-title, .iw-persona-name, .iw-quick-go) {
-    font-family: 'Press Start 2P', monospace;
-    font-weight: 700;
-}
-
-.iw-theme-pixel .iw-dream-title {
-    color: #4a2730;
-    text-shadow: 2px 2px 0 #ffd35c;
-}
-
-.iw-theme-pixel .iw-mood-word .iw-hl {
-    padding: 0 6px;
-    background: var(--face-bg, #ffd35c);
-    box-shadow: 0 0 0 2px #4a2730;
-}
-
-.iw-theme-pixel :is(b, strong) { font-weight: 700; }
 
 /* кнопки — пиксельные, с «глубиной» снизу, при нажатии проседают */
-.iw-theme-pixel :is(.iw-act, .iw-btn, .iw-study, .iw-qopt, .iw-buy, .iw-book-go, .iw-tool, .iw-gear, .iw-back, .iw-forget) {
-    border: 0 !important;
-    background: #fff4f6;
-    color: #4a2730;
-    box-shadow: 0 -2px 0 0 #4a2730, 0 2px 0 0 #4a2730, -2px 0 0 0 #4a2730, 2px 0 0 0 #4a2730, 0 5px 0 0 #4a2730;
-    transition: transform .05s, box-shadow .05s;
-    font-family: 'Press Start 2P', monospace;
-}
-
-.iw-theme-pixel :is(.iw-act, .iw-btn, .iw-study, .iw-qopt, .iw-buy, .iw-book-go, .iw-tool, .iw-gear, .iw-back):active:not(:disabled) {
-    transform: translateY(3px);
-    box-shadow: 0 -2px 0 0 #4a2730, 0 2px 0 0 #4a2730, -2px 0 0 0 #4a2730, 2px 0 0 0 #4a2730;
-}
-
-.iw-theme-pixel :is(.iw-act, .iw-btn, .iw-qopt):hover:where(:not(.iw-noanim *)):not(:disabled) {
-    background: #ffe3ea;
-}
-
-.iw-theme-pixel .iw-act-all,
-.iw-theme-pixel .iw-qopt.on,
-.iw-theme-pixel .iw-book-go {
-    background: #7ccf5b;
-    color: #24451f;
-    font-weight: 700;
-}
-
-.iw-theme-pixel .iw-act-all:hover:where(:not(.iw-noanim *)):not(:disabled),
-.iw-theme-pixel .iw-qopt.on:hover:where(:not(.iw-noanim *)) {
-    background: #8fdc6e;
-}
-
-.iw-theme-pixel .iw-act.iw-act-stop {
-    background: #d9667f;
-    color: #fff;
-}
-
-.iw-theme-pixel .iw-acts-cap {
-    font-family: 'Press Start 2P', monospace;
-    font-size: 10px;
-    color: #4a2730;
-}
-
-.iw-theme-pixel .iw-acts {
-    gap: 10px;
-}
 
 /* вкладки персонажей и наклейки */
-.iw-theme-pixel .iw-tab {
-    background: transparent;
-    box-shadow: none;
-}
-
-.iw-theme-pixel .iw-tab .iw-photo-wrap::before,
-.iw-theme-pixel .iw-tab .iw-photo-wrap::after,
-.iw-theme-pixel .iw-tape { display: none; }
-
-.iw-theme-pixel .iw-tab-name {
-    margin-top: 6px;
-    padding: 2px 6px;
-    background: #4a2730;
-    color: #fff4f6;
-    font-weight: 600;
-}
-
-.iw-theme-pixel .iw-tab.on .iw-tab-name {
-    background: #d9667f;
-}
-
-.iw-theme-pixel :is(.iw-npc-sticker, .iw-shop-sticker) {
-    border: 0;
-    background: #fff4f6;
-    box-shadow: var(--px-edge), 5px 5px 0 0 rgba(74, 39, 48, .22);
-    transform: none;
-    color: #4a2730;
-}
-
-.iw-theme-pixel :is(.iw-npc-sticker, .iw-shop-sticker).on {
-    background: #ffd35c;
-}
-
-.iw-theme-pixel .iw-npc-sticker-title,
-.iw-theme-pixel .iw-shop-sticker span {
-    font-family: 'Press Start 2P', monospace;
-    font-size: 10px;
-    font-weight: 400;
-}
-
-.iw-theme-pixel .iw-npc-sticker-title .iw-ico,
-.iw-theme-pixel .iw-shop-sticker .iw-ico { display: none; }
-
-.iw-theme-pixel .iw-npc-sticker-title::before,
-.iw-theme-pixel .iw-shop-sticker::before {
-    content: '';
-    display: inline-block;
-    width: 18px;
-    height: 18px;
-    margin-right: 6px;
-    vertical-align: -4px;
-    background: var(--px-person) center / contain no-repeat;
-    image-rendering: pixelated;
-}
-
-.iw-theme-pixel .iw-shop-sticker::before { background-image: var(--px-gift); }
 
 /* карточки внутри блоков: эмоции, черты, тип личности, НПС */
-.iw-theme-pixel :is(.iw-feel, .iw-trait, .iw-persona-card, .iw-npc, .iw-reward, .iw-quick, .iw-waiting) {
-    border: 0 !important;
-    background: #ffffff;
-    box-shadow: 0 -2px 0 0 #4a2730, 0 2px 0 0 #4a2730, -2px 0 0 0 #4a2730, 2px 0 0 0 #4a2730;
-}
-
-.iw-theme-pixel .iw-waiting {
-    background: #fff4f6;
-    margin: 4px;
-}
-
-.iw-theme-pixel .iw-quick {
-    background: #ffe3ea;
-}
-
-.iw-theme-pixel .iw-trait.iw-acquired {
-    box-shadow: 0 -2px 0 0 #8a4fa0, 0 2px 0 0 #8a4fa0, -2px 0 0 0 #8a4fa0, 2px 0 0 0 #8a4fa0, inset 4px 0 0 #8a4fa0;
-}
-
-.iw-theme-pixel .iw-trait.iw-k-gone {
-    background: #f3e6e9;
-    box-shadow: 0 -2px 0 0 #b98a96, 0 2px 0 0 #b98a96, -2px 0 0 0 #b98a96, 2px 0 0 0 #b98a96;
-}
-
-.iw-theme-pixel .iw-persona-card {
-    background: color-mix(in srgb, var(--pt) 14%, #fff);
-    border-left-width: 0 !important;
-    box-shadow: 0 -2px 0 0 #4a2730, 0 2px 0 0 #4a2730, -2px 0 0 0 #4a2730, 2px 0 0 0 #4a2730, inset 5px 0 0 var(--pt);
-}
-
-.iw-theme-pixel .iw-persona-code {
-    font-family: 'Press Start 2P', monospace;
-    font-size: 11px;
-    box-shadow: 2px 2px 0 #4a2730;
-}
-
-.iw-theme-pixel .iw-tag,
-.iw-theme-pixel .iw-trait-kept {
-    font-family: 'Press Start 2P', monospace;
-    font-size: 8px;
-    padding: 3px 5px;
-}
-
-.iw-theme-pixel .iw-box {
-    border: 2px solid #4a2730;
-    background: #fff;
-}
-
-.iw-theme-pixel .iw-want.done .iw-box {
-    background: #7ccf5b;
-}
-
-.iw-theme-pixel .iw-fear-mark .iw-ico { display: none; }
-
-.iw-theme-pixel .iw-fear-mark::before {
-    content: '';
-    display: inline-block;
-    width: 16px;
-    height: 16px;
-    background: var(--px-ghost) center / contain no-repeat;
-    image-rendering: pixelated;
-}
-
-.iw-theme-pixel .iw-step .iw-star .iw-ico { display: none; }
-
-.iw-theme-pixel .iw-step .iw-star::before {
-    content: '';
-    display: inline-block;
-    width: 14px;
-    height: 14px;
-    background: var(--px-star) center / contain no-repeat;
-    image-rendering: pixelated;
-    vertical-align: -2px;
-}
-
-.iw-theme-pixel .iw-step:not(.done) .iw-star::before {
-    filter: grayscale(1) opacity(.45);
-}
 
 /* шкалы — полоски из квадратиков */
-.iw-theme-pixel :is(.iw-feel-meter, .iw-meter, .iw-bar) {
-    border: 2px solid #4a2730;
-    background: #fff;
-    image-rendering: pixelated;
-}
-
-.iw-theme-pixel :is(.iw-feel-meter, .iw-meter, .iw-bar) > span {
-    background: repeating-linear-gradient(90deg, var(--px-green) 0 6px, transparent 6px 8px);
-    filter: none;
-}
 
 /* график отношения: квадратные точки */
-.iw-theme-pixel :is(.iw-chart-dot, .iw-chart .iw-dot, .iw-chart-end) {
-    border-radius: 0 !important;
-}
 
 /* кошелёк: пиксельная монетка */
-.iw-theme-pixel .iw-wallet summary {
-    border: 0;
-    background: #fff4f6;
-    box-shadow: 0 -2px 0 0 #4a2730, 0 2px 0 0 #4a2730, -2px 0 0 0 #4a2730, 2px 0 0 0 #4a2730;
-    color: #4a2730;
-    font-family: 'Press Start 2P', monospace;
-    font-size: 10px;
-}
-
-.iw-theme-pixel .iw-wallet .iw-ico,
-.iw-theme-pixel .iw-buy .iw-ico,
-.iw-theme-pixel .iw-reward .iw-ico { color: #e0a526; }
 
 /* быстрые настройки и стрелки */
-.iw-theme-pixel .iw-quick-num {
-    border: 0;
-    background: #d9667f;
-    color: #fff;
-    font-family: 'Press Start 2P', monospace;
-    font-size: 11px;
-    box-shadow: 2px 2px 0 #4a2730;
-}
-
-.iw-theme-pixel .iw-sketch-arrow { color: #d9667f; }
-
-.iw-theme-pixel .iw-quick-go { color: #4a2730; }
 
 /* хроника */
-.iw-theme-pixel .iw-log-icon { color: #d9667f; }
 
 /* настройки */
-.iw-theme-pixel .iw-f-section > summary {
-    font-family: 'Press Start 2P', monospace;
-    font-size: 11px;
-    font-weight: 400;
-}
-
-.iw-theme-pixel .iw-f-section {
-    border: 0;
-    background: #fff4f6;
-    box-shadow: 0 -2px 0 0 #4a2730, 0 2px 0 0 #4a2730, -2px 0 0 0 #4a2730, 2px 0 0 0 #4a2730;
-    margin: 4px;
-}
 
 /* всплывашки — диалоговое окно как в RPG */
-.iw-toasts.iw-theme-pixel .iw-toast-card {
-    background: #4a2730;
-    color: #fff4f6;
-    transform: none;
-    box-shadow: 0 0 0 3px #fff4f6, 0 0 0 6px #4a2730, 7px 7px 0 4px rgba(0, 0, 0, .25);
-    font-family: 'Press Start 2P', monospace;
-}
-
-.iw-toasts.iw-theme-pixel .iw-toast-kicker {
-    font-family: 'Press Start 2P', monospace;
-    font-size: 10px;
-    line-height: 1.5;
-    color: #ffd35c;
-}
-
-.iw-toasts.iw-theme-pixel .iw-toast-who {
-    font-weight: 700;
-    color: #f4b6c4;
-}
-
-.iw-toasts.iw-theme-pixel .iw-toast-card::after {
-    content: '▼';
-    position: absolute;
-    right: 12px;
-    bottom: 8px;
-    font-size: 10px;
-    color: #ffd35c;
-    animation: iw-px-blink 1s steps(2) infinite;
-}
-
-.iw-toasts.iw-theme-pixel .iw-toast-error .iw-toast-who { color: #ff8fa6; }
 
 @keyframes iw-px-blink { 50% { opacity: 0; } }
 
-.iw-theme-pixel .iw-toast-error {
-    --iw-ev: #ff8fa6;
-}
-
 /* аватар в окне рассказа о персонаже */
-.iw-theme-pixel .iw-npc-head .iw-photo,
-.iw-theme-pixel .iw-tab .iw-photo-wrap > .iw-photo {
-    border-radius: 0;
-}
 
 /* лицо-смайлик — квадратный значок */
-.iw-theme-pixel .iw-face {
-    box-shadow: 0 0 0 2px #4a2730;
-}
-
-@media (max-width: 560px) {
-    .iw-theme-pixel .iw-book { padding: 52px 12px 12px; }
-    .iw-theme-pixel .iw-title { font-size: 17px; }
-}
 
 /* пиксельная игра: подзаголовки крупнее, а не «жирнее» */
-.iw-theme-pixel :is(.iw-mood-word, .iw-imp-label, .iw-persona-name, .iw-npc-title) {
-    font-size: 1.15em;
-    letter-spacing: .01em;
-}
-
-.iw-theme-pixel .iw-dream-title {
-    font-size: 1.5em;
-}
-
-.iw-theme-pixel :is(.iw-feel-name, .iw-trait-name, .iw-quick-title, .iw-want.pinned .iw-want-text) {
-    color: #2e151b;
-}
 
 /* впечатление — тёмное окно-диалог, как реплика в RPG */
-.iw-theme-pixel .iw-b-impression {
-    transform: none;
-    box-shadow: 0 -3px 0 0 #fff4f6, 0 3px 0 0 #fff4f6, -3px 0 0 0 #fff4f6, 3px 0 0 0 #fff4f6, 0 -6px 0 0 #4a2730, 0 6px 0 0 #4a2730, -6px 0 0 0 #4a2730, 6px 0 0 0 #4a2730, 9px 9px 0 0 rgba(74, 39, 48, .22);
-    margin: 6px;
-}
-
-.iw-theme-pixel .iw-b-impression :is(.iw-muted, .iw-imp-why, small) {
-    color: #f4b6c4;
-}
-
-.iw-theme-pixel .iw-b-impression .iw-imp-label {
-    color: #ffd35c;
-}
-
-.iw-theme-pixel .iw-tab-name {
-    font-family: 'Press Start 2P', monospace;
-    font-size: 16px;
-    line-height: 1.1;
-    max-width: 104px;
-}
-
-.iw-theme-pixel .iw-tab-mood {
-    font-family: 'Press Start 2P', monospace;
-}
-
-.iw-theme-pixel .iw-block-head :is(.iw-mini, .iw-btn) {
-    color: #4a2730;
-    background: #fff4f6;
-}
-
-.iw-theme-pixel .iw-step .iw-star {
-    font-size: 0;
-    line-height: 0;
-}
-
-.iw-theme-pixel .iw-group-head,
-.iw-theme-pixel .iw-group-cap {
-    color: #8a4fa0;
-    font-family: 'Press Start 2P', monospace;
-    font-size: 9px;
-    line-height: 1.5;
-}
-
-.iw-theme-pixel .iw-group-hint {
-    font-family: 'Press Start 2P', monospace;
-    font-size: 13px;
-    color: var(--iw-muted);
-}
 
 /* пиксельная игра: текст крупнее и чуть разреженнее — Tiny5 так читается намного легче */
-.iw-theme-pixel .iw-book {
-    letter-spacing: .03em;
-    line-height: 1.4;
-}
-
-.iw-theme-pixel :is(.iw-muted, .iw-f-hint, .iw-quick-hint, .iw-group-hint, .iw-feel-why, .iw-trait-why, .iw-trait-left, .iw-tab-mood, .iw-npc-mood, .iw-imp-why, .iw-persona-general, small) {
-    font-size: max(15px, .82em);
-    line-height: 1.4;
-}
 
 /* подписи вне цветных полос заголовков — шоколадные, а не белые */
-.iw-theme-pixel .iw-label {
-    color: #4a2730;
-    text-shadow: 2px 2px 0 #fff4f6;
-}
-
-.iw-theme-pixel .iw-block-head .iw-label {
-    color: #ffffff;
-    text-shadow: 2px 2px 0 #4a2730;
-}
 
 /* настройки: тёмный текст на светлом */
-.iw-theme-pixel .iw-f-section > summary {
-    color: #4a2730;
-    padding: 10px 12px;
-    letter-spacing: .04em;
-}
-
-.iw-theme-pixel .iw-f-section[open] > summary {
-    background: #d9667f;
-    color: #ffffff;
-    text-shadow: 2px 2px 0 #4a2730;
-}
-
-.iw-theme-pixel :is(.iw-f-label, .iw-f, .iw-f-body, .iw-theme-card, .iw-lang, .iw-lang-cap) {
-    color: #4a2730;
-}
-
-.iw-theme-pixel .iw-f-hint {
-    color: #8b5462;
-}
-
-.iw-theme-pixel :is(.iw-select, .iw-input, .iw-panel select, .iw-panel input[type="text"], .iw-panel input[type="password"]) {
-    border: 2px solid #4a2730;
-    background: #ffffff;
-    color: #4a2730;
-    font-family: 'Press Start 2P', monospace;
-    font-size: 17px;
-}
-
-.iw-theme-pixel .iw-settings-head .iw-label {
-    font-size: 13px;
-}
-
-/* =====================================================================
-   ПИКСЕЛЬНАЯ ИГРА — одна палитра: розовый, малиновый, шоколад, крем.
-   Свои цвета остаются только у эмоций и настроения.
-   ===================================================================== */
-.iw-theme-pixel {
-    --iw-wants: #4a2730;
-    --iw-fears: #b4405c;
-    --iw-dream: #4a2730;
-    --iw-traits: #4a2730;
-    --iw-gained: #d9667f;
-    --iw-hl-main: rgba(244, 182, 196, .9);
-    --iw-chip-on: #f4b6c4;
-    --iw-new-bg: #d9667f;
-    --iw-new-ink: #ffffff;
-    --iw-lvl-low: #f4b6c4;
-    --iw-lvl-mid: #d9667f;
-    --iw-lvl-high: #b4405c;
-    --iw-dream-fill: #d9667f;
-    --px-green: #d9667f;
-}
 
 /* полосы заголовков блоков: малиновые, у журнала и класса — шоколадные */
-.iw-theme-pixel :is(.iw-b-wants, .iw-b-fears, .iw-b-dream, .iw-b-traits, .iw-b-impression, .iw-b-mood, .iw-b-shop) .iw-block-head { background: #d9667f; }
-.iw-theme-pixel :is(.iw-b-persona, .iw-b-chronicle) .iw-block-head { background: #6b3a44; }
 
 /* кнопки: главная и выбранные — малиновые, остальные — кремовые */
-.iw-theme-pixel .iw-act-all,
-.iw-theme-pixel .iw-qopt.on,
-.iw-theme-pixel .iw-book-go,
-.iw-theme-pixel .iw-lang-opt.on {
-    background: #d9667f;
-    color: #ffffff;
-    text-shadow: 1px 1px 0 #4a2730;
-}
-
-.iw-theme-pixel .iw-act-all:hover:where(:not(.iw-noanim *)):not(:disabled),
-.iw-theme-pixel .iw-qopt.on:hover:where(:not(.iw-noanim *)) {
-    background: #e47a91;
-}
-
-.iw-theme-pixel .iw-act.iw-act-stop {
-    background: #4a2730;
-    color: #fff4f6;
-}
-
-.iw-theme-pixel :is(.iw-npc-sticker, .iw-shop-sticker).on {
-    background: #f4b6c4;
-}
-
-.iw-theme-pixel .iw-want.done .iw-box {
-    background: #d9667f;
-    color: #ffffff;
-}
-
-.iw-theme-pixel .iw-box {
-    color: #ffffff;
-}
 
 /* мечта, тип личности и знак — без лишних цветов */
-.iw-theme-pixel .iw-dream-title {
-    text-shadow: 2px 2px 0 #f4b6c4;
-}
-
-.iw-theme-pixel .iw-persona-card {
-    --pt: #d9667f;
-}
-
-.iw-theme-pixel .iw-persona-name {
-    color: #4a2730;
-}
-
-.iw-theme-pixel .iw-trait.iw-acquired {
-    box-shadow: 0 -2px 0 0 #d9667f, 0 2px 0 0 #d9667f, -2px 0 0 0 #d9667f, 2px 0 0 0 #d9667f, inset 4px 0 0 #d9667f;
-}
-
-.iw-theme-pixel .iw-group-head,
-.iw-theme-pixel .iw-group-cap {
-    color: #b4405c;
-}
-
-.iw-toasts.iw-theme-pixel .iw-toast-kicker { color: #f4b6c4; }
-.iw-toasts.iw-theme-pixel .iw-toast-who { color: #ffffff; }
-.iw-toasts.iw-theme-pixel .iw-toast-card::after { color: #f4b6c4; }
-.iw-toasts.iw-theme-pixel .iw-toast-icon { color: #f4b6c4; }
-.iw-theme-pixel .iw-b-impression .iw-imp-label { color: #f4b6c4; }
 
 /* смайлик настроения у портрета — без рамки */
-.iw-theme-pixel .iw-face {
-    box-shadow: none;
-    border: 0;
-    outline: 0;
-    background: transparent;
-}
 
 /* =====================================================================
    ЗНАЧКИ НПС И НАГРАД — у каждой темы свой «рисунок»: рамка, линия, фактура.
@@ -10149,45 +9442,8 @@ ol {
 }
 
 /* пиксельная игра: квадратное окошко, значок рассыпан на пиксели */
-.iw-theme-pixel :is(.iw-npc-badge, .iw-rw-ico) {
-    border: 0 !important;
-    background: #ffe3ea;
-    color: #4a2730;
-    box-shadow: 0 -3px 0 0 #4a2730, 0 3px 0 0 #4a2730, -3px 0 0 0 #4a2730, 3px 0 0 0 #4a2730, 4px 5px 0 0 rgba(74, 39, 48, .25);
-    margin: 3px;
-}
-
-.iw-theme-pixel .iw-npc:nth-child(3n+1) .iw-npc-badge { background: #f4b6c4; }
-.iw-theme-pixel .iw-npc:nth-child(3n+2) .iw-npc-badge { background: #fff4f6; }
-
-.iw-theme-pixel :is(.iw-npc-ico, .iw-rw-ico .iw-ico) {
-    stroke-width: 2.6;
-    stroke-linecap: square;
-    stroke-linejoin: miter;
-    filter: url(#iw-pixelate);
-}
-
-.iw-theme-pixel .iw-reward .iw-rw-ico { color: #b4405c; }
-.iw-theme-pixel .iw-npc.met:hover:where(:not(.iw-noanim *)) .iw-npc-badge { transform: translateY(-2px); }
-
-.iw-theme-pixel :is(.iw-npc-name, .iw-npc-title) {
-    font-family: 'Press Start 2P', monospace;
-    font-size: 17px;
-    line-height: 1.15;
-}
-
-.iw-theme-pixel .iw-npc-title {
-    font-size: 22px;
-}
-
-.iw-theme-pixel :is(.iw-npc-ico, .iw-rw-ico .iw-ico) {
-    stroke-width: 2;
-}
 
 /* пиксельные значки — готовый пиксель-арт, фильтр «рассыпания» больше не нужен */
-.iw-theme-pixel :is(.iw-npc-ico, .iw-rw-ico .iw-ico, .iw-ico) {
-    filter: none;
-}
 
 .iw-panel .iw-px,
 .iw-toasts .iw-px {
@@ -10196,17 +9452,7 @@ ol {
     shape-rendering: crispEdges;
 }
 
-.iw-theme-pixel .iw-npc-ico {
-    width: 62%;
-    height: 62%;
-}
-
 /* пиксельная игра: категории лута — в палитре темы */
-.iw-theme-pixel .iw-rk-buff { --rk: #d9667f; --rk-bg: #ffe3ea; }
-.iw-theme-pixel .iw-rk-event { --rk: #8a5a44; --rk-bg: #f6e3dc; }
-.iw-theme-pixel .iw-rk-collect { --rk: #b4405c; --rk-bg: #fbd9e1; }
-.iw-theme-pixel .iw-reward { background: var(--rk-bg); }
-.iw-theme-pixel .iw-reward .iw-rw-ico { color: var(--rk); }
 
 /* =====================================================================
    Правки: знак темы в конце графика, компактные черты, мечта с заглавной,
@@ -10239,8 +9485,6 @@ ol {
 .iw-theme-seance .iw-chart-end { text-shadow: 0 0 8px currentColor; }
 
 .iw-theme-nav .iw-chart-end { text-shadow: 0 0 8px currentColor; }
-.iw-theme-pixel .iw-chart-end { font-family: 'Press Start 2P', monospace; font-size: 14px; }
-.iw-theme-pixel .iw-chart-end.iw-trend-up { color: #d9667f; }
 
 /* черты: рамки компактнее */
 .iw-panel .iw-traits {
@@ -10383,67 +9627,6 @@ ol {
 }
 
 /* пиксельные портреты НПС */
-.iw-theme-pixel .iw-npc-badge-px {
-    padding: 0;
-    overflow: hidden;
-}
-
-.iw-theme-pixel .iw-npc-px {
-    width: 86%;
-    height: 86%;
-    image-rendering: pixelated;
-    filter: none !important;
-}
-
-
-/* =====================================================================
-   ПИКСЕЛЬНАЯ ИГРА: весь текст — Press Start 2P (как на старых приставках).
-   Шрифт широкий, поэтому кегль меньше, а строки просторнее
-   ===================================================================== */
-.iw-theme-pixel {
-    --iw-text-size: 12.5px;
-    --iw-label-size: 11px;
-    --iw-sub-size: 14px;
-}
-
-.iw-theme-pixel .iw-book {
-    letter-spacing: 0;
-    line-height: 1.75;
-}
-
-.iw-theme-pixel :is(.iw-muted, .iw-f-hint, .iw-quick-hint, .iw-group-hint, .iw-feel-why, .iw-trait-why, .iw-trait-left, .iw-tab-mood, .iw-npc-mood, .iw-npc-who, .iw-imp-why, .iw-persona-general, small, .iw-tag, .iw-trait-kept) {
-    font-size: 10px;
-    line-height: 1.7;
-}
-
-.iw-theme-pixel :is(.iw-mood-word, .iw-imp-label, .iw-persona-name) {
-    font-size: 1.05em;
-}
-
-.iw-theme-pixel .iw-dream-title { font-size: 1.25em; line-height: 1.5; }
-.iw-theme-pixel .iw-title { font-size: 20px; }
-.iw-theme-pixel .iw-tab-name { font-size: 10.5px; line-height: 1.5; max-width: 112px; }
-.iw-theme-pixel .iw-npc-name { font-size: 10.5px; line-height: 1.5; }
-.iw-theme-pixel .iw-npc-title { font-size: 15px; line-height: 1.4; }
-.iw-theme-pixel :is(.iw-act, .iw-btn, .iw-study, .iw-qopt, .iw-buy, .iw-tool, .iw-back, .iw-forget) { font-size: 11px; }
-.iw-theme-pixel :is(.iw-select, .iw-input, .iw-panel select, .iw-panel input[type="text"], .iw-panel input[type="password"]) { font-size: 11px; }
-.iw-toasts.iw-theme-pixel .iw-toast-card { font-family: 'Press Start 2P', monospace; font-size: 11px; line-height: 1.7; }
-.iw-toasts.iw-theme-pixel .iw-toast-who { font-size: 12px; }
-
-@media (max-width: 560px) {
-    .iw-theme-pixel { --iw-text-size: 11.5px; }
-    .iw-theme-pixel .iw-title { font-size: 15px; }
-}
-
-.iw-theme-pixel .iw-acts .iw-act {
-    font-size: 10px;
-    gap: 6px;
-    padding-inline: 8px;
-}
-
-.iw-theme-pixel .iw-act-split .iw-act {
-    padding-right: 4px;
-}
 
 /* =====================================================================
    ПЕРСОНА ИГРОКА: карточка рядом с НПС, лавка — значком в шапке
@@ -10546,14 +9729,7 @@ ol {
 .iw-theme-grid .iw-persona-tab { border-radius: 0; }
 .iw-theme-logbook .iw-persona-tab { border-radius: 0; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
 .iw-theme-bimbo .iw-persona-tab { border: 2px dashed #ff7ab8; border-radius: 18px; background: rgba(255, 255, 255, .8); }
-.iw-theme-pixel .iw-persona-tab {
-    border: 0;
-    background: #fff4f6;
-    box-shadow: 0 -3px 0 0 #4a2730, 0 3px 0 0 #4a2730, -3px 0 0 0 #4a2730, 3px 0 0 0 #4a2730, 5px 5px 0 0 rgba(74, 39, 48, .22);
-}
-.iw-theme-pixel .iw-persona-tab-name { font-weight: 400; font-size: 10.5px; line-height: 1.5; }
-.iw-theme-pixel .iw-persona-tab-cap { font-size: 8px; }
-.iw-theme-pixel .iw-persona-note { border-radius: 0; border-style: solid; }
+
 .iw-theme-dark .iw-persona-tab,
 .iw-theme-cyber .iw-persona-tab,
 .iw-theme-logbook .iw-persona-tab { color: var(--iw-ink); }
@@ -10609,8 +9785,6 @@ ol {
 .iw-tab-persona {
     margin-left: 6px;
 }
-
-.iw-theme-pixel .iw-tab-persona .iw-tab-cap { font-size: 8px; }
 
 @media (max-width: 560px) {
     .iw-shopbar { order: 3; width: 100%; margin-right: 0; }
@@ -10688,11 +9862,8 @@ ol {
 .iw-theme-dossier .iw-shopbar .iw-shop-sticker, .iw-theme-dossier .iw-shopbar .iw-wallet > summary { color: #c0262d; border-left: 2px solid #c0262d; }
 .iw-theme-logbook .iw-shopbar { border: 1px solid rgba(130, 175, 190, .45); background: rgba(38, 56, 66, .55); border-radius: 999px; transform: none; box-shadow: none; }
 .iw-theme-logbook .iw-shopbar .iw-shop-sticker, .iw-theme-logbook .iw-shopbar .iw-wallet > summary { color: #dce5e9; border-left: 1px solid rgba(130, 175, 190, .45); }
-.iw-theme-pixel .iw-shopbar { border: 0; background: #fff4f6; border-radius: 0; transform: none; box-shadow: 0 -3px 0 0 #4a2730, 0 3px 0 0 #4a2730, -3px 0 0 0 #4a2730, 3px 0 0 0 #4a2730, 5px 5px 0 0 rgba(74, 39, 48, .22); }
-.iw-theme-pixel .iw-shopbar .iw-shop-sticker { box-shadow: none !important; }
-.iw-theme-pixel .iw-shopbar .iw-wallet > summary { border-left: 3px solid #4a2730; box-shadow: none !important; }
-.iw-theme-china .iw-titlebox { padding-right: 34px; }
 
+.iw-theme-china .iw-titlebox { padding-right: 34px; }
 
 /* лавка — по центру между названием дневника и значками справа */
 .iw-panel .iw-head .iw-shopbar {
@@ -10931,10 +10102,6 @@ ol {
     background: linear-gradient(120deg, var(--face-bg), var(--face-bg2, var(--face-bg)));
 }
 
-.iw-theme-pixel .iw-mood-word .iw-hl {
-    background: linear-gradient(90deg, var(--face-bg, #ffd35c), var(--face-bg2, var(--face-bg, #ffd35c)));
-}
-
 /* ---------- Ещё эмоции как в «Симс»: озорство, бодрость, вдохновение, уверенность, флирт, дискомфорт, оглушённость ---------- */
 .iw-face-playful { --face-bg: #ffd36b; --face-bg2: #8fe0c8; --face-ink: #7a4a00; }
 .iw-face-energized { --face-bg: #c8f56a; --face-bg2: #ffe94d; --face-ink: #3f5a00; }
@@ -10989,7 +10156,7 @@ ol {
 }
 
 /* синий скотч на «Отношении» — только в темах со скотчем; в остальных он торчал обрезанным кусочком */
-:is(.iw-theme-sims, .iw-theme-medieval, .iw-theme-cyber, .iw-theme-grid, .iw-theme-china, .iw-theme-logbook, .iw-theme-pixel) .iw-tape-blue {
+:is(.iw-theme-sims, .iw-theme-medieval, .iw-theme-cyber, .iw-theme-grid, .iw-theme-china, .iw-theme-logbook) .iw-tape-blue {
     display: none;
 }
 
@@ -11161,19 +10328,6 @@ ol {
 .iw-theme-seance .iw-wallet-info { background: #1d1916; color: #eee1c8; border-color: #c4a26f; }
 
 .iw-theme-nav .iw-wallet-info { background: #131b16; color: #efe6d0; border-color: #d9c8a6; }
-.iw-theme-pixel .iw-wallet-info {
-    background: #fff4f6;
-    color: #4a2730;
-    border: 0;
-    border-radius: 0;
-    box-shadow: 0 -3px 0 #4a2730, 0 3px 0 #4a2730, -3px 0 0 #4a2730, 3px 0 0 #4a2730, 6px 7px 0 rgba(74, 39, 48, .25);
-    font-family: 'Press Start 2P', monospace;
-    font-size: 9px;
-    line-height: 1.8;
-}
-.iw-theme-pixel .iw-wallet-title { font-family: 'Press Start 2P', monospace; font-size: 11px; }
-.iw-theme-pixel .iw-panel .iw-wallet > summary .iw-ico,
-.iw-panel.iw-theme-pixel .iw-wallet > summary .iw-ico { font-size: 1.9em; }
 
 /* всплывашка: сколько валюты принесло событие */
 .iw-toast-points {
@@ -11198,81 +10352,22 @@ ol {
     opacity: .85;
 }
 
-.iw-toasts.iw-theme-pixel .iw-toast-points,
 .iw-toasts.iw-theme-cyber .iw-toast-points,
 .iw-toasts.iw-theme-logbook .iw-toast-points,
 .iw-toasts.iw-theme-dossier .iw-toast-points { border-radius: 0; }
 
-/* ---------- Пиксельная тема: ничего не обрезается и не вылезает ---------- */
 /* скругления у ::before / ::after (в :is() псевдоэлементы не работают) */
-.iw-theme-pixel *::before,
-.iw-theme-pixel *::after {
-    border-radius: 0 !important;
-}
 
 /* кружки у «стартовые» / «открыты в игре» — ровные пиксельные квадратики */
-.iw-panel.iw-theme-pixel .iw-group-head::before,
-.iw-theme-pixel .iw-group-head::before {
-    width: 8px;
-    height: 8px;
-    border: 0;
-    background: #b4405c;
-    box-shadow: none;
-}
 
 /* настроение под именем на вкладке — в две строки, без многоточия */
-.iw-theme-pixel .iw-tab-mood {
-    white-space: normal;
-    overflow: visible;
-    text-overflow: clip;
-    font-size: 8px;
-    line-height: 1.35;
-    letter-spacing: -.04em;
-    overflow-wrap: normal;
-}
 
 /* эмоция: длинное название переносится по словам, сила и крестик остаются справа в первой строке */
-.iw-theme-pixel .iw-feel-top {
-    flex-wrap: nowrap;
-    align-items: flex-start;
-    gap: 6px;
-}
-
-.iw-theme-pixel .iw-feel-name {
-    flex: 1 1 0;
-    min-width: 0;
-    font-size: 10px;
-    line-height: 1.6;
-}
-
-.iw-theme-pixel .iw-feel-top :is(.iw-feel-power, .iw-del, .iw-feel-face) {
-    flex: none;
-}
-
-.iw-theme-pixel .iw-feel-top .iw-feel-power {
-    margin-left: 0;
-    font-size: 8px;
-}
 
 /* квесты и угрозы: плотнее, шире текст */
-.iw-theme-pixel :is(.iw-want, .iw-fear) {
-    padding-top: 3px;
-    padding-bottom: 5px;
-    gap: 6px;
-}
 
-.iw-theme-pixel :is(.iw-want-text, .iw-fear-text) {
-    font-size: 10.5px;
-    line-height: 1.6;
-}
-
-/* длинная черта в пиксельной теме: стрелка «подробнее» не исчезает */
 .iw-panel .iw-trait-chev {
     flex: none;
-}
-
-.iw-theme-pixel .iw-trait {
-    max-width: 100%;
 }
 
 /* ---------- Живой листок: пока модель пишет, поверх дневника приклеен листок с этапами ---------- */
@@ -11505,21 +10600,6 @@ ol {
 .iw-theme-dossier .iw-live-card { border-radius: 0; transform: translateX(-50%) rotate(-2deg); }
 .iw-theme-china .iw-live-card { border-radius: 2px; border-color: #d4a64a; transform: translateX(-50%); }
 .iw-theme-medieval .iw-live-card { border: 3px double #8a5a2b; border-radius: 3px; background: #f6ead0; }
-.iw-theme-pixel .iw-live-card {
-    border: 0;
-    border-radius: 0;
-    transform: translateX(-50%);
-    background: #fff4f6;
-    color: #4a2730;
-    box-shadow: 0 -3px 0 #4a2730, 0 3px 0 #4a2730, -3px 0 0 #4a2730, 3px 0 0 #4a2730, 7px 8px 0 rgba(74, 39, 48, .25);
-    font-family: 'Press Start 2P', monospace;
-}
-.iw-theme-pixel .iw-live-title { font-family: 'Press Start 2P', monospace; font-size: 12px; }
-.iw-theme-pixel .iw-live-step { font-size: 10px; line-height: 1.6; }
-.iw-theme-pixel .iw-live-chars { font-size: 10px; }
-.iw-theme-pixel .iw-live-part { font-size: 8px; }
-.iw-theme-pixel .iw-live-dot { border-radius: 0; }
-.iw-theme-pixel .iw-live-dots i { border-radius: 0; }
 
 /* ---------- Совместимость, как в «Симс»: магнит-сердце … разбитое сердце ---------- */
 .iw-chem {
@@ -11580,7 +10660,6 @@ ol {
     opacity: .85;
 }
 
-.iw-theme-pixel .iw-chem,
 .iw-theme-cyber .iw-chem,
 .iw-theme-dossier .iw-chem,
 .iw-theme-logbook .iw-chem { border-radius: 0; }
@@ -11758,14 +10837,10 @@ ol {
     margin: 0;
 }
 
-.iw-theme-pixel .iw-attr-chip,
-.iw-theme-pixel .iw-attr-opt,
 .iw-theme-cyber .iw-attr-chip,
 .iw-theme-cyber .iw-attr-opt,
 .iw-theme-dossier .iw-attr-chip,
 .iw-theme-logbook .iw-attr-opt { border-radius: 0; }
-.iw-theme-pixel .iw-attr-chip { font-size: 9px; }
-.iw-theme-pixel .iw-attr-opt { font-size: 8px; line-height: 1.8; }
 
 /* совместимость сейчас: шкала от отторжения до притяжения */
 .iw-chem-wrap {
@@ -11812,7 +10887,7 @@ ol {
 .iw-theme-seance .iw-chem-cell { background: rgba(255, 255, 255, .14); }
 
 .iw-theme-nav .iw-chem-cell { background: rgba(255, 255, 255, .14); }
-.iw-theme-pixel .iw-chem-cell,
+
 .iw-theme-cyber .iw-chem-cell,
 .iw-theme-logbook .iw-chem-cell { border-radius: 0; }
 
@@ -11853,15 +10928,13 @@ ol {
     flex: none;
     overflow: visible;
     color: currentColor;
+    animation: iw-peek-spin 1.75s linear infinite;
 }
-.iw-peek-track { opacity: .24; }
+.iw-peek-track { opacity: .16; }
 .iw-peek-arc {
-    transform-origin: 10px 10px;
-    animation: iw-peek-spin 1.05s linear infinite;
-}
-.iw-peek-dot {
-    transform-origin: 10px 10px;
-    animation: iw-peek-pulse 1.6s ease-in-out infinite;
+    stroke-dasharray: 28 72;
+    stroke-dashoffset: 0;
+    animation: iw-peek-dash 1.4s cubic-bezier(.4, 0, .2, 1) infinite;
 }
 .iw-peek-what {
     overflow: hidden;
@@ -11877,8 +10950,10 @@ ol {
 @keyframes iw-peek-spin {
     to { transform: rotate(360deg); }
 }
-@keyframes iw-peek-pulse {
-    50% { opacity: .4; transform: scale(.74); }
+@keyframes iw-peek-dash {
+    0% { stroke-dasharray: 10 90; stroke-dashoffset: 0; }
+    50% { stroke-dasharray: 64 36; stroke-dashoffset: -24; }
+    100% { stroke-dasharray: 10 90; stroke-dashoffset: -100; }
 }
 .iw-theme-dark .iw-live-peek { background: #26232f; color: #ece6f5; }
 .iw-theme-cyber .iw-live-peek { background: #0b0d14; color: #3ef0ff; border: 1px solid #3ef0ff; border-radius: 0; transform: none; }
@@ -11895,8 +10970,12 @@ ol {
 
 .iw-theme-nav .iw-live-peek { background: #131b16; color: #efe6d0; border: 1px solid #d9c8a6; }
 .iw-theme-nav .iw-peek-ring { color: #e0cfa9; }
-.iw-theme-pixel .iw-live-peek { border: 0; border-radius: 0; transform: none; background: #fff4f6; color: #4a2730; box-shadow: 0 -2px 0 #4a2730, 0 2px 0 #4a2730, -2px 0 0 #4a2730, 2px 0 0 #4a2730; font-family: 'Press Start 2P', monospace; font-size: 8.5px; padding: 4px 8px; }
-.iw-theme-pixel .iw-peek-arc { animation-timing-function: steps(8); }
+.iw-theme-sims .iw-live-peek { background: #f4f9ff; color: #1d3557; border: 1.5px solid #6cc24a; border-radius: 999px; transform: none; padding: 3px 11px 3px 8px; }
+.iw-theme-sims.iw-dark .iw-live-peek { background: #1a2a3d; color: #eaf2fb; border-color: #6cc24a; }
+.iw-theme-icq .iw-live-peek { background: #f4faef; color: #235916; border: 1.5px solid #57a639; border-radius: 10px; transform: none; padding: 3px 10px 3px 6px; }
+.iw-peek-sims { width: 11px; height: 20px; flex: none; overflow: visible; filter: drop-shadow(0 0 3px rgba(108, 224, 52, .5)); }
+.iw-peek-smile { --u: .76px; flex: none; }
+
 @media (max-width: 560px) {
     .iw-live-peek {
         font-size: 11.5px;
@@ -11904,10 +10983,24 @@ ol {
         max-width: min(200px, calc(100% - 8px));
     }
     .iw-peek-ring { width: 12px; height: 12px; }
+    .iw-peek-sims { width: 10px; height: 18px; }
+    .iw-peek-smile { --u: .68px; }
+}
+.iw-noanim .iw-peek-ring,
+.iw-noanim .iw-peek-arc,
+.iw-noanim .iw-peek-sims * {
+    animation: none !important;
+}
+.iw-noanim .iw-peek-arc {
+    stroke-dasharray: 52 48;
+    stroke-dashoffset: -8;
 }
 @media (prefers-reduced-motion: reduce) {
+    .iw-peek-ring,
     .iw-peek-arc,
-    .iw-peek-dot { animation: none !important; }
+    .iw-peek-sims * { animation: none !important; }
+    .iw-peek-arc { stroke-dasharray: 52 48; stroke-dashoffset: -8; }
+    .iw-smile.iw-play { background-image: var(--s) !important; }
 }
 
 /* ---------- Стоп — просто кнопка, без крутящегося кольца ---------- */
@@ -11954,8 +11047,6 @@ ol {
     .iw-attr-group { grid-template-columns: minmax(0, 1fr); gap: 3px; }
     .iw-attr-group-name { padding-top: 0; }
 }
-
-.iw-theme-pixel .iw-attr-group-name { font-size: 8px; }
 
 /* «Что привлекает» — во всю ширину дневника */
 .iw-grid > .iw-b-attraction {
@@ -12033,10 +11124,8 @@ ol {
     opacity: .7;
 }
 
-.iw-theme-pixel .iw-attr-cols .iw-attr-row,
 .iw-theme-cyber .iw-attr-cols .iw-attr-row,
 .iw-theme-dossier .iw-attr-cols .iw-attr-row { border-radius: 0; }
-.iw-theme-pixel .iw-attr-cap { font-size: 9px; }
 
 /* первая совместимость и «сейчас» — тоже рядом */
 .iw-b-attraction .iw-chem-wrap {
@@ -12108,8 +11197,6 @@ ol {
     cursor: pointer;
 }
 
-.iw-theme-pixel .iw-fold-sum { font-size: 9px; }
-
 /* «ещё N» у тегов притяжения */
 .iw-attr-more {
     display: inline-flex;
@@ -12137,11 +11224,7 @@ ol {
     max-width: 50%;
 }
 
-.iw-theme-pixel .iw-fold-sum { color: #fff; opacity: .85; }
-.iw-theme-pixel .iw-block-head .iw-fold { color: #fff; opacity: .85; }
 .iw-block.iw-collapsed { padding-bottom: 0; }
-.iw-theme-pixel .iw-block.iw-collapsed { padding-bottom: 0 !important; }
-.iw-theme-pixel .iw-block.iw-collapsed .iw-block-head { margin-bottom: 0 !important; }
 
 /* пометка «дневник героя только для тебя» — внизу, рядом с «забыть» */
 .iw-foot .iw-foot-note {
@@ -12231,12 +11314,6 @@ ol {
 .iw-fs-persona .iw-fs-text,
 .iw-fs-chronicle .iw-fs-text { color: var(--iw-muted); }
 
-.iw-theme-pixel .iw-panel .iw-fold-sum,
-.iw-panel.iw-theme-pixel .iw-fold-sum { font-size: 9px; color: #fff; opacity: 1; }
-.iw-panel.iw-theme-pixel :is(.iw-fs-wants, .iw-fs-fears, .iw-fs-dream, .iw-fs-traits) { color: #fff; }
-.iw-panel.iw-theme-pixel .iw-fs-mood .iw-mood-lead { color: #ffe3ea; }
-.iw-panel.iw-theme-pixel :is(.iw-fs-persona, .iw-fs-chronicle, .iw-fs-attraction) .iw-fs-text { color: #ffe3ea; }
-
 /* ---------- Свёрнутые блоки: сводка на одной линии с заголовком (по базовой линии текста) ---------- */
 .iw-block.iw-collapsed .iw-block-head {
     align-items: baseline;
@@ -12279,9 +11356,7 @@ ol {
 .iw-theme-logbook .iw-panel .iw-fold-sum.iw-fs-title,
 .iw-panel.iw-theme-logbook .iw-fold-sum.iw-fs-title,
 .iw-panel.iw-theme-logbook .iw-fold-sum.iw-fs-mood { font-family: 'Oswald', sans-serif; font-weight: 500; }
-.iw-panel.iw-theme-pixel .iw-fold-sum.iw-fs-title,
-.iw-panel.iw-theme-pixel .iw-fold-sum.iw-fs-mood { font-family: 'Press Start 2P', monospace; font-size: 9px; font-weight: 400; color: #fff; }
-.iw-panel.iw-theme-pixel .iw-fs-title .iw-fs-text { color: #fff; }
+
 .iw-panel.iw-theme-logbook .iw-fold-sum.iw-fs-title,
 .iw-panel.iw-theme-logbook .iw-fold-sum.iw-fs-mood { font-size: 16px; letter-spacing: .03em; }
 
@@ -12421,10 +11496,9 @@ ol {
 .iw-panel.iw-noanim .iw-block-head .iw-fold .iw-ico { transition: none; }
 
 /* угловатые темы — угловатая кнопка */
-.iw-panel:is(.iw-theme-cyber, .iw-theme-pixel, .iw-theme-dossier, .iw-theme-grid) .iw-block-head .iw-fold { border-radius: 0; }
+.iw-panel:is(.iw-theme-cyber, .iw-theme-dossier, .iw-theme-grid) .iw-block-head .iw-fold { border-radius: 0; }
 .iw-panel.iw-theme-logbook .iw-block-head .iw-fold { border-radius: 6px; }
 .iw-panel.iw-theme-cyber .iw-block-head .iw-fold { border-color: currentColor; box-shadow: 0 0 6px color-mix(in srgb, currentColor 40%, transparent); }
-.iw-panel.iw-theme-pixel .iw-block-head .iw-fold { border: 2px solid #fff; background: rgba(255, 255, 255, .15); opacity: 1; }
 
 /* ---------- Бимбо: «Магазин» в плашке читается и когда не выбран ---------- */
 .iw-panel.iw-theme-bimbo .iw-shopbar .iw-shop-sticker { color: #d6247f; }
@@ -12591,7 +11665,6 @@ ol {
 .iw-panel.iw-theme-herbal .iw-form-foot .iw-lang-opt.on { background: #d29a3c; border-color: #d29a3c; color: #1b1407; }
 .iw-panel.iw-theme-arcana .iw-form-foot .iw-lang-opt.on { background: #e6c46e; border-color: #e6c46e; color: #12163a; }
 .iw-panel.iw-theme-seance .iw-form-foot .iw-lang-opt.on { background: #c4a26f; border-color: #c4a26f; color: #140f0b; }
-.iw-panel.iw-theme-pixel .iw-form-foot .iw-lang-opt.on { background: #4a2730; border-color: #4a2730; color: #fff; }
 
 /* ---------- Лорбуки в настройках: тот же список с галочками, кнопка во всю ширину ---------- */
 .iw-panel .iw-books.iw-books-wide {
@@ -12634,7 +11707,7 @@ ol {
     top: auto;
 }
 
-.iw-panel:is(.iw-theme-cyber, .iw-theme-pixel, .iw-theme-dossier) .iw-books-wide > summary.iw-books-field { border-radius: 0; }
+.iw-panel:is(.iw-theme-cyber, .iw-theme-dossier) .iw-books-wide > summary.iw-books-field { border-radius: 0; }
 .iw-panel.iw-theme-bimbo .iw-books-wide > summary.iw-books-field { border-radius: 999px; border-color: #ff7ab8; }
 .iw-panel .iw-books-wide > summary.iw-books-field { margin: 0; }
 .iw-panel .iw-books-wide[open] .iw-books-field > .iw-ico:first-child { transform: none; }
@@ -12652,7 +11725,6 @@ ol {
     opacity: .85;
 }
 .iw-panel .iw-foot-sign .iw-sign-nick { font-weight: 600; }
-.iw-panel.iw-theme-pixel .iw-foot-sign { font-size: 8px; }
 
 /* ---------- Язык записей — ровно по центру над кнопками: подпись сверху, RU / EN под ней ---------- */
 .iw-panel .iw-form-foot .iw-lang {
@@ -12700,7 +11772,7 @@ ol {
 
 /* ---------- Поле «своё» в притяжении — в манере каждой темы ---------- */
 .iw-panel.iw-theme-cyber .iw-attr-own .iw-attr-input { border-radius: 0; border-color: #3ef0ff; background: #0b0d14; color: #e6f7ff; box-shadow: 0 0 8px rgba(62, 240, 255, .25); font-family: 'JetBrains Mono', monospace; }
-.iw-panel.iw-theme-pixel .iw-attr-own .iw-attr-input { border-radius: 0; border: 2px solid #4a2730; background: #fff4f7; color: #4a2730; }
+
 .iw-panel.iw-theme-dossier .iw-attr-own .iw-attr-input { border-radius: 0; border: 1px solid #262422; background: #f7f3e8; color: #262422; font-family: 'IBM Plex Mono', monospace; }
 .iw-panel.iw-theme-bimbo .iw-attr-own .iw-attr-input { border-radius: 999px; border: 2px solid #ff7ab8; background: #fff; color: #c2187a; padding: 0 14px; }
 .iw-panel.iw-theme-sims .iw-attr-own .iw-attr-input { border-radius: 12px; border: 2px solid #2f73c0; background: #fff; color: #1d3b66; }
@@ -12718,11 +11790,11 @@ ol {
 .iw-panel .iw-trait:has(.iw-trait-det[open]) { overflow-wrap: anywhere; }
 
 /* ---------- Свёрнутый блок: заголовок ровно посередине по высоте — сверху и снизу одинаковый отступ ---------- */
-.iw-panel:not(.iw-theme-pixel) .iw-block.iw-collapsed {
+.iw-panel .iw-block.iw-collapsed {
     padding-top: 11px !important;
     padding-bottom: 11px !important;
 }
-.iw-panel:not(.iw-theme-pixel) .iw-block.iw-collapsed > .iw-block-head {
+.iw-panel .iw-block.iw-collapsed > .iw-block-head {
     padding-bottom: 0 !important;
     margin-bottom: 0 !important;
 }
@@ -12825,7 +11897,6 @@ ol {
     .iw-theme-nav .iw-title { font-size: 28px; }
     .iw-theme-nav .iw-titlebox::after { display: none; }
 }
-
 
 /* Китайский свиток теперь тёмный — те же поправки, что у остальных тёмных тем (эмоции, награды, совместимость, притяжение) */
 .iw-theme-china .iw-tab-name,
@@ -12977,7 +12048,6 @@ ol {
 }
 .iw-panel .iw-test-menu button:hover { background: var(--iw-hl-main); }
 .iw-panel .iw-test-menu .iw-test-all { width: 100%; font-weight: 700; text-align: center; }
-.iw-panel.iw-theme-pixel .iw-test-menu button { font-size: 9px; border-radius: 0; }
 
 /* средние экраны: слева от открытого дневника всплывашке не хватает места — показываем поверх дневника справа */
 @media (min-width: 761px) and (max-width: 1180px) {
@@ -13176,10 +12246,7 @@ ol {
         font-size: clamp(14px, 4.3vw, 20px);
     }
 
-    .iw-panel.iw-theme-pixel .iw-head .iw-title {
-        font-size: 13px;
-        line-height: 1.4;
-    }
+    
 
     .iw-panel .iw-settings-head {
         margin-top: 2px;
@@ -13229,7 +12296,6 @@ ol {
     }
 }
 
-
 /* ---------- Живой листок листается: когда персонажей и НПС много, список не обрезается ---------- */
 .iw-live-card {
     display: flex;
@@ -13266,7 +12332,6 @@ ol {
         min-height: calc(100dvh - var(--topBarBlockSize, 50px) - 150px);
     }
 }
-
 
 /* ---------- Карточки персонажа и героя окрашены в цвет главного настроения ----------
    Мягкий градиент поверх фона карточки, но под фотографией и именем; у смешанного настроения — два цвета с разных углов. */
@@ -13674,21 +12739,6 @@ ol {
 }
 
 /* пиксельная тема — без скруглений и мелким пиксельным шрифтом */
-.iw-theme-pixel .iw-clock-bar,
-.iw-theme-pixel .iw-clock-empty,
-.iw-theme-pixel .iw-clock-pop,
-.iw-theme-pixel .iw-cal-day {
-    border-radius: 0;
-}
-
-.iw-theme-pixel .iw-clock-time {
-    font-size: 13px;
-}
-
-.iw-theme-pixel .iw-clock-pop,
-.iw-theme-pixel .iw-clock-date {
-    font-size: 11px;
-}
 
 /* ---------- Выбранная тема и включённые блоки видны в любой теме ----------
    У тёмных тем кнопки перекрашены общим правилом, и обычная подсветка «.on» терялась. */
@@ -13706,7 +12756,6 @@ ol {
 .iw-panel.iw-theme-cyber .iw-mod.on {
     box-shadow: 0 0 10px color-mix(in srgb, var(--iw-label-color, #3ef0ff) 60%, transparent) !important;
 }
-
 
 /* ---------- Подвал дневника: только маленькая подпись с версией справа ---------- */
 .iw-panel .iw-foot.iw-foot-mini {
@@ -13734,43 +12783,6 @@ ol {
     text-decoration: underline;
 }
 
-.iw-theme-pixel .iw-foot-ver {
-    font-size: 8px;
-}
-
-/* ---------- Пиксельная тема: у карточек персонажа и героя всегда есть рамка, имя не вылезает ---------- */
-.iw-panel.iw-theme-pixel .iw-tabs > .iw-tab {
-    padding: 6px 6px 5px;
-    background: rgba(255, 244, 246, .5);
-    outline: 3px solid rgba(74, 39, 48, .55);
-    outline-offset: -3px;
-    box-shadow: 4px 4px 0 0 rgba(74, 39, 48, .18);
-    opacity: 1;
-}
-
-.iw-panel.iw-theme-pixel .iw-tabs > .iw-tab.on {
-    outline-color: #d9667f;
-    background: rgba(255, 244, 246, .7);
-}
-
-.iw-panel.iw-theme-pixel .iw-tab-name {
-    box-sizing: border-box;
-    max-width: 100%;
-    overflow-wrap: anywhere;
-    word-break: break-word;
-}
-
-.iw-panel.iw-theme-pixel .iw-tab-name.iw-name-l { font-size: 13px; }
-.iw-panel.iw-theme-pixel .iw-tab-name.iw-name-xl { font-size: 11px; }
-.iw-panel.iw-theme-pixel .iw-tab-name.iw-name-xxl { font-size: 9px; }
-
-@media (max-width: 760px) {
-    .iw-panel.iw-theme-pixel .iw-tab-name { font-size: 11px; }
-    .iw-panel.iw-theme-pixel .iw-tab-name.iw-name-l { font-size: 10px; }
-    .iw-panel.iw-theme-pixel .iw-tab-name.iw-name-xl,
-    .iw-panel.iw-theme-pixel .iw-tab-name.iw-name-xxl { font-size: 8.5px; }
-}
-
 /* день рождения на карточке */
 .iw-tab-born {
     display: inline-flex;
@@ -13793,11 +12805,6 @@ ol {
 .iw-tab-born.iw-born-today {
     color: var(--iw-label-color, var(--iw-ink));
     font-weight: 700;
-}
-
-.iw-theme-pixel .iw-tab-born {
-    font-size: 8px;
-    font-family: 'Press Start 2P', monospace;
 }
 
 /* «вписать дату» рождения у знака зодиака */
@@ -14032,11 +13039,6 @@ ol {
     --iw-doodle-color: #ff5aa8;
 }
 
-:is(.iw-panel, .iw-toasts).iw-theme-pixel {
-    --iw-doodle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 34' shape-rendering='crispEdges'%3E%3Cpath d='M6 2h28v3H6zM6 29h28v3H6zM2 6h3v22H2zM35 6h3v22h-3zM3 4h4v3H3zM33 4h4v3h-4zM3 27h4v3H3zM33 27h4v3h-4z' fill='black'/%3E%3C/svg%3E");
-    --iw-doodle-color: #d9667f;
-}
-
 .iw-panel.iw-theme-grid {
     --iw-doodle-color: #c0262d;
 }
@@ -14232,14 +13234,8 @@ ol {
 .iw-theme-cyber :is(.iw-pick-sum, .iw-pick-list, .iw-pick-opt, .iw-cal-year, .iw-cal-day),
 .iw-theme-logbook :is(.iw-pick-sum, .iw-pick-list, .iw-pick-opt, .iw-cal-year, .iw-cal-day),
 .iw-theme-dossier :is(.iw-pick-sum, .iw-pick-list, .iw-pick-opt, .iw-cal-year, .iw-cal-day),
-.iw-theme-pixel :is(.iw-pick-sum, .iw-pick-list, .iw-pick-opt, .iw-cal-year, .iw-cal-day),
 .iw-theme-china :is(.iw-pick-sum, .iw-pick-list, .iw-pick-opt, .iw-cal-year, .iw-cal-day) {
     border-radius: 2px;
-}
-
-.iw-theme-pixel :is(.iw-pick-sum, .iw-pick-opt, .iw-cal-day, .iw-clock-chosen, .iw-cal-yin) {
-    font-family: 'Press Start 2P', monospace;
-    font-size: 10px;
 }
 
 .iw-theme-cyber .iw-pick-list,
@@ -14319,59 +13315,6 @@ ol {
     }
 }
 
-/* ---------- Пиксельная тема: длинные тексты — узким пиксельным шрифтом ----------
-   Press Start 2P очень широкий: в абзацах появлялись дыры и переносы по одной букве («INFP-» / «T»).
-   Заголовки, имена, кнопки и ярлыки остаются в Press Start 2P, а описания, причины и подсказки — в Pixelify Sans. */
-.iw-panel.iw-theme-pixel {
-    --iw-body-font: 'Pixelify Sans', 'Press Start 2P', monospace;
-    --iw-text-size: 15px;
-}
-
-.iw-panel.iw-theme-pixel .iw-book {
-    line-height: 1.4;
-}
-
-.iw-panel.iw-theme-pixel :is(.iw-muted, .iw-f-hint, .iw-quick-hint, .iw-group-hint, .iw-feel-why, .iw-feel-feel, .iw-trait-why, .iw-trait-left, .iw-tab-mood, .iw-npc-mood, .iw-npc-who, .iw-imp-why, .iw-persona-general, .iw-persona-own, small, .iw-clock-ev, .iw-clock-hols, .iw-cal-legend, .iw-waiting-text, .iw-wallet-info p) {
-    font-family: 'Pixelify Sans', 'Press Start 2P', monospace;
-    font-size: 13.5px;
-    line-height: 1.35;
-    word-break: normal;
-    overflow-wrap: break-word;
-    hyphens: manual;
-}
-
-.iw-panel.iw-theme-pixel .iw-tab-mood {
-    font-size: 12.5px;
-}
-
-.iw-panel.iw-theme-pixel .iw-persona-code {
-    white-space: nowrap;
-    min-width: 0;
-    padding: 4px 6px;
-    font-size: 10px;
-}
-
-.iw-panel.iw-theme-pixel .iw-persona-code > i {
-    font-style: normal;
-}
-
-.iw-panel.iw-theme-pixel .iw-persona-name {
-    font-size: 11px;
-    line-height: 1.5;
-    overflow-wrap: break-word;
-}
-
-.iw-panel.iw-theme-pixel .iw-persona-name small {
-    display: block;
-    margin-top: 2px;
-}
-
-.iw-panel.iw-theme-pixel .iw-persona-name small {
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--iw-muted);
-}
-
 /* ---------- Живой листок: ровный, без поворота — текст и полоса прокрутки чёткие ----------
    Повёрнутый листок с прокруткой внутри браузер рисует размыто, а полосу — «лесенкой». */
 .iw-panel .iw-live-card {
@@ -14399,10 +13342,6 @@ ol {
 .iw-panel .iw-live-scroll::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, currentColor 35%, transparent);
     border-radius: 999px;
-}
-
-.iw-panel.iw-theme-pixel .iw-live-scroll::-webkit-scrollbar-thumb {
-    border-radius: 0;
 }
 
 /* ---------- Листок часов раскрывается прямо в дневнике (не поверх), листается вместе с ним до конца;
@@ -14435,10 +13374,6 @@ ol {
 .iw-panel .iw-clock-cal > summary {
     font-size: 14px;
     font-weight: 600;
-}
-
-.iw-panel.iw-theme-pixel .iw-clock-pop :is(.iw-clock-ev, .iw-clock-hols > li, .iw-clock-cal p, .iw-clock-lock) {
-    font-size: 14px;
 }
 
 /* день рождения на карточке — можно нажать и вписать */
@@ -14664,11 +13599,6 @@ ol {
     font-size: 13px;
 }
 
-.iw-panel.iw-theme-pixel .iw-cal-head .iw-pick-sum,
-.iw-panel.iw-theme-pixel .iw-cal-yin {
-    font-size: 11px;
-}
-
 .iw-clock-chosen.iw-changed::after {
     content: 'не применено';
     display: block;
@@ -14855,9 +13785,6 @@ ol {
 }
 
 /* пиксельный привиденец */
-.iw-panel.iw-theme-pixel {
-    --iw-dead-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 13' shape-rendering='crispEdges'%3E%3Cpath fill-rule='evenodd' d='M4 0h4v1h2v2h1v10h-2v-1h-1v1H6v-1H5v1H3v-1H2v1H1V3h1V1h2zM3 4v2h2V4zM7 4v2h2V4z'/%3E%3C/svg%3E");
-}
 
 .iw-panel.iw-theme-bimbo {
     --iw-dead-color: #e86a9a;
@@ -14904,10 +13831,6 @@ ol {
     right: 18px;
     width: 46px;
     height: 50px;
-}
-
-.iw-panel.iw-theme-pixel .iw-dead-mark {
-    image-rendering: pixelated;
 }
 
 @keyframes iw-ghost-float {
@@ -15143,10 +14066,6 @@ ol {
     height: 11px;
 }
 
-.iw-panel.iw-theme-pixel .iw-act-next {
-    border-radius: 0;
-}
-
 /* дни недели — как в обычном календаре: «Пн», «Вт», «Ср» */
 .iw-panel .iw-cal-grid thead th {
     font-size: 12.5px;
@@ -15268,9 +14187,6 @@ ol {
     color: #3b2f1f;
 }
 
-.iw-panel.iw-theme-pixel .iw-note { transform: none; }
-.iw-panel.iw-theme-pixel .iw-note-ico,
-.iw-panel.iw-theme-pixel .iw-note-x { border-radius: 0; }
 .iw-panel.iw-noanim .iw-note { transition: none; }
 
 /* узкий телефон: в шапке семь значков — чуть компактнее, чтобы название не сжималось */
@@ -15444,9 +14360,6 @@ ol {
     color: var(--iw-label-color, var(--iw-ink));
 }
 
-.iw-panel.iw-theme-pixel .iw-case-empty-text { border-radius: 0; }
-.iw-panel.iw-theme-pixel .iw-b-showcase .iw-case-ach .iw-rw-title { text-decoration-style: dotted; }
-
 /* ===================== Достижение получено — в стиле темы, цвет по достоинству ===================== */
 .iw-ach-toast { --ach: #b06a2c; --ach1: #f0c58f; --ach2: #b8753a; --ach3: #6f3f1c; }
 .iw-ach-toast.iw-tier-silver { --ach: #6f7d8c; --ach1: #ffffff; --ach2: #b9c2cc; --ach3: #5f6b78; }
@@ -15492,8 +14405,6 @@ ol {
 .iw-ach-tierline span {
     margin-left: 4px;
 }
-
-.iw-theme-pixel .iw-ach-toast .iw-ach-medal { border-radius: 0; }
 
 /* лицо-эмоция в значке достижения */
 .iw-case-ico .iw-ach-face,
@@ -15554,8 +14465,6 @@ ol {
         opacity: .6;
     }
 }
-
-.iw-panel.iw-theme-pixel .iw-npc-x { border-radius: 0; }
 
 .iw-forget-ignored {
     display: flex;
@@ -15654,8 +14563,6 @@ ol {
     font-weight: 700;
 }
 
-.iw-theme-pixel .iw-modal-input { border-radius: 0; }
-
 @keyframes iw-modal-fade { from { opacity: 0; } }
 @keyframes iw-modal-pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
 
@@ -15689,7 +14596,6 @@ ol {
     animation: none;
 }
 
-.iw-theme-pixel .iw-modal-paper { border-radius: 0; }
 .iw-modal.iw-noanim .iw-modal-paper { animation: none; }
 
 /* витрина: строка достижения окрашена по достоинству — бронза, серебро, золото */
@@ -15744,8 +14650,6 @@ ol {
     font-weight: 700;
 }
 
-.iw-theme-pixel .iw-gift-opt { border-radius: 0; }
-
 /* чит-код в кошельке и в лавке */
 .iw-wallet-info .iw-cheat {
     margin-top: 8px;
@@ -15787,8 +14691,6 @@ ol {
     align-self: stretch;
     justify-content: center;
 }
-
-
 
 /* ===================== Досье НПС — плотнее, без пустот ===================== */
 .iw-dossier.iw-dossier-tight {
@@ -15903,9 +14805,6 @@ ol {
 .iw-panel.iw-theme-logbook .iw-dd-a { --iw-dd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' cx='20' cy='20' r='8'/%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M4 24c8 4 24 0 32-10'/%3E%3C/svg%3E"); }
 .iw-panel.iw-theme-logbook .iw-dd-b { --iw-dd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 40'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M4 34C30 34 50 22 70 8' stroke-dasharray='4 4'/%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M70 8l14-4-4 14-4-4z'/%3E%3C/svg%3E"); }
 .iw-panel.iw-theme-logbook .iw-dd-c { --iw-dd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M22 4l3 13 13 3-13 3-3 13-3-13-13-3 13-3z'/%3E%3C/svg%3E"); }
-.iw-panel.iw-theme-pixel .iw-dd-a { --iw-dd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='black' d='M8 10h8v4H8zM24 10h8v4h-8zM4 14h4v8H4zM16 14h8v4h-8zM32 14h4v8h-4zM8 22h4v4H8zM28 22h4v4h-4zM12 26h4v4h-4zM24 26h4v4h-4zM16 30h8v4h-8z'/%3E%3C/svg%3E"); }
-.iw-panel.iw-theme-pixel .iw-dd-b { --iw-dd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 40'%3E%3Cpath fill='black' d='M4 28h8v4H4zM12 24h8v4h-8zM20 20h8v4h-8zM28 16h8v4h-8zM36 20h8v4h-8zM44 24h8v4h-8zM52 20h8v4h-8zM60 16h8v4h-8zM68 12h8v4h-8zM76 16h8v4h-8zM84 20h8v4h-8z'/%3E%3C/svg%3E"); }
-.iw-panel.iw-theme-pixel .iw-dd-c { --iw-dd: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Cpath fill='black' d='M18 4h8v8h-8zM10 12h24v8H10zM14 20h16v8H14zM10 28h8v8h-8zM26 28h8v8h-8z'/%3E%3C/svg%3E"); }
 
 /* праздники: Летопись — красный лавровый венок, Навь — вышитый ромб, Досье — красная печать */
 :is(.iw-panel, .iw-toasts).iw-theme-medieval { --iw-doodle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 34'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' d='M8 29C3 24 3 12 9 6M32 29c5-5 5-17-1-23'/%3E%3Cpath fill='black' d='M6 11c-3-1-4-3-3-5 2 0 4 2 3 5zM5 18c-3 0-4-2-4-4 2 0 4 1 4 4zM6 25c-3 1-5-1-5-3 2-1 4 0 5 3zM34 11c3-1 4-3 3-5-2 0-4 2-3 5zM35 18c3 0 4-2 4-4-2 0-4 1-4 4zM34 25c3 1 5-1 5-3-2-1-4 0-5 3z'/%3E%3C/svg%3E"); --iw-doodle-color: #8a1f12; }
@@ -16780,6 +15679,9 @@ ol {
 }
 .iw-theme-icq.iw-noanim .iw-loader b,
 .iw-noanim .iw-theme-icq .iw-loader b { background-image: url('smiles/icq/dt.png'); }
+@media (prefers-reduced-motion: reduce) {
+    .iw-theme-icq .iw-loader b { background-image: url('smiles/icq/dt.png'); }
+}
 /* листок разбора: шаг, который идёт сейчас, — задумчивый смайлик */
 .iw-theme-icq .iw-live-step.now .iw-live-dot {
     border: none;
@@ -16791,6 +15693,9 @@ ol {
     height: 20px;
 }
 .iw-theme-icq.iw-noanim .iw-live-step.now .iw-live-dot { background-image: url('smiles/icq/cs.png'); }
+@media (prefers-reduced-motion: reduce) {
+    .iw-theme-icq .iw-live-step.now .iw-live-dot { background-image: url('smiles/icq/cs.png'); }
+}
 /* одинаковый масштаб смайликов по местам: голова ~20–26px */
 .iw-face .iw-smile.iw-face-ico,
 .iw-title-face .iw-smile.iw-face-ico { --u: 1.35px; }
@@ -17081,7 +15986,6 @@ ol {
 
 /* «Аська»: никаких симсовских кристаллов над аватарками */
 .iw-panel.iw-theme-icq .iw-tab .iw-photo-wrap::before { content: none; display: none; animation: none; }
-
 
 /* Сводка событий после разбора: несколько перемен — одним листком, подробности по кнопке */
 .iw-toast-group .iw-toast-body { min-width: 0; }
@@ -17481,7 +16385,6 @@ ol {
 .iw-rel-bar.iw-rel-neg { --rel-bar: var(--iw-fears); }
 .iw-rel-bar.iw-rel-mid { --rel-bar: color-mix(in srgb, var(--iw-muted) 80%, transparent); }
 
-
 /* Плитки НПС: компактная карточка — значок слева, справа имя, настроение маркером и листочек «кто это».
    Высота у всех одинаковая, без пустых обрывов и без длинных «простыней» */
 .iw-npc-view .iw-npc-grid { grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 12px; align-items: stretch; }
@@ -17590,7 +16493,6 @@ ol {
 .iw-claim:active { transform: translateY(0); }
 .iw-toast-claim { gap: 6px; }
 .iw-toast-claim svg { width: 14px; height: 14px; }
-
 
 /* ==========================================================================
    Инфоблок — прилепленный листочек. По центру ответа, по размеру содержимого.
@@ -17772,12 +16674,6 @@ ol {
 .iw-theme-sims .iw-ib-note { border: 2px solid #fff; background-color: color-mix(in srgb, #2f73c0 12%, var(--iw-bg, #fff)); }
 
 /* пиксель: рамка из «пикселей», без скругления */
-.iw-theme-pixel .iw-ib-note {
-    border: 0;
-    border-radius: 0;
-    box-shadow: 0 -3px 0 0 var(--iw-ink), 0 3px 0 0 var(--iw-ink), -3px 0 0 0 var(--iw-ink), 3px 0 0 0 var(--iw-ink), 5px 5px 0 0 rgba(74, 39, 48, .22);
-}
-.iw-theme-pixel .iw-ib-note::before { display: none; }
 
 /* листочек — столбиком: сверху время и значки, ниже мелко дата и погода, ниже герои по строке.
    Ширина — по самой длинной строке, без пустого места справа */
@@ -17817,7 +16713,6 @@ ol {
 .iw-panel .iw-shopbar { flex: none; }
 .iw-panel .iw-shopbar > * { flex: none; }
 
-
 /* Праздники и личные даты: справа — ближайшие столбиком; «Ещё» раскрывается строкой под календарём и часами:
    правый столбик продолжается, слева добавляется второй. Названия целиком */
 .iw-panel .iw-clock-cols > .iw-clock-evrest {
@@ -17856,7 +16751,6 @@ ol {
     .iw-panel .iw-clock-cols > .iw-clock-evrest { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
 }
 
-
 /* Инфоблок: герой слева, справа — его маленькие шкалы дружбы и романтики */
 .iw-ib-note .iw-ib-cast { align-items: stretch; }
 .iw-ib-person { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; min-width: 0; }
@@ -17877,7 +16771,6 @@ ol {
 .iw-ib-note:has(.iw-ib-rels) { min-width: min(100%, 340px); max-width: min(100%, 520px); }
 /* смайлики во вкладках героев и в строке: всегда на своей подложке, видно в любой теме */
 .iw-ib-tab .iw-face-ico, .iw-ib-who .iw-face-ico { color: var(--face-ink, #3a2a1c); }
-
 
 /* Инфоблок развёрнут: разделы не сливаются — у каждого цветная полоска слева, подпись сверху, текст ниже;
    «Скоро» и «Новое после ответа» — отдельными разделами в самом конце */
@@ -17927,7 +16820,6 @@ ol {
     .iw-ib-note .iw-ib-chg li .iw-ib-txt { grid-column: 2 / -1; }
 }
 
-
 /* шкалы у героя — столбиком, крупнее, с подписью */
 .iw-ib-note .iw-ib-person { align-items: center; }
 .iw-ib-note .iw-ib-rels { flex-direction: column; align-items: stretch; gap: 3px; }
@@ -17954,7 +16846,6 @@ ol {
     .iw-ib-note .iw-ib-chg li .iw-ib-txt { grid-column: auto; }
     .iw-ib-note .iw-ib-rels { margin-left: 26px; }
 }
-
 
 /* герои и шкалы — два столбика, выровненные по центру друг друга, между ними — тонкая линия */
 .iw-ib-note .iw-ib-cast.iw-ib-cast2 {
@@ -17990,7 +16881,6 @@ ol {
 }
 .iw-ib-rstatus svg { width: 11px; height: 11px; color: var(--iw-label-color); }
 .iw-ib-note .iw-ib-relcol .iw-ib-rels { display: flex; flex-direction: column; gap: 3px; }
-
 
 /* Инфоблок развёрнут: герои по бокам, между ними — рисованный разделитель в духе темы;
    без смайликов (настроение уже видно в строке), «открыть в дневнике» — внизу */
@@ -18072,7 +16962,6 @@ ol {
 }
 .iw-panel .iw-shopbar .iw-wallet > summary { padding-right: 14px; white-space: nowrap; }
 
-
 /* Телефон: дневник листается целиком, поэтому крестик всегда «плывёт» в правом верхнем углу —
    закрыть можно с любого места, не листая наверх. На компьютере его нет: там шапка и так на месте */
 .iw-float-close { display: none; }
@@ -18106,7 +16995,7 @@ ol {
     .iw-panel .iw-close-float { opacity: 0; transform: scale(.6); visibility: hidden; transition: opacity .18s ease, transform .18s ease, visibility 0s linear .18s; }
     .iw-panel.iw-head-gone .iw-close-float { opacity: 1; transform: none; visibility: visible; transition: opacity .18s ease, transform .18s ease, visibility 0s; }
     .iw-theme-cyber .iw-close-float, .iw-theme-logbook .iw-close-float { border-radius: 0; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); border-color: var(--iw-label-color); color: var(--iw-label-color); }
-    .iw-theme-pixel .iw-close-float { border-radius: 0; border: 0; box-shadow: 0 -3px 0 0 var(--iw-ink), 0 3px 0 0 var(--iw-ink), -3px 0 0 0 var(--iw-ink), 3px 0 0 0 var(--iw-ink); }
+    
     .iw-theme-china .iw-close-float { background: #8c1f1c; color: #f3e6c8; border-color: #d4a64a; }
     .iw-theme-bimbo .iw-close-float { background: #ff7ab8; color: #fff; border-color: #fff; }
 }
@@ -18132,7 +17021,6 @@ ol {
     .iw-ib-note .iw-ib-tabs.iw-ib-tabs2 { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
     .iw-ib-note .iw-ib-tabsep { width: 40px; }
 }
-
 
 /* Рисунки отношений под тему: толщина линии одна и та же при любом размере, точки — круглые */
 .iw-rel-th :is(path, circle, ellipse, rect) { vector-effect: non-scaling-stroke; }
@@ -18280,7 +17168,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-case-tier-head .iw-case-stars { color: var(--rk); }
 .iw-case-n { font-weight: 800; color: var(--rk); }
 .iw-case-tier > .iw-rewards { margin-top: 8px; }
-.iw-theme-cyber .iw-case-tier > summary, .iw-theme-logbook .iw-case-tier > summary, .iw-theme-pixel .iw-case-tier > summary, .iw-theme-dossier .iw-case-tier > summary { border-radius: 0; }
+.iw-theme-cyber .iw-case-tier > summary, .iw-theme-logbook .iw-case-tier > summary, .iw-theme-dossier .iw-case-tier > summary { border-radius: 0; }
 
 /* нарисованная памятная вещь */
 .iw-case-art {
@@ -18354,9 +17242,8 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-hist > .iw-hist-sum .iw-ico { width: 14px; height: 14px; transition: transform .15s ease; }
 .iw-hist[open] > .iw-hist-sum .iw-ico { transform: rotate(180deg); }
 .iw-hist > .iw-hist-list { margin-top: 8px; }
-:is(.iw-theme-cyber, .iw-theme-logbook, .iw-theme-pixel, .iw-theme-dossier) .iw-hist > .iw-hist-sum { border-radius: 0; }
+:is(.iw-theme-cyber, .iw-theme-logbook, .iw-theme-dossier) .iw-hist > .iw-hist-sum { border-radius: 0; }
 .iw-hist > .iw-hist-sum .iw-ico { display: inline-block; overflow: visible; flex: none; }
-
 
 /* «Брак и дети»: пункт, поменянный руками, — с замочком; модель его не трогает, остальные меняются по истории */
 .iw-life-row { position: relative; }
@@ -18437,7 +17324,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-case-tile-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: .82em; font-weight: 700; color: var(--rk, var(--iw-muted)); }
 .iw-case-tile-meta .iw-case-x { margin-left: auto; position: static; }
 .iw-case-grid .iw-rk-collect .iw-case-tile, .iw-case-grid .iw-rk-gift .iw-case-tile { --rk-bg: color-mix(in srgb, var(--rk) 12%, transparent); }
-:is(.iw-theme-cyber, .iw-theme-logbook, .iw-theme-pixel, .iw-theme-dossier) :is(.iw-case-tile, .iw-case-draw, .iw-case-vbtn, .iw-case-views) { border-radius: 0; }
+:is(.iw-theme-cyber, .iw-theme-logbook, .iw-theme-dossier) :is(.iw-case-tile, .iw-case-draw, .iw-case-vbtn, .iw-case-views) { border-radius: 0; }
 /* в плитках и строках витрины волнистое подчёркивание темы не налезает на соседние строки */
 .iw-b-showcase .iw-case-tile .iw-rw-title, .iw-b-showcase .iw-case-tile-name { text-decoration: none !important; background: none !important; padding: 0 !important; }
 .iw-b-showcase .iw-case-row .iw-rw-title { line-height: 1.35; text-underline-offset: 3px; }
@@ -18478,7 +17365,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-f-group-head b { font-size: .86em; letter-spacing: .06em; text-transform: uppercase; color: var(--iw-label-color, var(--iw-ink)); }
 .iw-f-group-head small { font-size: .82em; color: var(--iw-muted); }
 .iw-f-group-body > .iw-f:first-child { margin-top: 0; }
-:is(.iw-theme-cyber, .iw-theme-logbook, .iw-theme-pixel, .iw-theme-dossier) .iw-f-group { border-radius: 0; }
+:is(.iw-theme-cyber, .iw-theme-logbook, .iw-theme-dossier) .iw-f-group { border-radius: 0; }
 .iw-theme-cyber .iw-f-group { background: rgba(62, 240, 255, .04); border-color: rgba(62, 240, 255, .25); }
 .iw-f-group-body { display: grid; gap: 10px; } .iw-f-group-body > .iw-f { margin: 0; }
 
@@ -19055,7 +17942,6 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-panel.iw-theme-cyber .iw-note .iw-note-ico { color: var(--n-acc); background: transparent; border: 1px solid var(--n-acc); }
 .iw-panel.iw-theme-cyber .iw-note .iw-note-x { color: #e6f7ff; }
 .iw-panel.iw-theme-cyber .iw-note::before, .iw-panel.iw-theme-cyber .iw-note .iw-note-pin { display: none; }
-
 
 /* Телефон: лист по центру — слева и справа одинаковые поля во всех темах; линия полей у «Дневника» и «Тетради» уходит к краю */
 @media (max-width: 760px) {
@@ -19671,7 +18557,6 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 :is(.iw-theme-noir) .iw-rn-title { font-family: inherit; text-transform: uppercase; letter-spacing: .04em; }
 :is(.iw-theme-noir) .iw-rumor-note { transform: none; border-style: solid; border-color: var(--iw-hl-main); }
 :is(.iw-theme-noir) .iw-rnote-text { font-family: inherit; text-transform: uppercase; }
-
 
 /* --- Ночное досье: свои штрихи поверх общей вёрстки --- */
 .iw-theme-noir {
@@ -20790,8 +19675,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 @media (max-width: 460px) {
   .iw-b-showcase .iw-case-grid .iw-case-tile-more { padding-left: 14px; }
 }
-:is(.iw-theme-cyber, .iw-theme-logbook, .iw-theme-pixel, .iw-theme-dossier, .iw-theme-noir) .iw-b-showcase .iw-case-grid .iw-case-tile-sum > span:first-child { border-radius: 8px; }
-
+:is(.iw-theme-cyber, .iw-theme-logbook, .iw-theme-dossier, .iw-theme-noir) .iw-b-showcase .iw-case-grid .iw-case-tile-sum > span:first-child { border-radius: 8px; }
 
 /* ===== «Симулятор жизни»: значки из пака иконок — эмоции, события, заголовки блоков, желания (как «хотелки» в пузырях),
    страхи, мечта, черты; у умерших НПС — призрак ===== */
@@ -20896,7 +19780,6 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-panel.iw-theme-sims .iw-npc.iw-dead .iw-npc-face-wrap { position: relative; }
 .iw-panel.iw-theme-sims .iw-npc.iw-dead .iw-npc-face-wrap::after { content: ''; position: absolute; right: -6px; bottom: -6px; width: 40px; height: 40px; background: url('icons/sims/ghost.webp') center / contain no-repeat; filter: drop-shadow(0 2px 3px rgba(0,0,0,.25)); }
 
-
 /* ===== ВКонтакте: витрина как раздел профиля — заголовки как у блоков ВК, достижения — круглые значки-награды,
    памятные вещи и подарки — как подарки ВК в серых квадратах ===== */
 .iw-panel.iw-theme-vk .iw-b-showcase .iw-case-views { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0; gap: 18px; border-bottom: 1px solid #e7e8ec !important; border-radius: 0 !important; width: 100%; }
@@ -20937,7 +19820,6 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-panel.iw-theme-vk .iw-b-showcase .iw-case-row .iw-rw-title { color: #2a5885; font-weight: 600; text-decoration: none !important; background: none !important; padding: 0 !important; }
 .iw-panel.iw-theme-vk .iw-b-showcase .iw-case-row .iw-rw-kind { color: #818c99; }
 
-
 /* ВКонтакте: статус «сейчас играет» над записями персонажа */
 .iw-vk-status { display: none; }
 .iw-panel.iw-theme-vk .iw-vk-status { display: flex; align-items: center; gap: 8px; margin: 2px 0 12px; padding: 9px 14px; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px #e7e8ec; color: #2a5885; font-size: 13.5px; line-height: 1.3; min-width: 0; }
@@ -20955,7 +19837,6 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 @keyframes iw-vk-eq { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
 .iw-noanim .iw-vk-status-eq i { animation: none !important; transform: scaleY(.6); }
 @media (prefers-reduced-motion: reduce) { .iw-vk-status-eq i { animation: none !important; } }
-
 
 /* ВКонтакте: страница НПС — как профиль ВК: карточка с рамкой, круглая аватарка, статус и «Информация» */
 .iw-panel.iw-theme-vk .iw-dossier { background: #fff !important; box-shadow: 0 0 0 1px #e7e8ec !important; border: 0 !important; border-radius: 12px !important; padding: 20px 16px 16px !important; margin: 10px 0 14px !important; transform: none !important; }
@@ -21041,7 +19922,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 
 /* приобретённые черты — во всех темах аккуратной карточкой на всю ширину: скругление не режет текст,
    слева цветной корешок, ниже — откуда взялась */
-.iw-panel:not(.iw-theme-pixel) .iw-traits > .iw-trait.iw-acquired {
+.iw-panel .iw-traits > .iw-trait.iw-acquired {
     display: flex; flex-direction: column; width: 100%; max-width: 100%; box-sizing: border-box;
     border-radius: var(--iw-acq-r, 12px) !important; clip-path: none !important; transform: none !important;
     padding: 9px 10px 10px 15px !important;
@@ -21049,11 +19930,11 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     border: 1px solid color-mix(in srgb, var(--iw-gained) 45%, transparent) !important;
     box-shadow: inset 3px 0 0 var(--iw-gained) !important;
 }
-.iw-panel:not(.iw-theme-pixel) .iw-traits > .iw-trait.iw-acquired::before, .iw-panel:not(.iw-theme-pixel) .iw-traits > .iw-trait.iw-acquired::after { display: none !important; }
-.iw-panel:not(.iw-theme-pixel) .iw-trait.iw-acquired .iw-trait-head { width: 100%; }
-.iw-panel:not(.iw-theme-pixel) .iw-trait.iw-acquired .iw-trait-det { flex: 1 1 auto; min-width: 0; }
-.iw-panel:not(.iw-theme-pixel) .iw-trait.iw-acquired .iw-trait-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
-.iw-panel:not(.iw-theme-pixel) .iw-trait.iw-acquired .iw-trait-why { margin-top: 3px; font-size: .8em; line-height: 1.35; white-space: normal; }
+.iw-panel .iw-traits > .iw-trait.iw-acquired::before, .iw-panel .iw-traits > .iw-trait.iw-acquired::after { display: none !important; }
+.iw-panel .iw-trait.iw-acquired .iw-trait-head { width: 100%; }
+.iw-panel .iw-trait.iw-acquired .iw-trait-det { flex: 1 1 auto; min-width: 0; }
+.iw-panel .iw-trait.iw-acquired .iw-trait-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+.iw-panel .iw-trait.iw-acquired .iw-trait-why { margin-top: 3px; font-size: .8em; line-height: 1.35; white-space: normal; }
 :is(.iw-theme-dossier, .iw-theme-cyber, .iw-theme-logbook, .iw-theme-china, .iw-theme-medieval) { --iw-acq-r: 3px; }
 :is(.iw-theme-bimbo, .iw-theme-sims, .iw-theme-noir, .iw-theme-icq, .iw-theme-vk) { --iw-acq-r: 14px; }
 
@@ -24475,9 +23356,6 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-theme-dnb.on { opacity: 1; background: #ffe9a8; color: #6b4a00; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
 .iw-theme-dnb.iw-dn-night.on { background: #2b2840; color: #efe9ff; }
 
-
-
-
 /* Летопись · ночь: без золотой дымки — ровная тёмная бумага с лёгким винным отсветом */
 .iw-theme-medieval.iw-dark { --iw-paper: radial-gradient(ellipse at 25% 0%, rgba(236, 151, 141, .07), transparent 60%); }
 
@@ -24599,11 +23477,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-panel.iw-theme-sims .iw-tab .iw-photo-wrap { margin-bottom: 6px; }
 .iw-panel.iw-theme-sims.iw-dark .iw-mood-word[class*="iw-face-"] .iw-hl { background: color-mix(in srgb, var(--mw-a) 55%, #1e2c3e) !important; color: #fff !important; border: 1.5px solid color-mix(in srgb, var(--mw-a) 85%, #fff); border-radius: 999px !important; padding: 1px 14px 3px !important; box-shadow: none !important; }
 .iw-panel.iw-theme-sims.iw-dark .iw-act.iw-act-all { background: #2a3d55 !important; color: #eaf2fb !important; border-color: #4d8fd8 !important; }
-/* «Симулятор жизни»: плавающая кнопка — плюмбоб из пака иконок */
-.iw-fab-sims { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .3)); }
-.iw-fab.iw-theme-sims .iw-fab-sims { display: block; }
-.iw-fab.iw-theme-sims :is(.iw-fab-cover, .iw-fab-spine, .iw-fab-ribbon) { display: none !important; }
-.iw-fab.iw-theme-sims:hover:where(:not(.iw-noanim)) .iw-fab-sims { transform: translateY(-2px) rotate(-6deg); transition: transform .25s ease; }
+/* «Симулятор жизни»: плавающая кнопка — 3D плюмбоб (основные стили в style.css) */
 /* витрина сеткой: длинные названия переносятся по слогам, а не рубятся посреди слова; три строки, дальше — многоточие */
 .iw-b-showcase .iw-case-grid .iw-case-tile-name { hyphens: auto; -webkit-hyphens: auto; overflow-wrap: normal; word-break: normal; -webkit-line-clamp: 3; line-clamp: 3; }
 .iw-b-showcase .iw-case-grid .iw-case-tile[open] .iw-case-tile-name { -webkit-line-clamp: unset; line-clamp: unset; hyphens: manual; }
@@ -24810,34 +23684,97 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-attr-more .iw-ico { transition: transform .2s; }
 .iw-attr-more.on .iw-ico { transform: rotate(180deg); }
 
-/* Симс: во время разбора крутится тот же зелёный кристалл, что висит над карточками персонажей — у надписи над кнопками и на листке разбора */
+/* Симс: во время разбора крутится объёмный гранёный плюмбоб The Sims 4 — в плашке статуса, над кнопками и на листке разбора */
 .iw-panel.iw-theme-sims .iw-loader i { display: none; }
 .iw-panel.iw-theme-sims .iw-loader b,
 .iw-panel.iw-theme-sims .iw-sims-spin {
-    display: inline-block !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
     flex: none;
-    width: 13px !important;
-    height: 20px !important;
-    margin: 0 2px;
+    width: 12px !important;
+    height: 22px !important;
+    margin: 0 3px;
     padding: 0 !important;
     border: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
-    background: linear-gradient(135deg, #b8f59a, #4caf2f 60%, #2d7a1a) !important;
-    background-size: auto !important;
-    clip-path: polygon(50% 0, 100% 45%, 50% 100%, 0 45%);
+    background: none !important;
+    clip-path: none !important;
     filter: none;
-    animation: iw-sims-spin 1.5s linear infinite;
+    animation: none !important;
 }
-.iw-panel.iw-theme-sims .iw-sims-spin { width: 18px !important; height: 28px !important; margin: 0 8px 0 4px; }
-.iw-panel.iw-theme-sims.iw-dark :is(.iw-loader b, .iw-sims-spin) { background: linear-gradient(135deg, #83ee4f, #4caf2f 60%, #2d7a1a) !important; }
-@keyframes iw-sims-spin {
-    0% { transform: perspective(80px) rotateY(0deg) translateY(0); }
-    50% { transform: perspective(80px) rotateY(180deg) translateY(-3px); }
-    100% { transform: perspective(80px) rotateY(360deg) translateY(0); }
+.iw-panel.iw-theme-sims .iw-sims-spin { width: 16px !important; height: 29px !important; margin: 0 8px 0 4px; }
+.iw-panel.iw-theme-sims :is(.iw-loader-pb, .iw-sims-spin-svg) { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 3px rgba(112, 232, 54, .45)); }
+.iw-panel.iw-theme-sims :is(.iw-peek-sims, .iw-loader-pb, .iw-sims-spin-svg) .iw-pb-u0 { animation: iw-pb-u0 .58s linear infinite; }
+.iw-panel.iw-theme-sims :is(.iw-peek-sims, .iw-loader-pb, .iw-sims-spin-svg) .iw-pb-u1 { animation: iw-pb-u1 .58s linear infinite; }
+.iw-panel.iw-theme-sims :is(.iw-peek-sims, .iw-loader-pb, .iw-sims-spin-svg) .iw-pb-u2 { animation: iw-pb-u2 .58s linear infinite; }
+.iw-panel.iw-theme-sims :is(.iw-peek-sims, .iw-loader-pb, .iw-sims-spin-svg) .iw-pb-u3 { animation: iw-pb-u3 .58s linear infinite; }
+.iw-panel.iw-theme-sims :is(.iw-peek-sims, .iw-loader-pb, .iw-sims-spin-svg) .iw-pb-l0 { animation: iw-pb-l0 .58s linear infinite; }
+.iw-panel.iw-theme-sims :is(.iw-peek-sims, .iw-loader-pb, .iw-sims-spin-svg) .iw-pb-l1 { animation: iw-pb-l1 .58s linear infinite; }
+.iw-panel.iw-theme-sims :is(.iw-peek-sims, .iw-loader-pb, .iw-sims-spin-svg) .iw-pb-l2 { animation: iw-pb-l2 .58s linear infinite; }
+.iw-panel.iw-theme-sims :is(.iw-peek-sims, .iw-loader-pb, .iw-sims-spin-svg) .iw-pb-l3 { animation: iw-pb-l3 .58s linear infinite; }
+@keyframes iw-pb-u0 {
+    0% { d: path('M18 3 L3 34 L3 34 Z'); fill: #dcff82; }
+    25% { d: path('M18 3 L3 34 L3.51 34 Z'); fill: #d6ff79; }
+    50% { d: path('M18 3 L3 34 L5.01 34 Z'); fill: #d1ff70; }
+    75% { d: path('M18 3 L3 34 L7.39 34 Z'); fill: #ccff67; }
+    100% { d: path('M18 3 L3 34 L10.5 34 Z'); fill: #c6ff5e; }
 }
-.iw-noanim .iw-panel.iw-theme-sims :is(.iw-loader b, .iw-sims-spin),
-.iw-panel.iw-noanim.iw-theme-sims :is(.iw-loader b, .iw-sims-spin) { animation: none !important; }
+@keyframes iw-pb-u1 {
+    0% { d: path('M18 3 L3 34 L10.5 34 Z'); fill: #c6ff5e; }
+    25% { d: path('M18 3 L3.51 34 L14.12 34 Z'); fill: #b2fb54; }
+    50% { d: path('M18 3 L5.01 34 L18 34 Z'); fill: #9ef749; }
+    75% { d: path('M18 3 L7.39 34 L21.88 34 Z'); fill: #8af33e; }
+    100% { d: path('M18 3 L10.5 34 L25.5 34 Z'); fill: #76ef34; }
+}
+@keyframes iw-pb-u2 {
+    0% { d: path('M18 3 L10.5 34 L25.5 34 Z'); fill: #76ef34; }
+    25% { d: path('M18 3 L14.12 34 L28.61 34 Z'); fill: #66e12d; }
+    50% { d: path('M18 3 L18 34 L30.99 34 Z'); fill: #56d226; }
+    75% { d: path('M18 3 L21.88 34 L32.49 34 Z'); fill: #45c41e; }
+    100% { d: path('M18 3 L25.5 34 L33 34 Z'); fill: #35b617; }
+}
+@keyframes iw-pb-u3 {
+    0% { d: path('M18 3 L25.5 34 L33 34 Z'); fill: #35b617; }
+    25% { d: path('M18 3 L28.61 34 L33 34 Z'); fill: #2ea714; }
+    50% { d: path('M18 3 L30.99 34 L33 34 Z'); fill: #269812; }
+    75% { d: path('M18 3 L32.49 34 L33 34 Z'); fill: #1f890f; }
+    100% { d: path('M18 3 L33 34 L33 34 Z'); fill: #187a0c; }
+}
+@keyframes iw-pb-l0 {
+    0% { d: path('M3 34 L3 34 L18 65 Z'); fill: #92f044; }
+    25% { d: path('M3 34 L3.51 34 L18 65 Z'); fill: #89ec3e; }
+    50% { d: path('M3 34 L5.01 34 L18 65 Z'); fill: #80e938; }
+    75% { d: path('M3 34 L7.39 34 L18 65 Z'); fill: #77e632; }
+    100% { d: path('M3 34 L10.5 34 L18 65 Z'); fill: #6ee22c; }
+}
+@keyframes iw-pb-l1 {
+    0% { d: path('M3 34 L10.5 34 L18 65 Z'); fill: #6ee22c; }
+    25% { d: path('M3.51 34 L14.12 34 L18 65 Z'); fill: #63d928; }
+    50% { d: path('M5.01 34 L18 34 L18 65 Z'); fill: #58d023; }
+    75% { d: path('M7.39 34 L21.88 34 L18 65 Z'); fill: #4dc81e; }
+    100% { d: path('M10.5 34 L25.5 34 L18 65 Z'); fill: #42bf1a; }
+}
+@keyframes iw-pb-l2 {
+    0% { d: path('M10.5 34 L25.5 34 L18 65 Z'); fill: #42bf1a; }
+    25% { d: path('M14.12 34 L28.61 34 L18 65 Z'); fill: #38af17; }
+    50% { d: path('M18 34 L30.99 34 L18 65 Z'); fill: #2f9e14; }
+    75% { d: path('M21.88 34 L32.49 34 L18 65 Z'); fill: #268e10; }
+    100% { d: path('M25.5 34 L33 34 L18 65 Z'); fill: #1c7e0d; }
+}
+@keyframes iw-pb-l3 {
+    0% { d: path('M25.5 34 L33 34 L18 65 Z'); fill: #1c7e0d; }
+    25% { d: path('M28.61 34 L33 34 L18 65 Z'); fill: #19720c; }
+    50% { d: path('M30.99 34 L33 34 L18 65 Z'); fill: #16660a; }
+    75% { d: path('M32.49 34 L33 34 L18 65 Z'); fill: #125b08; }
+    100% { d: path('M33 34 L33 34 L18 65 Z'); fill: #0f4f07; }
+}
+.iw-noanim .iw-panel.iw-theme-sims :is(.iw-peek-sims, .iw-loader-pb, .iw-sims-spin-svg) *,
+.iw-panel.iw-noanim.iw-theme-sims :is(.iw-peek-sims, .iw-loader-pb, .iw-sims-spin-svg) * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+    .iw-panel.iw-theme-sims :is(.iw-peek-sims, .iw-loader-pb, .iw-sims-spin-svg) * { animation: none !important; }
+}
 /* Симс: рисованная стрелка от «Проанализировать» к кнопкам — цветом надписи (раньше была прозрачной) */
 .iw-panel.iw-theme-sims .iw-acts-cap .iw-cap-arrow { color: inherit; }
 
@@ -26051,15 +24988,6 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     justify-self: end;
 }
 
-.iw-ib-wrap.iw-theme-pixel .iw-ib-note .iw-ib-rel {
-    font-size: 9.5px;
-}
-
-.iw-ib-wrap.iw-theme-pixel .iw-ib-note .iw-ib-relcol .iw-ib-rels {
-    grid-template-columns: auto max-content minmax(28px, 1fr) max-content;
-    gap: 4px 5px;
-}
-
 @media (max-width: 760px) {
     .iw-ib-note .iw-ib-relcol .iw-ib-rels {
         grid-template-columns: auto max-content minmax(24px, 1fr) max-content;
@@ -26078,9 +25006,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
         height: 8px;
     }
 
-    .iw-ib-wrap.iw-theme-pixel .iw-ib-note .iw-ib-rel {
-        font-size: 8.5px;
-    }
+    
 }
 
 /* ---------- Редактор своего календаря (месяцы и дни недели) ---------- */

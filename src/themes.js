@@ -1,5 +1,4 @@
 // Темы оформления дневника. Тему выбирает пользователь.
-import { PX_ICONS } from './pixel-icons.js';
 import { ICQ_FACES, ICQ_PICT, ICQ_SIZE } from './icq-smiles.js';
 
 export const THEMES = {
@@ -106,10 +105,10 @@ export const THEME_IDS = Object.keys(THEMES);
 export const THEME_CARDS = THEME_IDS.filter(id => !Object.values(THEME_VARIANTS).includes(id));
 
 // Значок валюты — у каждой темы свой: сердечко-монетка, лунная монета, кристалл, дукат с короной, чип,
-// бриллиант, звёздочка из тетради, цянь, росток, звёздный знак, свеча, веретено, жетон, кредит, пиксельная монета.
+// бриллиант, звёздочка из тетради, цянь, росток, звёздный знак, свеча, веретено, жетон, кредит.
 const CURRENCY_ICONS = {
     diary: 'cur_heart', dark: 'cur_moon', sims: 'cur_crystal', medieval: 'cur_ducat', cyber: 'cur_chip', bimbo: 'cur_gem',
-    grid: 'cur_star', china: 'cashcoin', herbal: 'cur_sprout', arcana: 'cur_sigil', seance: 'cur_candle', nav: 'cur_spindle', dossier: 'cur_token', logbook: 'credit', noir: 'cur_gem', pixel: 'pxcoin',
+    grid: 'cur_star', china: 'cashcoin', herbal: 'cur_sprout', arcana: 'cur_sigil', seance: 'cur_candle', nav: 'cur_spindle', dossier: 'cur_token', logbook: 'credit', noir: 'cur_gem',
     vk: 'cur_vote', icq: 'cur_flower',
 };
 export function currencyIcon(theme) {
@@ -551,36 +550,6 @@ const THEME_LABELS = {
         analyze: 'Запросить телеметрию',
         analyzing: 'Приём данных',
     },
-    pixel: {
-        attraction: 'Симпатии',
-        currency: 'монеты',
-        chartMark: '♥',
-        persona: 'Класс персонажа',
-        title: 'Дневник игрока',
-        moodTitle: 'Статус',
-        moodLead: 'Сейчас {он}',
-        feels: 'Эффекты',
-        wants: 'Квесты',
-        fears: 'Угрозы',
-        dream: 'Главный квест',
-        traits: 'Перки',
-        traitsBase: 'Стартовые',
-        traitsGained: 'Открыты в игре',
-        attitude: 'Отношение к тебе',
-        first: 'первая встреча',
-        now: 'сейчас',
-        chronicle: 'Журнал игры',
-        chronicleEmpty: 'Пока ничего не случилось. Игра только начинается!',
-        whois: 'Кто это?',
-        whoisTraits: 'из лорбука',
-        empty: 'Сохранений пока нет. Дневник заполнится после следующего ответа.',
-        noChat: 'Нажми START: открой чат с персонажем.',
-        settings: 'Опции',
-        rewards: 'Лут',
-        shop: 'Лавка лута',
-        analyze: 'Сохранить игру',
-        analyzing: 'Сохраняю',
-    },
 };
 
 // Ласковые прозвища в бимбо-теме: у главного персонажа «котя / зая», у остальных — свои, по имени.
@@ -632,8 +601,6 @@ const PATHS = {
     book: '<path d="M3 5.5c3-1.4 6-1.4 9 .8 3-2.2 6-2.2 9-.8v13c-3-1.4-6-1.4-9 .8-3-2.2-6-2.2-9-.8z"/><path d="M12 6.3v13"/>',
     rotate: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4.5V9h-4.5"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>',
-    pxcoin: '<g transform="translate(0 0) scale(2)" shape-rendering="crispEdges"><rect x="4" y="0" width="4" height="1" fill="currentColor" stroke="none"/><rect x="2" y="1" width="8" height="1" fill="currentColor" stroke="none"/><rect x="1" y="2" width="10" height="1" fill="currentColor" stroke="none"/><rect x="1" y="3" width="4" height="1" fill="currentColor" stroke="none"/><rect x="7" y="3" width="4" height="1" fill="currentColor" stroke="none"/><rect x="0" y="4" width="5" height="1" fill="currentColor" stroke="none"/><rect x="7" y="4" width="5" height="1" fill="currentColor" stroke="none"/><rect x="0" y="5" width="5" height="1" fill="currentColor" stroke="none"/><rect x="7" y="5" width="5" height="1" fill="currentColor" stroke="none"/><rect x="0" y="6" width="5" height="1" fill="currentColor" stroke="none"/><rect x="7" y="6" width="5" height="1" fill="currentColor" stroke="none"/><rect x="0" y="7" width="5" height="1" fill="currentColor" stroke="none"/><rect x="7" y="7" width="5" height="1" fill="currentColor" stroke="none"/><rect x="1" y="8" width="4" height="1" fill="currentColor" stroke="none"/><rect x="7" y="8" width="4" height="1" fill="currentColor" stroke="none"/><rect x="1" y="9" width="10" height="1" fill="currentColor" stroke="none"/><rect x="2" y="10" width="8" height="1" fill="currentColor" stroke="none"/><rect x="4" y="11" width="4" height="1" fill="currentColor" stroke="none"/></g>',
-    pxheart: '<g transform="translate(0 0) scale(2)" shape-rendering="crispEdges"><rect x="1" y="0" width="2" height="1" fill="currentColor" stroke="none"/><rect x="6" y="0" width="2" height="1" fill="currentColor" stroke="none"/><rect x="0" y="1" width="4" height="1" fill="currentColor" stroke="none"/><rect x="5" y="1" width="4" height="1" fill="currentColor" stroke="none"/><rect x="0" y="2" width="9" height="1" fill="currentColor" stroke="none"/><rect x="0" y="3" width="9" height="1" fill="currentColor" stroke="none"/><rect x="1" y="4" width="7" height="1" fill="currentColor" stroke="none"/><rect x="2" y="5" width="5" height="1" fill="currentColor" stroke="none"/><rect x="3" y="6" width="3" height="1" fill="currentColor" stroke="none"/><rect x="4" y="7" width="1" height="1" fill="currentColor" stroke="none"/></g>',
     alert: '<path d="M12 3.5L21.5 20h-19z"/><path d="M12 10v4.5"/><path d="M12 17.3v.2"/>',
     zodiac: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17"/><circle cx="12" cy="12" r="3.2"/>',
     flame: '<path d="M12 21c-3.6 0-6-2.4-6-5.6 0-3.3 2.4-5 3.4-8.4 1.9 1.4 2.6 3.2 2.6 4.6 1-.8 1.6-2 1.7-3.4 2.4 1.9 4.3 4.4 4.3 7.2 0 3.2-2.4 5.6-6 5.6z"/>',
@@ -795,7 +762,7 @@ export function faceIcon(face, cls = '', plain = false) {
     return `<svg class="iw-face-ico ${cls}" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color: var(--face-bg, #eee7dc)"/><stop offset="1" style="stop-color: var(--face-bg2, var(--face-bg, #eee7dc))"/></linearGradient></defs><path class="iw-face-bg" style="fill: url(#${id})" d="M12 3.2c4.9-.2 8.9 3.6 8.8 8.7-.1 4.9-3.9 8.8-8.9 8.8-4.9 0-8.7-3.8-8.7-8.8 0-4.8 3.9-8.5 8.8-8.7z"/>${inner}</svg>`;
 }
 
-// В пиксельной теме значки рисуются пиксель-артом (16×16), в остальных — контуром.
+// Текущая тема значков (например, для смайликов QIP в «Аське» и кристаллов в Sims).
 let iconTheme = '';
 export function setIconTheme(theme) {
     iconTheme = theme || '';
@@ -803,13 +770,21 @@ export function setIconTheme(theme) {
 export function iconStyle() {
     return iconTheme;
 }
-export function pxSvg(d, cls = '') {
-    return `<svg class="iw-ico iw-px ${cls}" viewBox="0 0 16 16" width="1em" height="1em" fill="currentColor" stroke="none" shape-rendering="crispEdges" aria-hidden="true"><path d="${d}"/></svg>`;
+
+// Объёмный гранёный кристалл-плюмбоб The Sims 4 (без id в <defs>, безопасен для нескольких экземпляров и Shadow DOM).
+export function simsPlumbobSvg(cls = '', orbit = false) {
+    const back = orbit ? '<path class="iw-pb-orbit-bg" d="M2 34a16 5.2 0 0 1 32 0" fill="none"/>' : '';
+    const front = orbit ? '<path class="iw-pb-orbit-fg" d="M34 34a16 5.2 0 0 1-32 0" pathLength="100" fill="none"/><path class="iw-pb-spark iw-pb-sp1" d="M30.5 14l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/><path class="iw-pb-spark iw-pb-sp2" d="M5.5 47l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6z"/>' : '';
+    return `<svg class="iw-plumbob ${cls}" viewBox="0 0 36 68" aria-hidden="true">${back}<g class="iw-pb-body"><path class="iw-pb-u0" d="M18 3 L3 34 L3 34 Z" fill="#dcff82"/><path class="iw-pb-u1" d="M18 3 L3 34 L10.5 34 Z" fill="#c6ff5e"/><path class="iw-pb-u2" d="M18 3 L10.5 34 L25.5 34 Z" fill="#76ef34"/><path class="iw-pb-u3" d="M18 3 L25.5 34 L33 34 Z" fill="#35b617"/><path class="iw-pb-l0" d="M3 34 L3 34 L18 65 Z" fill="#92f044"/><path class="iw-pb-l1" d="M3 34 L10.5 34 L18 65 Z" fill="#6ee22c"/><path class="iw-pb-l2" d="M10.5 34 L25.5 34 L18 65 Z" fill="#42bf1a"/><path class="iw-pb-l3" d="M25.5 34 L33 34 L18 65 Z" fill="#1c7e0d"/><path class="iw-pb-core" d="M18 18 L24 34 L18 50 L12 34 Z" fill="#f3ffc4" fill-opacity=".16"/><path class="iw-pb-eq" d="M3 34 H33" stroke="#eaffb0" stroke-opacity=".42" stroke-width=".65"/><path class="iw-pb-rim" d="M18 3 L33 34 L18 65 L3 34 Z" fill="none" stroke="#16680a" stroke-opacity=".75" stroke-width=".85" stroke-linejoin="round"/></g>${front}</svg>`;
+}
+
+// Векторный думающий колобок QIP/ICQ (без белой каймы, без обрезки краёв и без id в <defs>).
+export function icqThinkSvg(cls = '') {
+    return `<svg class="iw-icq-think ${cls}" viewBox="0 0 34 34" aria-hidden="true"><circle cx="15" cy="17.5" r="12" fill="#e08e00"/><circle cx="14.3" cy="16.7" r="11" fill="#ffd41f"/><ellipse cx="12.8" cy="13.8" rx="8.4" ry="7" fill="#ffea6c"/><ellipse cx="10.4" cy="10.7" rx="4.2" ry="2.4" transform="rotate(-25 10.4 10.7)" fill="#fffdf0" fill-opacity=".88"/><ellipse cx="8.4" cy="19.8" rx="2.1" ry="1.2" fill="#ff8c24" fill-opacity=".34"/><circle cx="15" cy="17.5" r="12" fill="none" stroke="#452200" stroke-width="1.85"/><ellipse cx="11.2" cy="15.4" rx="3.2" ry="4" fill="#ffffff" stroke="#3a1c00" stroke-width="1.35"/><ellipse cx="17.8" cy="15.4" rx="3.2" ry="4" fill="#ffffff" stroke="#3a1c00" stroke-width="1.35"/><g class="iw-icq-pupils"><circle cx="12.1" cy="13.8" r="1.65" fill="#1f0e00"/><circle cx="11.5" cy="13.2" r=".55" fill="#ffffff"/><circle cx="18.7" cy="13.8" r="1.65" fill="#1f0e00"/><circle cx="18.1" cy="13.2" r=".55" fill="#ffffff"/></g><path d="M8 10.6c1.7-.7 3.7-.6 5.2.3" fill="none" stroke="#3a1c00" stroke-width="1.6" stroke-linecap="round"/><path class="iw-icq-brow" d="M15.4 9.5c1.7-1.6 4.3-1.6 5.9-.1" fill="none" stroke="#3a1c00" stroke-width="1.65" stroke-linecap="round"/><path d="M11.6 22.3c1.8-.5 3.6-.3 5.1.4" fill="none" stroke="#3a1c00" stroke-width="1.6" stroke-linecap="round"/><g class="iw-icq-hand"><path d="M15.8 23.8c-1.1-.5-1.5-1.7-.9-2.6.6-.9 1.9-1 2.9-.3l2.1 1.4c2.1-.2 3.8 1.3 3.9 3.3.1 2.1-1.6 3.8-3.9 3.8-2.1 0-3.9-1.6-3.9-3.6 0-.7.2-1.4.6-2z" fill="#ffd41f" stroke="#452200" stroke-width="1.65" stroke-linejoin="round"/><circle cx="20.4" cy="26.1" r="1.45" fill="#ffea6c"/></g><circle class="iw-icq-b1" cx="26.2" cy="10.2" r="1.75" fill="#fffdf0" stroke="#3a1c00" stroke-width="1.35"/><circle class="iw-icq-b2" cx="29.8" cy="5.2" r="2.6" fill="#fffdf0" stroke="#3a1c00" stroke-width="1.4"/></svg>`;
 }
 
 export function icon(name, cls = '') {
     const k = typeof name === 'string' ? name : '';
-    if (iconTheme === 'pixel' && Object.hasOwn(PX_ICONS, k)) return pxSvg(PX_ICONS[k], cls);
     const body = Object.hasOwn(PATHS, k) ? PATHS[k] : PATHS.star;
     return `<svg class="iw-ico ${cls}" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 }
@@ -870,7 +845,6 @@ const TOAST_KICKERS = {
     cyber: { attitude: 'RELATION SHIFT', want_done: 'TASK COMPLETE', fear_real: 'THREAT DETECTED', fear_gone: 'THREAT CLEARED', trait_new: 'PROFILE UPDATE', trait_up: 'PROFILE UPDATE', trait_down: 'PROFILE UPDATE', dream_step: 'DIRECTIVE PROGRESS', dream_done: 'DIRECTIVE COMPLETE', impression: 'NEW CONTACT' },
     vk: { want_done: 'Новое уведомление: желание сбылось', fear_real: 'Новое уведомление: страх сбылся', fear_gone: 'Страх больше не беспокоит', trait_new: 'Обновлена информация: новая черта', trait_up: 'Обновлена информация', trait_down: 'Обновлена информация', dream_step: 'Шаг к мечте', dream_done: 'Мечта сбылась!', attitude: 'Изменилось отношение', impression: 'Новый друг', reward: 'Вам подарок' },
     icq: { want_done: 'О-оу! Желание сбылось', fear_real: 'О-оу! Страх сбылся', fear_gone: 'Страх ушёл в оффлайн', trait_new: 'Анкета обновлена', trait_up: 'Анкета обновлена', trait_down: 'Анкета обновлена', dream_step: 'Шаг к мечте', dream_done: 'Мечта сбылась!', attitude: 'Новое сообщение: отношение', impression: 'Добавлен в контакты', reward: 'Новый подарок' },
-    pixel: { want_done: 'Квест выполнен!', fear_real: 'Получен урон!', fear_gone: 'Угроза пройдена', trait_new: 'Новый перк!', trait_up: 'Перк прокачан', trait_down: 'Перк ослаб', trait_gone: 'Перк потерян', dream_step: 'Прогресс главного квеста', dream_done: 'Главный квест пройден!', dream_change: 'Новый главный квест', dream_grow: 'Квест расширен', impression: 'Новый персонаж!', attitude: 'Отношение изменилось', reward: 'Лут получен!' },
 };
 
 // Подпись листика с ошибкой дневника — в голосе темы.
@@ -878,7 +852,7 @@ const ERROR_KICKERS = {
     diary: 'Не получилось', dark: 'Не получилось', sims: 'Ой! Ошибка', grid: 'Ошибка — исправить!',
     vk: 'Ошибка', icq: 'О-оу! Ошибка соединения',
     bimbo: 'Ой-ой, ошибочка…', medieval: 'Худая весть', cyber: 'ERR // сбой', china: 'Кисть сорвалась',
-    herbal: 'Отвар не удался', arcana: 'Карты спутались', seance: 'Связь оборвалась', nav: 'Нить оборвалась', dossier: 'СБОЙ: дело не оформлено', logbook: 'СБОЙ СИСТЕМЫ', noir: 'Страница не загрузилась', pixel: 'GAME OVER? Нет, просто ошибка',
+    herbal: 'Отвар не удался', arcana: 'Карты спутались', seance: 'Связь оборвалась', nav: 'Нить оборвалась', dossier: 'СБОЙ: дело не оформлено', logbook: 'СБОЙ СИСТЕМЫ', noir: 'Страница не загрузилась',
 };
 export function errorKicker(theme) {
     return ERROR_KICKERS[theme] || 'Не получилось';

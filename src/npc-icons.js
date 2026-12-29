@@ -1,5 +1,4 @@
-import { PX_ICONS, PX_PORTRAITS, PX_PORTRAIT_OF } from './pixel-icons.js';
-import { iconStyle, pxSvg, smileHtml } from './themes.js';
+import { iconStyle, smileHtml } from './themes.js';
 import { ICQ_NPC } from './icq-smiles.js';
 import { NPC_THEME_ICONS } from './npc-theme-icons.js';
 // Значки НПС: рисованные архетипы, подбираются по тому, кто это (роль из лорбука или от модели).
@@ -104,7 +103,6 @@ export function pickNpcIcon({ who = '', traits = [], name = '', g = 'n' } = {}) 
 export function npcIconSvg(id) {
     const icon = BY_ID[id] || BY_ID.man;
     const theme = iconStyle();
-    if (theme === 'pixel' && PX_ICONS['npc:' + icon.id]) return pxSvg(PX_ICONS['npc:' + icon.id], 'iw-npc-ico');
     // у каждой темы свой рисунок; если темы нет в наборах — общий контур
     if (theme === 'icq' && ICQ_NPC[icon.id]) return smileHtml(ICQ_NPC[icon.id], 'iw-npc-ico');
     const own = NPC_THEME_ICONS[theme] && NPC_THEME_ICONS[theme][icon.id];
@@ -114,9 +112,5 @@ export function npcIconSvg(id) {
 // Готовый значок в рамке темы.
 export function npcBadge(entry, size = '') {
     const id = pickNpcIcon(entry);
-    if (iconStyle() === 'pixel') {
-        const who = PX_PORTRAIT_OF[id] || (entry && entry.g === 'f' ? 'woman' : 'man');
-        return `<span class="iw-npc-badge iw-npc-badge-px ${size}" data-icon="${id}"><svg class="iw-npc-ico iw-npc-px" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${PX_PORTRAITS[who]}</svg></span>`;
-    }
     return `<span class="iw-npc-badge ${size}" data-icon="${id}">${npcIconSvg(id)}</span>`;
 }
