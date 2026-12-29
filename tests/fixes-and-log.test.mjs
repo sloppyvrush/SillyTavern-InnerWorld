@@ -2683,6 +2683,8 @@ test('1:1 плюмбоб Sims, думающий смайлик ICQ и полно
     assert.ok(styleCss.includes('@keyframes iw-pb-u0') && styleCss.includes('@keyframes iw-pb-l3'));
     assert.ok(!styleCss.includes('smiles/icq/cs.gif'), 'В style.css не должно остаться обрезанного cs.gif');
     assert.ok(uiCss.includes('smiles/icq/dt.gif') && uiCss.includes('smiles/icq/cs.gif'), 'Внутри окна «Аськи» должны остаться родные гифки QIP');
+    assert.ok(/\.iw-theme-sims \.iw-tab \.iw-photo-wrap::before\s*\{[^}]*data:image\/svg\+xml/.test(uiCss), 'плюмбоб над аватаркой Sims должен быть SVG');
+    assert.ok(!/\.iw-theme-sims\.iw-dark \.iw-tab \.iw-photo-wrap::before\s*\{[^}]*linear-gradient/.test(uiCss), 'в sims_dark не должно быть старого linear-gradient поверх SVG-плюмбоба');
 
     const simsPanel = renderPanel({
         state: { order: ['Олег'], characters: { 'Олег': { name: 'Олег Баринов', mood: 'спокоен' } } },
