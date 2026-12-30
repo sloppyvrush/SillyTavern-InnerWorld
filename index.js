@@ -34,7 +34,7 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.28';
+const VERSION = '1.0.29';
 const UPDATED = '30.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
@@ -4263,7 +4263,9 @@ async function drawItemArt(key, i, { quiet = false } = {}) {
     try {
         const story = (ctx().chat || []).filter(m => !isIgnoredChatMessage(m)).slice(-4).map(m => `${m.name}: ${cleanMessageText(m.mes || '', 500)}`).join('\n');
         const { system, user } = buildArtPrompt(item0, ch0.name, story, settings().language);
-        const raw = await callModel(system, user, withBudget('art'));
+        const curThink = settings().thinking;
+        const artAsk = Object.assign({}, withBudget('art'), { thinking: (curThink === 'medium' || curThink === 'chat') ? 'low' : curThink });
+        const raw = await callModel(system, user, artAsk);
         if (artChatId && ctx().getCurrentChatId?.() !== artChatId) return;
         const svg = cleanArt(raw, `${Date.now().toString(36)}${i}`);
         if (!svg) throw new Error('модель не прислала картинку');
@@ -4375,7 +4377,7 @@ function takeGifts(raw, state) {
             const pcGen = pc ? declineName(pc.name, 'gen', pG) : '';
             if (pc) {
                 pc.collection = (pc.collection || []).concat([Object.assign({ title: b.title, icon: b.icon, desc: cleanGiftDesc || `Подарок от ${fromGen}`, origin: `Подарок от ${fromGen}`, from: ch.name, how: 'gifted', got: Date.now(), gift: true }, b.art ? { art: b.art } : {})]).slice(-40);
-                if (!b.art) drawNewItem(pc, 'gift', 6000);
+                if (!b.art) drawNewItem(pc, 'gift', 1200);
             } else {
                 ch.collection = (ch.collection || []).concat([Object.assign({ title: b.title, icon: b.icon, desc: cleanGiftDesc || `Подарок для ${forUserGen}`, origin: `Подарок для ${forUserGen}`, from: ch.name, how: 'gifted', got: Date.now(), gift: true }, b.art ? { art: b.art } : {})]).slice(-40);
             }
@@ -4440,7 +4442,7 @@ function takeKeepsakes(raw, state, messageId, personaAliases = []) {
         };
         target.collection = (target.collection || []).concat([rec]).slice(-40);
         existing.add(keyTitle);
-        drawNewItem(target, 'collect', 6500);
+        drawNewItem(target, 'collect', 1200);
         showEvent({ type: 'reward', who: target.name, text: `Памятная вещь: «${item.title}»`, icon: item.icon }, 500);
     }
 }

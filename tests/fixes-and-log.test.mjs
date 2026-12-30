@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, extractPersonaAliases, isPersonaMatch, healSplitPersona, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, memePlain, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, parseBorn, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, THINKING_OPTIONS, includeBodyWithThinking, extractJson, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildRewardsPrompt, parseRewards, buildInjection, buildAttrInjection, buildBuyInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS, hasPropheticGift, propheticChance, rollPropheticDream, attachProphecyBuff, buildProphecyInjection, decayState, cancelReward, cleanNightDream, declineName, prepO, prepS, proseName, genderOf } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, extractPersonaAliases, isPersonaMatch, healSplitPersona, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, memePlain, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, parseBorn, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, THINKING_OPTIONS, includeBodyWithThinking, extractJson, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildRewardsPrompt, parseRewards, buildInjection, buildAttrInjection, buildBuyInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS, hasPropheticGift, propheticChance, rollPropheticDream, attachProphecyBuff, buildProphecyInjection, decayState, cancelReward, cleanNightDream, declineName, prepO, prepS, proseName, genderOf, trimProse } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
 import { memeBody, memePost, rumorBody, rumorCard, achIcon, renderPanel, renderHeader, layoutBlocks, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop, renderToast, nightCard, renderFab } from '../src/render.js';
@@ -8,6 +8,7 @@ import { normCalendar, fmtDate, fmtTime, parseCalendarAnswer, sceneTimeFix, pars
 import { baseUrl, rejectedParamsFromError, rejectedParamFromError, rejectedParamCacheKey, rememberRejectedParam, clearRejectedParamCache, stripRejectedParams, geminiThinkingConfig, chatRequest } from '../src/api.js';
 import { THEMES, THEME_IDS, THEME_CARDS, THEME_SWATCHES, validTheme, themeLabels, themeFontUrls, icon, pictIcon, setIconTheme, currencyWord } from '../src/themes.js';
 import { ACH_ICON_MEANING, TIER_SIMS_PTS, TIER_ACH_PTS, cleanKeepsakes } from '../src/showcase.js';
+import { cleanArt } from '../src/core.js';
 import { ICQ_PICT } from '../src/icq-smiles.js';
 import { PATTERNS, SOUND_TEST_ITEMS } from '../src/sound.js';
 import { POSE_TO_TPL, poseTemplateOf } from '../src/meme-templates.js';
@@ -3586,6 +3587,109 @@ test('производительность мобилки (lazyPop часов, c
     }
     assert.ok(!idx.includes('?v=${VERSION}-${Date.now()}'), 'ui.css не должен сбрасывать кэш по Date.now() при открытии дневника');
     assert.ok(idx.includes("const extBase = new URL('./', UI_CSS).href;") && idx.includes('sheet.replace(absCss)'), 'getSharedUiSheet обязан резолвить относительные url() относительно UI_CSS');
+});
+
+test('impression.now без графомании/обрубания, витрина SVG/иконки без 0x0 и компактные мемы', () => {
+    // 1. trimProse + cleanCharacter + sanitizeLoadedState (без обрывов посреди слова)
+    const sample1 = 'Увидела зал Мариинки и расцвела от неподдельного восторга; сразу узнала арфу и челесту в оркестре, а её тихая благодарность за прихожую и профиль в золотистом полумраке ложи по-настоящему согревают его душу.';
+    const sample2 = 'Оказалась удивительно тонким и живым слушателем: сто раз играла «Щелкунчика» на пианино, расплакалась от живого оркестра и смущённо боялась испачкать его платок; рядом с ней даже воспоминание об отце перестало колоть.';
+    const ch1 = cleanCharacter({ name: 'Олег Баринов', impression: { label: 'Застенчивая барышня', score: 1, now: sample1, now_score: 3 } });
+    const ch2 = cleanCharacter({ name: 'Олег Баринов', impression: { label: 'Застенчивая барышня', score: 1, now: sample2, now_score: 3 } });
+    assert.ok(ch1.impression.now.length <= 165 && !ch1.impression.now.endsWith(' ег'), `обрыв sample1: ${ch1.impression.now}`);
+    assert.ok(ch2.impression.now.length <= 165 && /[.!…]$/.test(ch2.impression.now), `обрыв sample2: ${ch2.impression.now}`);
+    assert.ok(trimProse(sample1, 165).endsWith('.'), 'trimProse должен резать по смысловой паузе ";"/"." без обрыва слова');
+    const broken = sanitizeLoadedState({
+        order: ['Олег Баринов'],
+        characters: {
+            'Олег Баринов': {
+                name: 'Олег Баринов',
+                impression: { label: 'Застенчивая барышня', score: 1, now: sample1.slice(0, 200), nowScore: 3 },
+            },
+        },
+    });
+    assert.ok(!broken.characters['Олег Баринов'].impression.now.endsWith(' ег'), 'sanitizeLoadedState обязан лечить обрубленный по 200 знаков impression.now');
+    const sysPrompt = buildSystemPrompt({ ...DEFAULT_SETTINGS, modules: { ...DEFAULT_SETTINGS.modules, impression: true } }, { userName: 'Ева' });
+    assert.ok(sysPrompt.includes('ЗАПРЕЩЕНО пересказывать в now сюжет') && sysPrompt.includes('ОДНОЙ короткой ёмкой фразой'), 'промпт impression.now должен запрещать пересказ сцены');
+
+    // 2. Витрина: cleanArt для кириллических uid, width/height, без двойного префикса, компактный бюджет
+    const rawSvg = '<svg viewBox="0 0 64 64"><defs><linearGradient id="g"><stop offset="0" stop-color="#444"/></linearGradient></defs><rect x="8" y="8" width="48" height="48" fill="url(#g)"/></svg>';
+    const sEva = cleanArt(rawSvg, 'Ева Гринёва');
+    const sOleg = cleanArt(rawSvg, 'Олег Баринов');
+    assert.ok(sEva.includes('width="64" height="64"') && sOleg.includes('width="64" height="64"'), 'cleanArt обязан оставлять width="64" height="64"');
+    const idEva = (sEva.match(/id="([^"]+)"/) || [])[1] || '';
+    const idOleg = (sOleg.match(/id="([^"]+)"/) || [])[1] || '';
+    assert.ok(idEva && idEva !== 'iwa-g' && idOleg && idOleg !== idEva, `кириллические uid должны давать разные id: ${idEva} / ${idOleg}`);
+    const twice = cleanArt(sEva, 'Ева Гринёва');
+    assert.equal((twice.match(/id="([^"]+)"/) || [])[1], idEva, 'повторный cleanArt не должен плодить двойной префикс');
+    const artBudget = responseBudget({ ...DEFAULT_SETTINGS, budgetMode: 'auto', budgetCap: 48000, thinking: 'medium' }, { kind: 'art', model: 'gemini-3-pro' });
+    assert.ok(artBudget <= 7000, `бюджет SVG-арта не должен раздуваться до 48k: ${artBudget}`);
+
+    const showcaseHtml = renderPanel({
+        state: {
+            order: ['Ева Гринёва'],
+            characters: {
+                'Ева Гринёва': {
+                    name: 'Ева Гринёва',
+                    g: 'f',
+                    collection: [
+                        { title: 'Пальто', icon: 'gift', desc: 'Тёплое пальто.', art: rawSvg },
+                        { title: 'Берет', icon: 'ribbon', desc: 'Серый берет.', art: rawSvg },
+                        { title: 'Жетон', icon: 'coin', desc: 'Без арта.' },
+                    ],
+                },
+            },
+        },
+        settings: DEFAULT_SETTINGS,
+        theme: 'sims_dark',
+        view: 'showcase',
+        busy: false,
+        mains: ['Ева Гринёва'],
+        npcKeys: [],
+        showcase: { got: [], sel: '', fold: { ach: true, items: true, gifts: true }, art: true, artBusy: '', view: 'list', pointsOn: true },
+    });
+    const ids = [...showcaseHtml.matchAll(/id="(iwa[^"]+)"/g)].map(m => m[1]);
+    assert.equal(ids.length, 2, 'у двух нарисованных вещей должно быть 2 SVG id');
+    assert.notEqual(ids[0], ids[1], 'SVG id двух вещей одного героя с кириллическим именем не должны совпадать');
+    const css = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    assert.match(css, /\.iw-b-showcase \.iw-case-item-media\s*\{[^}]*display:\s*flex\s*!important/, 'iw-case-item-media должен использовать flex (без WebKit 0x0 grid collapse)');
+    assert.match(css, /\.iw-b-showcase \.iw-case-item-media \.iw-case-art\s*\{[^}]*display:\s*flex\s*!important/, 'iw-case-art должен использовать flex');
+
+    // 3. Анти-перегруз мемов: free (<= 4 блока, <= 1 draw, 0 pose в row), wikihow (ровно 1 картинка), stick (<= 2 кадра)
+    const overloaded = cleanMeme({
+        format: 'free',
+        name: 'Битва экстрасенсов',
+        blocks: [
+            { t: 'text', text: 'Заголовок', size: 'l' },
+            { t: 'text', text: 'Подзаголовок', size: 's' },
+            { t: 'row', items: [{ pose: 'happy', label: 'Зина' }, { pose: 'rage', label: 'Галина' }, { pose: 'facepalm', label: 'Артём' }] },
+            { t: 'draw', pose: 'cool', label: 'Фото 1' },
+            { t: 'draw', pose: 'scared', label: 'Фото 2' },
+            { t: 'bubble', who: 'Олег', text: 'Стоп' },
+            { t: 'bar', label: 'Шанс', val: 99 },
+        ],
+    });
+    assert.ok(overloaded && overloaded.blocks.filter(b => b.t !== 'divider').length <= 4, 'free обязан ограничиваться 4 смысловыми блоками');
+    const rowBlock = overloaded.blocks.find(b => b.t === 'row');
+    assert.ok(rowBlock && rowBlock.items.every(it => !it.pose), 'в row у free не должно быть pose-картинок');
+    assert.ok(overloaded.blocks.filter(b => b.t === 'draw').length <= 1, 'в free разрешён максимум 1 блок draw');
+    const freeHtml = memeBody(overloaded);
+    assert.ok((freeHtml.match(/data-mtpl="/g) || []).length <= 1, 'в free должно рендериться максимум 1 мем-изображение');
+
+    const howCleaned = cleanMeme({
+        format: 'wikihow',
+        title: 'Как выжить',
+        img: 'fine',
+        lines: [{ pose: 'point', text: 'Шаг 1' }, { pose: 'think', text: 'Шаг 2' }, { pose: 'scared', text: 'Шаг 3' }],
+    });
+    const howHtml = memeBody(howCleaned);
+    assert.equal((howHtml.match(/data-mtpl="/g) || []).length, 1, 'wikihow обязан рендерить ровно 1 общую мем-картинку вместо 3 разных');
+    assert.ok(howHtml.includes('data-mtpl="fine"'), 'wikihow должен использовать выбранную картинку img');
+
+    const stickCleaned = cleanMeme({
+        format: 'stick',
+        lines: [{ text: 'Кадр 1' }, { text: 'Кадр 2' }, { text: 'Кадр 3' }, { text: 'Кадр 4' }],
+    });
+    assert.equal(stickCleaned.lines.length, 2, 'stick обязан ограничиваться 2 контрастными кадрами');
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

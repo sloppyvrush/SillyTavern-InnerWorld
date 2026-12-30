@@ -704,13 +704,13 @@ export function responseBudget(s, { kind = 'chat', mains = 1, npcs = 0, model = 
     // Думающие модели и подключения через «Профиль» (где таверна сама задаёт reasoning) тратят много токенов на размышления
     if (isThinking && !thinkOff) {
         const heavy = isProfile || s.thinking === 'chat';
-        need += kind === 'test' ? 1500 : (kind === 'meme' ? (isProfile ? 4500 : 3500) : (kind === 'chat' ? (heavy ? 10000 : 6000) : (heavy ? 12000 : 8000)));
+        need += kind === 'test' ? 1500 : (kind === 'meme' ? (isProfile ? 4500 : 3500) : (kind === 'art' ? (isProfile ? 4000 : 3000) : (kind === 'chat' ? (heavy ? 10000 : 6000) : (heavy ? 12000 : 8000))));
     } else if (isProfile && kind !== 'test') {
-        need += kind === 'meme' ? 4500 : 4000;
+        need += (kind === 'meme' || kind === 'art') ? 4500 : 4000;
     }
     // Если пользователь сам поднял потолок выше 16 000 — отдаём полный потолок только для профилей и реально долго думающих режимов
-    // (для thinking: low/off и короткого запроса мема не раздуваем max_tokens до 32–48k на каждый ход).
-    if (cap > 16000 && kind !== 'test' && kind !== 'meme' && (isProfile || (isThinking && !thinkOff && s.thinking !== 'low'))) {
+    // (для thinking: low/off и коротких запросов мема/картинки не раздуваем max_tokens до 32–48k на каждый ход).
+    if (cap > 16000 && kind !== 'test' && kind !== 'meme' && kind !== 'art' && (isProfile || (isThinking && !thinkOff && s.thinking !== 'low'))) {
         need = Math.max(need, cap);
     }
     if (boost > 0 && kind !== 'test') need += boost;
@@ -1822,6 +1822,31 @@ export function cleanKnown(v) {
     return t;
 }
 
+// Обрезка по предложению / смысловой паузе / слову (без обрубания слов посредине)
+export function trimProse(v, max = 180) {
+    const s = String(v ?? '').replace(/\s+/g, ' ').trim();
+    if (!s || s.length <= max) return s;
+    const head = s.slice(0, max);
+    let endSent = -1;
+    for (let i = head.length - 1; i >= Math.floor(max * 0.42); i--) {
+        if ('.!?…'.includes(head[i])) { endSent = i; break; }
+    }
+    if (endSent >= 0) return head.slice(0, endSent + 1).trim();
+    const sub = s.slice(0, max - 1);
+    let endClause = -1;
+    for (let i = sub.length - 1; i >= Math.floor(max * 0.28); i--) {
+        if (sub[i] === ';') { endClause = i; break; }
+    }
+    if (endClause < 0) {
+        for (let i = sub.length - 1; i >= Math.floor(max * 0.52); i--) {
+            if (':—–'.includes(sub[i])) { endClause = i; break; }
+        }
+    }
+    if (endClause >= 0) return sub.slice(0, endClause).replace(/[,:;\-–—\s]+$/, '').trim() + '.';
+    const sp = sub.lastIndexOf(' ');
+    return (sp > max * 0.4 ? sub.slice(0, sp) : sub).replace(/[,:;\-–—\s]+$/, '').trim() + '…';
+}
+
 export function cleanCharacter(raw, opts = {}) {
     if (!raw || typeof raw !== 'object') return null;
     const name = str(raw.name, 60);
@@ -1918,7 +1943,7 @@ export function cleanCharacter(raw, opts = {}) {
         if (Number.isFinite(sv)) {
             c.chemNow = {
                 score: Math.max(-3, Math.min(3, Math.round(sv))),
-                why: str(raw.chem_now.why, 200),
+                why: trimProse(raw.chem_now.why, 180),
                 ...(raw.chem_now.changed === true || raw.chem_now.changed === 'true' ? { changed: true } : {}),
             };
         }
@@ -1945,15 +1970,15 @@ export function cleanCharacter(raw, opts = {}) {
     if (raw.rel !== undefined) { const rel = cleanRel(raw.rel); if (rel) c.rel = rel; }
     if (raw.unmet === true || raw.unmet === 'true') c.unmet = true;
     if (raw.chem && typeof raw.chem === 'object' && CHEM_LEVELS.includes(String(raw.chem.level || '').toLowerCase().trim())) {
-        c.chem = { level: String(raw.chem.level).toLowerCase().trim(), why: str(raw.chem.why, 200) };
+        c.chem = { level: String(raw.chem.level).toLowerCase().trim(), why: trimProse(raw.chem.why, 200) };
     }
     // модель часто не повторяет label у уже существующего впечатления — принимаем и одни now / now_score
     if (raw.impression && typeof raw.impression === 'object' && (str(raw.impression.label) || str(raw.impression.now) || raw.impression.now_score !== undefined || raw.impression.nowScore !== undefined)) {
         c.impression = {
             label: lowerWord(raw.impression.label, 40),
             score: num(raw.impression.score, -3, 3, 0),
-            why: str(raw.impression.why, 200),
-            now: str(raw.impression.now, 200),
+            why: trimProse(raw.impression.why, 210),
+            now: trimProse(raw.impression.now, 165),
             nowScore: num(raw.impression.now_score ?? raw.impression.nowScore, -3, 3, undefined),
             known: cleanKnown(raw.impression.known),
             via: str(raw.impression.via, 60),
@@ -3305,7 +3330,7 @@ export const MEME_DEFS = {
     fact: { name: 'интересный факт', spec: 'паблик «интересных фактов»: "title":"Интересный факт" или «Факт №N», "text":"«факт» о герое или мире, звучит научно, но абсурден", "emoji"' },
     rarephoto: { name: 'редкое фото', pic: true, spec: 'старое фото в сепии: "top":"Редкое фото: [кто и что делает]" или «Найдено в архиве: …», "bottom":"подпись мелко" (можно без), картинка' },
     // нарисованные: человечки и схемы на вёрстке
-    stick: { name: 'комикс с человечками', need: 2, draw: true, spec: '"title" (можно без), "lines":[{"pose":"поза","who":"кто (коротко)","text":"реплика"}] 2–4 кадра; позы человечков: stand, point, facepalm, shrug, cry, rage, happy, think, run, sit, read, buff, weak, smug, wave, dance, sleep, scared, love, cool' },
+    stick: { name: 'диалог в 2 кадра', need: 2, draw: true, spec: 'ровно 2 контрастных кадра (снаружи / внутри, ожидание / реакция): "title" (можно без), "lines":[{"img":"шаблон или пусто","pose":"поза","who":"кто","text":"короткая реплика"}] ровно 2' },
     bellcurve: { name: 'колокол IQ', need: 3, draw: true, spec: 'мем с колоколом: "lines":[{"who":"низкий IQ","text":"простая мысль"},{"who":"средний","text":"сложное нытьё"},{"who":"высокий IQ","text":"та же простая мысль"}] — ровно 3' },
     trolley: { name: 'дилемма вагонетки', need: 2, draw: true, spec: '"title":"выбор", "who":"кто у рычага", "lines":[{"text":"что на одном пути"},{"text":"что на другом"}]' },
     exit: { name: 'резкий съезд', need: 2, draw: true, spec: 'машина резко сворачивает с трассы: "who":"машина — кто сворачивает", "lines":[{"text":"прямо — разумное"},{"text":"съезд — то, что он выбирает"}]' },
@@ -3325,7 +3350,7 @@ export const MEME_DEFS = {
     buff: { name: 'качок / хлюпик', need: 2, draw: true, spec: '"lines":[{"who":"тогда / они / в мечтах","text":"сильная версия"},{"who":"сейчас / мы / в реальности","text":"жалкая версия"}]' },
     map: { name: 'карта по мнению…', need: 3, draw: true, spec: '"title":"Карта [места] по мнению [героя]", "lines":[{"text":"область"}] 3–6 областей' },
     week: { name: 'планы на неделю', need: 4, draw: true, spec: '"title":"Планы [героя]", "lines":[{"who":"Пн","text":"план"}] 4–7 дней, последний ломает шаблон' },
-    wikihow: { name: 'инструкция в 3 шага', need: 3, draw: true, spec: '"title":"Как [сделать что-то] за 3 шага", "lines":[{"pose":"поза","text":"шаг"}] ровно 3; позы человечков: stand, point, facepalm, shrug, cry, rage, happy, think, run, sit, read, buff, weak, smug, wave, dance, sleep, scared, love, cool' },
+    wikihow: { name: 'инструкция в 3 шага', need: 3, draw: true, spec: '"title":"Как [сделать что-то] за 3 шага", "img":"одна точная мем-картинка под итог инструкции", "lines":[{"text":"короткий шаг"}] ровно 3' },
     scroll: { name: 'свиток истины', draw: true, spec: '"who":"кто читает", "text":"неприятная правда в свитке"' },
     dating: { name: 'анкета знакомств', draw: true, spec: '"who":"Имя, возраст", "text":"о себе (смешно)", "lines":[{"text":"интерес-тег"}] 2–4, "emoji":"фото"' },
     sale: { name: 'карточка товара', draw: true, spec: 'маркетплейс или барахолка: "title":"товар (герой или его вещь)", "text":"описание продавца", "who":"цена", "score":оценка 1–5, "lines":[{"text":"отзыв"}] 0–2' },
@@ -3410,7 +3435,7 @@ export const MEME_DEFS = {
     reaper: { name: 'смерть стучится в двери', tpl: true, need: 3, spec: 'двери по очереди: "lines":[{"text":"дверь 1"},{"text":"дверь 2"},{"text":"следующая дверь — герой"}] 3–4 пункта' },
     disaster: { name: 'девочка-катастрофа у пожара', tpl: true, spec: 'довольная улыбка на фоне полыхающего дома: "top":"что полыхает позади", "bottom":"невозмутимая реплика виновника"' },
     pablo: { name: 'грустный Пабло Эскобар ждёт', tpl: true, spec: 'тоскливое ожидание в пустых комнатах: "top":"кого или чего ждёт герой", "bottom":"сколько уже прошло"' },
-    free: { name: 'свой формат', draw: true, spec: 'ПРИДУМАЙ СВОЙ формат по любому мему, который знаешь из интернета (ВК, пикабу, твиттер, тикток, рилсы, двач-юмор без грязи): "name":"как называется формат", "style":{"bg":"white|black|paper|pink|blue|yellow|green|purple|dark","font":"impact|comic|serif|hand|pixel|mono|lobster|round|bold"}, "blocks":[...] 2–8 блоков по порядку сверху вниз. Блоки: {"t":"text","text":"","size":"s|m|l|xl","align":"left|center"}, {"t":"draw","pose":"поза","label":"подпись"}, {"t":"emoji","emoji":"1–3 эмодзи"}, {"t":"row","items":[{"pose":"поза или пусто","emoji":"или эмодзи","label":"подпись"}]} (2–4 в ряд), {"t":"bubble","who":"","text":""}, {"t":"list","items":["",""]}, {"t":"bar","label":"","val":0–100}, {"t":"stamp","text":"печать капсом"}, {"t":"divider"}; позы картинок-реакций: stand, point, facepalm, shrug, cry, rage, happy, think, run, sit, read, buff, weak, smug, wave, dance, sleep, scared, love, cool' },
+    free: { name: 'свой лаконичный формат', draw: true, spec: 'ТОЛЬКО для минималистичной шутки из 2–4 коротких блоков и МАКСИМУМ ОДНОЙ картинки (никаких сборных солянок!): "name":"название", "style":{"bg":"white|black|paper|pink|blue|yellow|green|purple|dark","font":"impact|comic|serif|hand|pixel|mono|lobster|round|bold"}, "blocks":[...] 2–4 блока: {"t":"text","text":"","size":"s|m|l|xl","align":"left|center"}, {"t":"draw","img":"шаблон из списка img","pose":"или поза","label":"короткая подпись"} (НЕ БОЛЬШЕ ОДНОГО блока draw!), {"t":"bubble","who":"","text":""}, {"t":"list","items":["",""]}, {"t":"bar","label":"","val":0–100}, {"t":"stamp","text":"ПЕЧАТЬ"}' },
 };
 export const MEME_FORMATS = Object.keys(MEME_DEFS);
 export const MEME_FORMAT_NAMES = Object.fromEntries(MEME_FORMATS.map(k => [k, MEME_DEFS[k].name]));
@@ -3433,8 +3458,13 @@ export function pickMemeFormats(recent = [], n = 8, rnd = Math.random) {
         if (out.filter(x => MEME_DEFS[x].draw).length >= 3) break;
         if (MEME_DEFS[f].draw && f !== 'free' && !out.includes(f)) out.push(f);
     }
-    // свой формат по мемам из интернета — всегда в горсти, если не был только что
-    if (!recent.slice(-4).includes('free')) out.push('free');
+    // свой формат — только изредка на живом выборе (n < 12), чтобы не плодить перегруженные постеры
+    if (n >= 12) {
+        if (!recent.slice(-4).includes('free')) out.push('free');
+    } else {
+        while (out.length > n) out.pop();
+        if (!recent.slice(-5).includes('free') && rnd() < 0.25) out.push('free');
+    }
     return out;
 }
 const MEME_ALIAS = { 'custom': 'free', 'own': 'free', 'iq': 'bellcurve', 'bell': 'bellcurve', 'trolleyproblem': 'trolley', 'highway': 'exit', 'chart': 'graph', 'piechart': 'pie', 'tinder': 'dating', 'product': 'sale', 'avito': 'sale', 'tombstone': 'tombstone', 'grave': 'tombstone', 'pikabu': 'story', 'loveisnt': 'loveis', 'bebill': 'bebill', 'belike': 'bebill', 'comics': 'comic', 'meme': 'macro', 'image': 'macro', 'picture': 'macro', 'face': 'reaction', 'myface': 'reaction', 'beforeafter': 'before', 'howitstarted': 'started', 'starterpack': 'starter', 'tierlist': 'tier', 'alignment': 'align', 'redflag': 'redflags', 'greenflag': 'greenflags', 'todo': 'checklist', 'patchnotes': 'patch', 'mastercard': 'priceless', 'progress': 'loading', 'story': 'poll', 'post': 'tweet', 'dialog': 'chat', 'group': 'groupchat', 'google': 'autocomplete', 'voicemsg': 'voice', 'voicemessage': 'voice', 'audiomsg': 'voice', 'incoming': 'call', 'phonecall': 'call', 'incomingcall': 'call', 'otvety': 'mailru', 'answers': 'mailru', 'wikipedia': 'wiki', 'applenotes': 'notes', 'phonenotes': 'notes', 'prescription': 'rx', 'diagnosis': 'rx', 'monster': 'bestiary', 'codex': 'bestiary', 'bankpush': 'bank', 'liedetector': 'polygraph', 'uber': 'taxi', 'yandexgo': 'taxi', 'youdied': 'wasted', 'gta': 'wasted', 'sims': 'simsqueue', 'flightrecorder': 'blackbox', 'duolingo': 'owl', 'avitochat': 'haggle', 'penalty': 'fine', 'ticketfine': 'fine', 'directedby': 'credits', 'weide': 'credits', 'tarotcards': 'tarot', 'complaintbook': 'complaint', 'tracking': 'delivery', 'parcel': 'delivery', 'netflix': 'rating', 'agewarning': 'rating', 'googlemaps': 'gmaps', 'maps': 'gmaps', 'ticketqueue': 'queue', 'win98': 'wizard', 'installer': 'wizard', 'nutrition': 'ingredients', 'composition': 'ingredients', 'airport': 'departures', 'board': 'departures', 'cc': 'subtitles', 'closedcaptions': 'subtitles', 'gacha': 'unlock', 'summon': 'unlock', 'darksouls': 'dsmsg', 'eldenring': 'dsmsg', 'aobuta': 'bunnydream', 'ranobe': 'bunnydream', 'lightnovel': 'bunnydream', 'bunnygirl': 'bunnydream', 'kanevsky': 'sledstvie', 'sledstvievele': 'sledstvie', 'rschs': 'mchs', 'emergencyalert': 'mchs', 'mfc': 'gosuslugi', 'wildberries': 'pvz', 'ozon': 'pvz', 'pickup': 'pvz', 'weather': 'feelslike', 'loadingscreen': 'loadtip', 'gametip': 'loadtip', 'spotify': 'lyrics', 'yandexmusic': 'lyrics', 'checkengine': 'dashboard', 'carlights': 'dashboard', 'recaptcha': 'notrobot', 'iamnotarobot': 'notrobot', 'itsamatch': 'match', 'tindermatch': 'match', 'court': 'verdict', 'sentence': 'verdict', 'bluescreen': 'bsod', 'winbsod': 'bsod', 'wwtbam': 'millionaire', 'quizshow': 'millionaire', 'yakubovich': 'polechudes', 'wheeloffortune': 'polechudes', 'moviecard': 'kinopoisk', 'letterboxd': 'kinopoisk', 'imdb': 'kinopoisk', 'kaspersky': 'antivirus', 'virusalert': 'antivirus', 'trojan': 'antivirus', 'yandexnav': 'navigator', 'gps': 'navigator', 'reroute': 'navigator', 'foursquare': 'checkin', 'swarm': 'checkin', 'mayor': 'checkin', 'dogfire': 'thisisfine', 'thisisfine': 'thisisfine', 'distractedboyfriend': 'boyfriend', 'db': 'boyfriend', 'womanyelling': 'womancat', 'woman_cat': 'womancat', 'clownmakeup': 'clown', 'anakinpadme': 'anakin', 'right': 'anakin', 'gruplan': 'gru', 'alwayshasbeen': 'astronaut', 'cmm': 'changemymind', 'winnie': 'pooh', 'panikkalm': 'panik', 'twoguys': 'bus', 'paths': 'twopaths', 'draw25': 'uno', 'spidey': 'spiderman', 'epichandshake': 'handshake', 'theyrethesame': 'samepic', 'same': 'samepic', 'wearenotthesame': 'gus', 'window': 'boardroom', 'slap': 'batman', 'threeheaded': 'dragon3', '3hd': 'dragon3', 'skeleton': 'pool', 'tap': 'tapsign', 'tdk': 'theydontknow', 'absolutecinema': 'cinema', 'bikefall': 'bike', 'timmy': 'trophy', 'grimreaper': 'reaper', 'disastergirl': 'disaster', 'escobar': 'pablo' };
@@ -3456,28 +3486,67 @@ function cutWord(v, max) {
     return (sp > max * 0.6 ? part.slice(0, sp) : part).replace(/[,:;\-–—]+$/, '').trim() + '…';
 }
 
-// «Свой формат»: модель собирает мем из блоков, а мы проверяем каждый
+// «Свой формат»: минималистичная шутка (не больше 4 блоков и 1 картинки — без сборных солянок)
 function cleanFreeMeme(raw) {
     const st = raw.style && typeof raw.style === 'object' ? raw.style : {};
     const bg = String(st.bg || raw.bg || '').toLowerCase(), font = String(st.font || raw.font || '').toLowerCase();
     const blocks = [];
+    let hasDraw = false;
+    let contentCount = 0;
     for (const b of (Array.isArray(raw.blocks) ? raw.blocks : []).slice(0, 10)) {
         if (!b || typeof b !== 'object') continue;
         const t = String(b.t || b.type || '').toLowerCase();
-        if (t === 'text' && cutWord(b.text, 320)) blocks.push({ t, text: cutWord(b.text, 320), size: ['s', 'm', 'l', 'xl'].includes(b.size) ? b.size : 'm', align: b.align === 'left' ? 'left' : 'center' });
-        else if (t === 'draw') blocks.push({ t, pose: memePose(b.pose) || 'stand', label: cutWord(b.label || b.text, 140) });
-        else if (t === 'emoji' && cut(b.emoji, 12)) blocks.push({ t, emoji: cut(b.emoji, 12) });
-        else if (t === 'row') {
-            const items = (Array.isArray(b.items) ? b.items : []).slice(0, 4).map(x => x && typeof x === 'object' ? { pose: memePose(x.pose), emoji: cut(x.emoji, 8), label: cutWord(x.label || x.text, 120) } : { label: cutWord(x, 120) }).filter(x => x.pose || x.emoji || x.label);
-            if (items.length) blocks.push({ t, items });
-        } else if (t === 'bubble' && cutWord(b.text, 320)) blocks.push({ t, who: capFirst(cutWord(b.who, 60)), text: cutWord(b.text, 320) });
-        else if (t === 'list') { const items = (Array.isArray(b.items) ? b.items : []).map(x => cutWord(typeof x === 'object' && x ? x.text : x, 240)).filter(Boolean).slice(0, 6); if (items.length) blocks.push({ t, items }); }
-        else if (t === 'bar') { const v = Math.round(Number(b.val ?? b.value)); blocks.push({ t, label: cutWord(b.label || b.text, 140), val: Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 50 }); }
-        else if (t === 'stamp' && cutWord(b.text, 60)) blocks.push({ t, text: cutWord(b.text, 60) });
-        else if (t === 'divider') blocks.push({ t });
-        if (blocks.length >= 8) break;
+        if (t === 'divider') {
+            if (blocks.length && blocks[blocks.length - 1].t !== 'divider') blocks.push({ t });
+            continue;
+        }
+        if (contentCount >= 4) break;
+        if (t === 'text' && cutWord(b.text, 220)) {
+            blocks.push({ t, text: cutWord(b.text, 220), size: ['s', 'm', 'l', 'xl'].includes(b.size) ? b.size : 'm', align: b.align === 'left' ? 'left' : 'center' });
+            contentCount++;
+        } else if (t === 'draw') {
+            const label = cutWord(b.label || b.text, 120);
+            if (!hasDraw) {
+                const di = String(b.img || b.tpl || '').toLowerCase().trim();
+                const img = di && Object.hasOwn(MEME_TPL_SIZE, di) ? di : '';
+                blocks.push({ t, pose: memePose(b.pose) || 'stand', ...(img ? { img } : {}), label });
+                hasDraw = true;
+                contentCount++;
+            } else if (label) {
+                blocks.push({ t: 'text', text: label, size: 'm', align: 'center' });
+                contentCount++;
+            }
+        } else if (t === 'emoji' && cut(b.emoji, 12)) {
+            blocks.push({ t, emoji: cut(b.emoji, 12) });
+            contentCount++;
+        } else if (t === 'row') {
+            const items = (Array.isArray(b.items) ? b.items : []).slice(0, 3)
+                .map(x => (x && typeof x === 'object' ? { emoji: cut(x.emoji, 8), label: cutWord(x.label || x.text, 100) } : { label: cutWord(x, 100) }))
+                .filter(x => x.emoji || x.label);
+            if (items.length) {
+                blocks.push({ t, items });
+                contentCount++;
+            }
+        } else if (t === 'bubble' && cutWord(b.text, 220)) {
+            blocks.push({ t, who: capFirst(cutWord(b.who, 60)), text: cutWord(b.text, 220) });
+            contentCount++;
+        } else if (t === 'list') {
+            const items = (Array.isArray(b.items) ? b.items : []).map(x => cutWord(typeof x === 'object' && x ? x.text : x, 180)).filter(Boolean).slice(0, 4);
+            if (items.length) {
+                blocks.push({ t, items });
+                contentCount++;
+            }
+        } else if (t === 'bar') {
+            const v = Math.round(Number(b.val ?? b.value));
+            blocks.push({ t, label: cutWord(b.label || b.text, 120), val: Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 50 });
+            contentCount++;
+        } else if (t === 'stamp' && cutWord(b.text, 60)) {
+            blocks.push({ t, text: cutWord(b.text, 60) });
+            contentCount++;
+        }
     }
-    if (blocks.filter(b => b.t !== 'divider').length < 2) return null;
+    while (blocks.length && blocks[blocks.length - 1].t === 'divider') blocks.pop();
+    if (contentCount < 2) return null;
     return { name: cutWord(raw.name || raw.title, 80), bg: FREE_BG.includes(bg) ? bg : 'white', font: FREE_FONT.includes(font) ? font : 'bold', blocks };
 }
 // Подпись паблика — только у части мемов: если у одного из двух последних уже была, у нового убираем
@@ -3496,11 +3565,13 @@ export function cleanMeme(raw) {
             const o = { who: capFirst(cutWord(l.who || l.name || l.label, 60)), text: cutWord(l.text || l.say, 320) };
             const ps = memePose(l.pose);
             if (ps) o.pose = ps;
+            const li = String(l.img || l.tpl || '').toLowerCase().trim();
+            if (li && Object.hasOwn(MEME_TPL_SIZE, li)) o.img = li;
             const v = num(l.val ?? l.value ?? l.pct);
             if (v !== null) o.val = Math.max(0, Math.min(100, v));
             return o;
         })
-        .filter((l, idx) => l.text || ((format === 'nobody' || format === 'stats') && l.who) || (format === 'bingo' && idx === 4)).slice(0, ['bingo', 'align', 'captcha'].includes(format) ? 9 : format === 'week' ? 7 : 6);
+        .filter((l, idx) => l.text || ((format === 'nobody' || format === 'stats') && l.who) || (format === 'bingo' && idx === 4)).slice(0, ['bingo', 'align', 'captcha'].includes(format) ? 9 : (format === 'week' ? 7 : (format === 'stick' ? 2 : 6)));
     const need = (MEME_DEFS[format] || {}).need || 0;
     if (need && lines.length < need) format = format === 'align' && lines.length >= 3 ? 'top' : 'macro';
     const top = cutWord(raw.top, 320), bottom = cutWord(raw.bottom, 320), title = cutWord(raw.title, 200), text = cutWord(raw.text, 500);
@@ -3665,7 +3736,7 @@ export function responseTemplate(modules, manualTurns) {
         c.orient = 'hetero|homo|bi|pan|poly|omni|ace|demi|gray|aro|andro|gyne|queer|fluid|questioning|нет (только при no_orient)';
     }
     if (modules.impression) {
-        c.impression = { label: 'каким показался игрок, 1–3 слова', score: 0, why: 'что подумал при встрече', now: 'что думает сейчас', now_score: 0, known: 'если давно знакомы: кто они друг другу', via: 'если связаны через третьего: кто этот персонаж тому, кого знает игрок' };
+        c.impression = { label: 'каким показался игрок, 1–3 слова', score: 0, why: 'что подумал при встрече', now: 'как лично относится к игроку сейчас — 1 короткая фраза (6–14 слов, до 115 знаков) про чувство и отношение, без пересказа действий сцены', now_score: 0, known: 'если давно знакомы: кто они друг другу', via: 'если связаны через третьего: кто этот персонаж тому, кого знает игрок' };
         c.chem = { level: CHEM_LEVELS.join('|'), why: 'какие черты сходятся или сталкиваются' };
         c.chem_now = { score: 0, changed: false, why: 'что сейчас тянет друг к другу или отталкивает' };
         c.rel = { friend: 0, romance: 0, formal: 'none|dating|engaged|married|ex|exspouse|kin|rivals', changed: false, why: '' };
@@ -3747,7 +3818,7 @@ export function buildSystemPrompt(settings, ctx) {
         rules.push(`У этих НПС профиль пока пустой: ${ctx.fillNpc.join(', ')}. Верни запись для каждого из них, даже если сейчас их нет в сцене, и заполни основу личности: traits (3–5 черт), wants (2–3 желания), fears (2 страха) и dream — из карточки, лорбука, их описания и всего, что о них известно из чата; если прямо не сказано — выведи правдоподобно из их роли, положения и характера, без выдумок о событиях. Это персонажи со своей жизнью: желания и страхи — про их собственные цели, а не только про героев. Тем, кого нет в сцене, настроение и эмоции не придумывай (moodlets пустые, mood — по характеру, спокойное), impression и отношения не меняй.`);
     }
     if (ctx.catchUp && ctx.catchUp.length) {
-        rules.push(`Это первое заполнение дневника для уже идущей истории. Восстанови состояние по всему, что видно в сообщениях и эпизодах из прошлого. Обязательно верни этих персонажей, если они лично появлялись в истории — даже мельком и молча, просто были в одной сцене, — или если ${ctx.userName || 'игрок'} знакома с ними ещё до истории (её бывшие, родня, друзья — по описанию персоны, карточке или лорбуку); не возвращай только тех, о ком лишь говорили и кого ${ctx.userName || 'игрок'} не знает: ${ctx.catchUp.join(', ')}. impression — каким было первое впечатление об игроке при знакомстве, now и now_score — каким отношение стало к последней сцене. Желания и страхи — актуальные на конец. moodlets — только эмоции, которые ещё должны действовать сейчас.`);
+        rules.push(`Это первое заполнение дневника для уже идущей истории. Восстанови состояние по всему, что видно в сообщениях и эпизодах из прошлого. Обязательно верни этих персонажей, если они лично появлялись в истории — даже мельком и молча, просто были в одной сцене, — или если ${ctx.userName || 'игрок'} знакома с ними ещё до истории (её бывшие, родня, друзья — по описанию персоны, карточке или лорбуку); не возвращай только тех, о ком лишь говорили и кого ${ctx.userName || 'игрок'} не знает: ${ctx.catchUp.join(', ')}. impression — каким было первое впечатление об игроке при знакомстве, now — нынешнее личное отношение к игроку одной короткой фразой (до 115 знаков, без пересказа сцен), now_score — оценка отношения к последней сцене. Желания и страхи — актуальные на конец. moodlets — только эмоции, которые ещё должны действовать сейчас.`);
     }
     if (ctx.knownNames && ctx.knownNames.length) {
         rules.push(`Известные персонажи этого мира: ${ctx.knownNames.join(', ')}. Если кто-то из них есть в сцене — называй его ровно так (на ${lang} языке, не переименовывай в латиницу или в уменьшительную форму вроде «Серёжа» вместо «Сергей»). Добавляй персонажа, только если он действительно присутствует или действует в последних сообщениях, а не просто упомянут.`);
@@ -3769,7 +3840,7 @@ export function buildSystemPrompt(settings, ctx) {
     if (m.ptype !== false) rules.push('orient — сексуальная ориентация: hetero (гетеро), homo (гей или лесбиянка), bi, pan, poly (полисексуальность), omni, ace (асексуальность), demi, gray (грейсексуальность), aro (аромантичность), andro (влечёт к мужчинам), gyne (влечёт к женщинам), queer, fluid, questioning (ищет себя). Пиши её, если она прямо названа в карточке, лорбуке, описании персоны игрока или сам персонаж прямо сказал о ней в чате — на любом языке и любым словом или формой («Orientation: Straight», «Sexuality: bi», «bisexual», «гетеросексуален», «лесбиянка», «openly gay» — всё это прямо названа). Не угадывай по поведению, внешности, стереотипам, по тому, с кем персонаж флиртует или в кого влюблён: влюблённость в человека своего пола ещё не называет ориентацию. Если прямо не названа — orient: "нет". Пиши только для персонажей с no_orient: true и для новых.');
     if (m.ptype !== false) rules.push('born — дата рождения, только если она прямо написана в карточке, лорбуке или (для персоны игрока) в её описании: "ДД.ММ.ГГГГ" или "ДД.ММ". Если даты нет, но назван знак зодиака — верни zodiac (по-русски, например "Скорпион"). Если названа дата без года, но назван возраст, а год истории известен ([Часы сцены] или прямо прописанный в карточке и лорбуке год сеттинга) — вычисли год рождения: born "ДД.ММ.ГГГГ". Если даты нет совсем, но назван возраст и известен год истории — вычисли год рождения и верни born: "ГГГГ" (только год) и age. Если год истории неизвестен — только age (число лет на начало истории). Возраст — только НАСТОЯЩИЙ, сколько лет персонажу на самом деле («ему 30», «тридцатилетний», «родился 300 лет назад»). Если у долгоживущих рас (эльф, ведьмак, вампир, маг, бессмертный) указан и настоящий возраст, и человеческий эквивалент (например, «**Age:** 73 (young by elven standards — roughly equivalent to a human in her mid-twenties)»), ВСЕГДА бери НАСТОЯЩИЙ прожитый возраст (73), а не эквивалент. Кажущийся возраст не возраст: «выглядит на 30», «на вид лет тридцать», «застыл в облике двадцатилетнего» у вампиров, бессмертных, эльфов, духов, андроидов — такое в age и born не бери. Если назван только кажущийся возраст, а настоящего нет — born: "нет", age не пиши. Ничего не выдумывай: если ни даты, ни знака, ни настоящего возраста нет — born: "нет". Пиши эти поля только для персонажей с no_born: true и для новых.');
     if (m.traits) rules.push('traits — 4–7 черт характера для главных героев и персоны игрока (минимум 4–5, даже если в карточке написано мало — выведи по роли, привычкам и манере) и 2–5 черт для НПС. Если у главного героя меньше 4 действующих черт — допиши недостающие с kind "base" и about. Черта — свойство характера одним прилагательным или коротким словосочетанием («недоверчивый», «вспыльчивый», «упрямый», «заботливый»), а не поступок, роль или отношение к кому-то: «опекает свидетельницу», «любит Еву», «следователь» — НЕ черты. Это касается и приобретённых (kind "new"): новая черта — тоже прилагательное о характере («доверчивее» → «доверчивый», «оттаявший», «ревнивый», «осторожный»), а не процесс или шаг: «учится принимать заботу», «начал доверять», «позволил себе слабость» — НЕ черты; что именно случилось — пиши в why. Если персонаж новый — только kind "base". Характер меняется ТОЛЬКО после по-настоящему значимого события: предательство, измена, потеря, спасение жизни, признание, тяжёлый выбор, крупная победа или провал. В обычной сцене верни черты без изменений. За раз одно изменение: new — появилась, up — усилилась, down — слабеет, gone — черта ушла совсем; в why — какое именно событие. Если событие ломает черту (был доверчив, а ему изменили), верни старую черту с kind "gone" и тут же новую с kind "new" («недоверчивый»). Черты с kind "gone" уже ушли: не возвращай их и не добавляй снова. about — 1–2 предложения, почему эта черта есть у персонажа: для основной — что в его прошлом, воспитании, работе или судьбе (по карточке и лорбуку) её выстроило; для приобретённой — как именно событие её породило. Пиши about только для новых черт и для тех, где стоит no_about: true; у остальных не пиши.');
-    if (m.impression) rules.push(`impression — первое впечатление персонажа об игроке (${user}) при знакомстве — это МНЕНИЕ персонажа, а не описание сцены: label — каким игрок ему показался, 1–3 слова («тихая наблюдательница», «опасный тип»); why — что персонаж подумал о нём при встрече, его глазами («держалась в стороне и молча наблюдала — непонятно, что у неё на уме»), score от -3 до 3 (нейтральная встреча и обычная вежливость — 0, а не +1). chem — совместимость, как в «Симс»: насколько они подходят друг другу по чертам, типу личности и ценностям; level: amazing (родственные души), good (есть контакт), neutral (ровно), bad (не по душе), awful (как кошка с собакой); why — коротко, какие черты сходятся или сталкиваются. Если по карточке, лорбуку или чату персонаж и игрок уже давно знакомы (родня, друзья, коллеги, пара, супруги, бывшие) — это не первое впечатление: верни impression.known — кто они друг другу, 1–3 слова («супруги», «давние друзья», «бывшие»). known — только про них двоих: что связывает именно этого персонажа и игрока лично и ещё до начала истории. Если они впервые встретились в сообщениях чата или познакомились недавно — known не пиши, это обычное первое впечатление. Если же их связывает третий человек, которого игрок знает (персонаж — лучший друг главного героя, сестра её жениха, коллега её отца), — это не known, а impression.via: кем ЭТОТ персонаж приходится тому третьему, 2–5 слов, с его именем в родительном падеже («лучший друг Вити», «младшая сестра Кирилла»). via описывает самого персонажа, а не игрока («знакомая Кирилла» про игрока — ошибка). Пиши via, только если по карточке, лорбуку или чату персонаж действительно сам связан с этим человеком; не выводи связь через цепочку (если Лёша не знает Кирилла, никакого «через Кирилла» у Лёши быть не может); связи нет — via не пиши.  label и why — каким персонаж видит игрока с учётом их общей истории; chem — сложившаяся совместимость; chem_now — по их нынешним отношениям. Если они незнакомы — known не пиши. chem — это ПЕРВАЯ (или сложившаяся) совместимость, она не меняется: пиши её только при первом знакомстве и для тех, у кого no_chem: true. chem_now — как совместимость складывается сейчас по последнему сообщению относительно текущего chem_now в [Текущем состоянии]: score от -3 (сильное отторжение) до 3 (сильное притяжение), why — коротко, что их сейчас сближает или отталкивает (можно обновлять why по нюансам сцены, даже если score остался прежним). Двигай score постепенно: не больше ±1 за заметное событие (общий риск, забота, флирт, ссора, обман), а ±2 — ТОЛЬКО при по-настоящему переломном событии с changed: true и why. Если впечатление уже есть — label, score и why не меняй, обновляй только now (что думает об игроке теперь) и now_score (от -3 до 3). Каждый разбор честно оцени, сдвинулось ли отношение: обычная вежливость, бытовая помощь по роли или нейтральная реплика — это 0 (не завышай оценку автоматически); настоящая забота, честность, общее переживание, флирт, который зашёл, — повод подняться на 1; грубость, ложь, предательство — опуститься на 1 и больше. Отношения в долгой истории живые: если сближение идёт, отношение должно расти со временем, а не застревать на одном числе. now — переписывай, как только персонаж узнал или понял об игроке что-то новое (характер, привычки, прошлое, поступки), коротко и конкретно.`);
+    if (m.impression) rules.push(`impression — первое впечатление персонажа об игроке (${user}) при знакомстве — это МНЕНИЕ персонажа, а не описание сцены: label — каким игрок ему показался, 1–3 слова («тихая наблюдательница», «опасный тип»); why — что персонаж подумал о нём при встрече, его глазами («держалась в стороне и молча наблюдала — непонятно, что у неё на уме»), score от -3 до 3 (нейтральная встреча и обычная вежливость — 0, а не +1). chem — совместимость, как в «Симс»: насколько они подходят друг другу по чертам, типу личности и ценностям; level: amazing (родственные души), good (есть контакт), neutral (ровно), bad (не по душе), awful (как кошка с собакой); why — коротко, какие черты сходятся или сталкиваются. Если по карточке, лорбуку или чату персонаж и игрок уже давно знакомы (родня, друзья, коллеги, пара, супруги, бывшие) — это не первое впечатление: верни impression.known — кто они друг другу, 1–3 слова («супруги», «давние друзья», «бывшие»). known — только про них двоих: что связывает именно этого персонажа и игрока лично и ещё до начала истории. Если они впервые встретились в сообщениях чата или познакомились недавно — known не пиши, это обычное первое впечатление. Если же их связывает третий человек, которого игрок знает (персонаж — лучший друг главного героя, сестра её жениха, коллега её отца), — это не known, а impression.via: кем ЭТОТ персонаж приходится тому третьему, 2–5 слов, с его именем в родительном падеже («лучший друг Вити», «младшая сестра Кирилла»). via описывает самого персонажа, а не игрока («знакомая Кирилла» про игрока — ошибка). Пиши via, только если по карточке, лорбуку или чату персонаж действительно сам связан с этим человеком; не выводи связь через цепочку (если Лёша не знает Кирилла, никакого «через Кирилла» у Лёши быть не может); связи нет — via не пиши.  label и why — каким персонаж видит игрока с учётом их общей истории; chem — сложившаяся совместимость; chem_now — по их нынешним отношениям. Если они незнакомы — known не пиши. chem — это ПЕРВАЯ (или сложившаяся) совместимость, она не меняется: пиши её только при первом знакомстве и для тех, у кого no_chem: true. chem_now — как совместимость складывается сейчас по последнему сообщению относительно текущего chem_now в [Текущем состоянии]: score от -3 (сильное отторжение) до 3 (сильное притяжение), why — коротко, что их сейчас сближает или отталкивает (можно обновлять why по нюансам сцены, даже если score остался прежним). Двигай score постепенно: не больше ±1 за заметное событие (общий риск, забота, флирт, ссора, обман), а ±2 — ТОЛЬКО при по-настоящему переломном событии с changed: true и why. Если впечатление уже есть — label, score и why не меняй, обновляй только now (что думает об игроке теперь) и now_score (от -3 до 3). Каждый разбор честно оцени, сдвинулось ли отношение: обычная вежливость, бытовая помощь по роли или нейтральная реплика — это 0 (не завышай оценку автоматически); настоящая забота, честность, общее переживание, флирт, который зашёл, — повод подняться на 1; грубость, ложь, предательство — опуститься на 1 и больше. Отношения в долгой истории живые: если сближение идёт, отношение должно расти со временем, а не застревать на одном числе. now — ТОЛЬКО личное отношение и внутреннее чувство персонажа к ${user} сейчас, ОДНОЙ короткой ёмкой фразой (6–15 слов, строго до 120 знаков: например, «Всё сильнее теплеет к ней и боится спугнуть её тихую доверчивость» или «Начинает уважать её стойкость, но всё ещё держит осторожную дистанцию»). ЗАПРЕЩЕНО пересказывать в now сюжет, реплики, реквизит и действия последнего сообщения («увидела зал», «сыграла на пианино», «узнала арфу», «боялась испачкать платок» — это пересказ ответа, а не отношение!). Пиши только само чувство, взгляд и отношение героя к ${user}; если с прошлого хода отношение не изменилось — оставь короткую формулировку без раздувания текста.`);
     if (m.attraction) rules.push(`turn_ons и turn_offs — что этого персонажа привлекает в других и что отталкивает (как в «Симс»): по 3–8 коротких тегов во множественном числе — телосложение, внешность, приметы, стиль, голос и запах, характер, образ жизни, увлечения («спортивные», «темноволосые», «со шрамами», «низкий голос», «надёжные», «с тёмным прошлым», «грубые»). Бери теги из этого списка, слово в слово: ${Object.entries(ATTRACT_CATALOG).map(([k, v]) => `${k}: ${v.join(', ')}`).join('; ')}. Своё — только если в списке совсем нет подходящего. Выводи из характера, вкусов и истории персонажа. Не дели механически «хорошее нравится, плохое отталкивает»: живых людей часто тянет к «тёмному» (опасные, властные, циничные, с тёмным прошлым) и раздражает «светлое» (слишком правильные, наивные, послушные, жизнерадостные) — если это в характере персонажа, так и пиши; в обоих списках могут быть любые черты характера. Для персонажей с no_attraction: true и для новых — ОБЯЗАТЕЛЬНО напиши оба списка (и для персонажа игрока тоже), даже если в истории о вкусах прямо не сказано: выведи из характера, прошлого, ценностей и того, как он ведёт себя с людьми. Детям младше 18 лет и близкой родне без романтики (formal: kin) turn_ons и turn_offs не пиши. У остальных не пиши — они уже сохранены, а игрок мог их поправить. Совместимость (chem) с игроком учитывай и по этим тегам: подходит ли ему игрок внешностью и характером.`);
     if (m.impression) rules.push(`rel — отношения персонажа с игроком (${user}), как шкалы в «Симс 4»: friend — дружба от -100 до 100 (≤ -85 заклятые враги, -85 враги, -60 неприязнь, -35 холодок, -10…18 знакомые, 18 приятели, 35 друзья, 55 хорошие друзья, 75 близкие друзья, 90 лучшие друзья — только после долгой общей истории); romance — романтика от -100 до 100 (≤ -65 отвращение, -65 неприятие, -35 неловкость, около 0 — нет романтики, 8 искра, 20 симпатия, 35 романтический интерес, 52 влюблённость, 72 любовь, 90 родственные души — редко и не быстро); formal — кто они формально: dating (встречаются), engaged (помолвлены), married (супруги), ex (бывшие), exspouse (бывшие супруги), kin (родня), rivals (соперники) или none; met: false — если лично ещё не встречались. Для тех, у кого no_rel: true, и для новых — задай по карточке, лорбуку и всей истории (давние супруги — married и высокие шкалы; подруга — дружба 50–70; бывший, который преследует, — дружба в минусе и formal ex; только познакомились — около 0); rel_guess — прикидка дневника, поправь её. Для остальных оценивай ТОЛЬКО самое последнее сообщение (предыдущие сообщения из [Последние сообщения] уже учтены в [Текущем состоянии] — не начисляй за них очки повторно): обычное продолжение тёплой, нежной или флиртующей сцены без нового сдвига, а также обычная вежливость или деловая помощь по роли — 0 (тогда rel не пиши вовсе и не завышай дружбу/романтику за счёт дежурной учтивости!); обычный заметный момент (помощь, забота, откровенный разговор, удачный флирт, ссора) — сдвиг на 1–3; по-настоящему поворотное событие (первый поцелуй, признание, спасение жизни, предательство) — 5–10 вверх (или до 15–20 вниз при предательстве), и ТОГДА changed: true и why — что именно случилось. Отношения строятся неделями истории, а не за пару реплик: обычные ласковые сообщения не должны быстро толкать шкалу к 50–80. formal меняй только по событию истории (предложение, свадьба, разрыв, развод) — тогда changed: true и why. Ничего не сдвинулось — rel не пиши. Персоне игрока rel не пиши.`);
     if (settings.modules.life !== false) rules.push(`Брак и дети (как в «Симс») — плоскими полями персонажа: want_marry — хочет ли в брак: yes / maybe (не против) / no / unknown; kids_attitude — как относится к детям вообще: love / neutral / dislike / unknown; can_kids — может ли персонаж иметь своих биологических детей: yes / no (бесплодие, стерильность, ведьмачьи мутации, Испытание Травами и т. п.) / unknown; want_kids — хочет ли своих детей: want / maybe / no / unknown (независимо от can_kids: персонаж может хотеть детей, даже если не может их иметь); kids_when — когда: now / later / never / unknown; kids_count — сколько хотел бы, 0 — неизвестно (если want_kids: no или can_kids: no — kids_when и kids_count не пиши); family_why — коротко, откуда такие взгляды (и причина бесплодия, если оно есть). Бери из карточки, описания персоны игрока, лорбуков (включая лорбук персоны игрока) и чата; если не ясно — unknown, не выдумывай. Для персонажей с no_family: true, для новых главных героев и для взрослой персоны игрока (${user}) эти поля (включая family_why — короткую приписку, откуда такие взгляды на брак, семью и детей, и причину бесплодия, если оно есть) пиши ОБЯЗАТЕЛЬНО — даже если часть значений unknown; НПС, животным и детям младше 18 лет — не пиши. Дальше взгляды меняются только по сильному событию истории (предложение, беременность, рождение, развод, потеря, диагноз/исцеление бесплодия, долгий серьёзный разговор): тогда верни эти поля с новыми значениями, family_changed: true и family_why — что случилось. Без такого события не пиши их.`);
@@ -4806,7 +4877,7 @@ export function memeRule(ctx = {}) {
     const angle = MEME_ANGLES[ctx.memeAngle] ? ctx.memeAngle : pickMemeAngle();
     const tone = ctx.memeTone || pickMemeTone();
     const hook = ctx.memeHook || pickMemeHook();
-    return `meme — мем по истории. На верхнем уровне JSON "meme":{"format":"один из форматов ниже", ...поля}. Юмор — как в русском интернете: старые паблики ВК, пикабу, твиттер, тикток, рилсы; смешно, метко, узнаваемо; шутки русские, не переводные. В этот раз зайди так: мем ${MEME_ANGLES[angle]}. Тон: ${tone}. Если к месту, зацепись за тему «${hook}» — неожиданно, но по истории. ИМПРОВИЗИРУЙ: не пересказывай сцену и не цитируй реплики из чата — придумай свою шутку, свой поворот, свою подпись, как будто мем сделал фанат истории. Сленг к месту, а не в каждой строке. Не обидно по признакам людей, без пошлости. Выбери формат, который лучше всего подходит именно к этой шутке, из этих: ${offer.map(f => `${f} (${MEME_DEFS[f].name}) — ${MEME_DEFS[f].spec}`).join('; ')}. Можешь вместо них взять любой известный тебе мем из интернета и собрать его через free. У строки "lines" поля: "who" — подпись или кто, "text" — текст, "val" — число, если формат его просит, "pose" — поза картинки-реакции. Для форматов с картинкой (${MEME_PIC.join(', ')}) можешь выбрать точную классическую мем-картинку в поле "img" из списка: fine, harold, rollsafe, cheers, laughing-leo, pablo, pikachu, math-lady, pepe-silvia, fry, keanu, gandalf, noidea, kermit, evil-kermit, cryingfloor, sadfrog, squidward, grumpycat, boat, doge, bongo, stonks, scientist, agnes, wonka, iw, ams, hagrid, regret, michael-scott, kombucha, mouth, undertaker, tornado, mordor, winter, bihw, bed, millers, afraid, wddth, thanos, worst, other-women, cinema, tdk, medal, money, success, khaby-lame, persian, disastergirl, awkward, glasses, perfection, vince.${ctx.memeTexts && ctx.memeTexts.length ? ` Уже были, не повторяй ни шутку, ни заход, ни формат: ${ctx.memeTexts.join('; ')}.` : ''}${ctx.forced ? ' Мем нужен обязательно — найди, над чем посмеяться.' : ' Когда мем запрошен, обязательно подбери живой юмористический, ироничный или наблюдательный заход (самоирония героя, троп мира, бытовой контраст, неловкая деталь, взгляд предмета или подкол фандома); пропускай ТОЛЬКО в по-настоящему тяжёлой трагической или жестокой сцене, где юмор неуместен.'} Иногда, примерно у каждого третьего мема, впиши "public" — смешное название паблика по сеттингу истории (например «Подслушано во дворце», «Типичный Велесгар»), тогда мем покажется как репост из паблика; у остальных "public" не пиши.`;
+    return `meme — мем по истории. На верхнем уровне JSON "meme":{"format":"один из форматов ниже", ...поля}. Юмор — как в русском интернете: старые паблики ВК, пикабу, твиттер, тикток, рилсы; смешно, метко, узнаваемо; шутки русские, не переводные. В этот раз зайди так: мем ${MEME_ANGLES[angle]}. Тон: ${tone}. Если к месту, зацепись за тему «${hook}» — неожиданно, но по истории. ГЛАВНОЕ ПРАВИЛО: одна карточка = ОДНА ёмкая и смешная шутка, которая считывается за 2 секунды (короткие фразы по 3–12 слов, НЕ пересказывай весь сюжет и НЕ лепи в один мем кучу героев, реплик, шкал и разных картинок разом!). ИМПРОВИЗИРУЙ: не цитируй реплики из чата — придумай свой поворот, как будто мем сделал фанат истории. Сленг к месту, не обидно и без пошлости. Выбери формат, который лучше всего подходит именно к этой шутке, из этих: ${offer.map(f => `${f} (${MEME_DEFS[f].name}) — ${MEME_DEFS[f].spec}`).join('; ')}. Свой формат free используй ТОЛЬКО для лаконичной шутки из 2–4 коротких блоков и максимум ОДНОЙ картинки. У строки "lines" поля: "who" — подпись или кто, "text" — текст, "val" — число, если формат его просит, "img" — точная картинка-реакция (если уместна). Для форматов с одной картинкой (${MEME_PIC.join(', ')}, wikihow, free) выбирай точный классический мем в поле "img" по его смыслу: fine (всё горит, но «всё норм»), harold (улыбка сквозь боль), rollsafe («хитрый план»), pablo (тоскливое ожидание), pepe-silvia (безумная теория заговора), math-lady (сложные расчёты в голове), pikachu или kramer (внезапный шок), facepalm или michael-scott или regret (испанский стыд), khaby-lame или persian (немое «зачем усложнять?»), cheers или laughing-leo (довольный тост/самодовольство), kermit (спокойно пью чай), evil-kermit (тёмный соблазн), cryingfloor или sadfrog или squidward (тоска и драма), millers («а вам за это платят?»), bihw (честный скромный труд), wddth («у нас так не принято»), other-women («наверняка думает о других»), cinema (абсолютное кино), stonks (сомнительный успех), disastergirl (довольный виновник хаоса), undertaker (угроза за спиной), doge (ирония), grumpycat (ворчание), boat (утренний ступор), fry (подозрительный прищур), wonka (саркастичная ухмылка), agnes (хитрое подмигивание), scientist (научный абсурд), awkward (неловкость).${ctx.memeTexts && ctx.memeTexts.length ? ` Уже были, не повторяй ни шутку, ни заход, ни формат: ${ctx.memeTexts.join('; ')}.` : ''}${ctx.forced ? ' Мем нужен обязательно — найди, над чем посмеяться.' : ' Когда мем запрошен, обязательно подбери живой юмористический, ироничный или наблюдательный заход; пропускай ТОЛЬКО в по-настоящему тяжёлой трагической или жестокой сцене, где юмор неуместен.'} Иногда, примерно у каждого третьего мема, впиши "public" — смешное название паблика по сеттингу истории (например «Подслушано во дворце», «Типичный Велесгар»), тогда мем покажется как репост из паблика; у остальных "public" не пиши.`;
 }
 // Отдельная просьба: другой мем (кнопка «Другой мем» и «Сгенерировать мем»)
 export function buildMemePrompt(info, lang = 'русском') {
@@ -5200,7 +5271,16 @@ export function cleanArt(raw, uid = 'x') {
     const m = src.match(/<svg[\s\S]*?<\/svg>/i);
     if (!m) return '';
     src = m[0].slice(0, 12000);
-    const pre = 'iwa' + String(uid).replace(/[^a-z0-9]/gi, '').slice(0, 12) + '-';
+    const cleanUid = String(uid).replace(/[^a-z0-9]/gi, '').slice(0, 12);
+    let pre;
+    if (cleanUid) {
+        pre = 'iwa' + cleanUid + '-';
+    } else {
+        let h = 0;
+        const s = String(uid);
+        for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+        pre = 'iwah' + Math.abs(h).toString(36) + '-';
+    }
     let depth = 0, out = '', ok = true;
     src.replace(/<\/?([a-zA-Z][\w:-]*)([^>]*?)(\/?)>|([^<]+)/g, (all, tag, attrs, selfClose, text) => {
         if (!ok) return '';
@@ -5216,14 +5296,23 @@ export function cleanArt(raw, uid = 'x') {
             let v = v1 !== undefined ? v1 : v2;
             if (!ART_ATTRS.has(key)) return '';
             if (/javascript|data:|expression|@import|<|>/i.test(v)) return '';
-            if (/url\(/i.test(v)) { const u = v.match(/^url\(#([\w-]+)\)$/); if (!u) return ''; v = `url(#${pre}${u[1]})`; }
-            if (key === 'id') v = pre + v.replace(/[^\w-]/g, '');
+            if (/url\(/i.test(v)) {
+                const u = v.match(/^url\(#([\w-]+)\)$/);
+                if (!u) return '';
+                const bare = u[1].replace(/^(?:iwa[a-z0-9]+-)+/i, '') || 'g';
+                v = `url(#${pre}${bare})`;
+            }
+            if (key === 'id') {
+                const bare = v.replace(/[^\w-]/g, '').replace(/^(?:iwa[a-z0-9]+-)+/i, '') || 'g';
+                v = pre + bare;
+            }
             if (key === 'width' || key === 'height') { if (name === 'svg') return ''; }
             a += ` ${ART_CASE[key] || key}="${v.replace(/"/g, '')}"`;
             return '';
         });
         if (name === 'svg') {
             if (!/viewBox=/.test(a)) a += ' viewBox="0 0 64 64"';
+            a += ' width="64" height="64"';
             a = a.replace(/ xmlns="[^"]*"/, '') + ' xmlns="http://www.w3.org/2000/svg" aria-hidden="true"';
         }
         out += `<${nm}${a}${selfClose ? ' /' : ''}>`;
@@ -5353,6 +5442,14 @@ export function sanitizeLoadedState(state) {
                 const s = Number(f.strength);
                 f.strength = Math.max(1, Math.min(3, Math.round(Number.isFinite(s) ? s : 1)));
                 f.status = typeof f.status === 'string' && VALID_FEAR_STATUS.has(f.status) ? f.status : 'active';
+            }
+        }
+        if (c.impression && typeof c.impression === 'object') {
+            if (typeof c.impression.now === 'string' && c.impression.now.length >= 195 && !/[.!?…»")]\s*$/.test(c.impression.now)) {
+                c.impression.now = trimProse(c.impression.now, 188);
+            }
+            if (typeof c.impression.why === 'string' && c.impression.why.length >= 195 && !/[.!?…»")]\s*$/.test(c.impression.why)) {
+                c.impression.why = trimProse(c.impression.why, 188);
             }
         }
         if (Array.isArray(c.traits)) {
