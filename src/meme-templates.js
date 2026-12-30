@@ -65,8 +65,8 @@ export const MEME_TPL_SIZE = {
     398
   ],
   "bongo": [
-    640,
-    640
+    296,
+    290
   ],
   "buff-doge": [
     640,
@@ -221,8 +221,8 @@ export const MEME_TPL_SIZE = {
     226
   ],
   "glasses": [
-    640,
-    485
+    317,
+    240
   ],
   "grave": [
     640,
@@ -301,8 +301,8 @@ export const MEME_TPL_SIZE = {
     337
   ],
   "khaby-lame": [
-    640,
-    638
+    304,
+    305
   ],
   "kombucha": [
     525,
@@ -310,7 +310,7 @@ export const MEME_TPL_SIZE = {
   ],
   "kramer": [
     526,
-    640
+    415
   ],
   "laughing-leo": [
     470,
@@ -397,8 +397,8 @@ export const MEME_TPL_SIZE = {
     480
   ],
   "perfection": [
-    640,
-    601
+    319,
+    198
   ],
   "persian": [
     482,
@@ -410,7 +410,7 @@ export const MEME_TPL_SIZE = {
   ],
   "pikachu": [
     640,
-    640
+    383
   ],
   "pooh": [
     640,
@@ -549,8 +549,8 @@ export const MEME_TPL_SIZE = {
     494
   ],
   "vince": [
-    619,
-    640
+    309,
+    204
   ],
   "wallet": [
     422,
@@ -574,7 +574,7 @@ export const MEME_TPL_SIZE = {
   ],
   "woman-cat": [
     640,
-    412
+    319
   ],
   "wonka": [
     480,
@@ -596,16 +596,16 @@ const pickAvailable = list => list.filter(id => Object.hasOwn(MEME_TPL_SIZE, id)
 
 export const POSE_TO_TPL = {
     stand: pickAvailable(['harold', 'tdk', 'awkward', 'bihw']),
-    point: pickAvailable(['spiderman', 'jim', 'leo', 'tap-sign']),
+    point: pickAvailable(['spiderman', 'jim', 'leo']),
     facepalm: pickAvailable(['facepalm', 'michael-scott', 'hagrid', 'regret']),
     shrug: pickAvailable(['khaby-lame', 'persian', 'noidea']),
     cry: pickAvailable(['cryingfloor', 'pablo', 'sadfrog', 'squidward']),
-    rage: pickAvailable(['fine', 'chair', 'seagull', 'burning-paper']),
+    rage: pickAvailable(['fine', 'chair', 'seagull']),
     happy: pickAvailable(['success', 'feelsgood', 'bongo', 'money']),
     think: pickAvailable(['rollsafe', 'math-lady', 'pepe-silvia', 'fry', 'keanu']),
     run: pickAvailable(['balloon', 'tornado', 'train']),
-    sit: pickAvailable(['harold', 'pablo', 'cmm', 'kermit']),
-    read: pickAvailable(['boat', 'scroll', 'glasses']),
+    sit: pickAvailable(['harold', 'pablo', 'kermit']),
+    read: pickAvailable(['boat', 'glasses']),
     buff: pickAvailable(['stonks', 'gus', 'handshake', 'perfection']),
     weak: pickAvailable(['cheems', 'drowning', 'mmm', 'worst']),
     smug: pickAvailable(['agnes', 'wonka', 'laughing-leo', 'disastergirl']),
@@ -618,9 +618,9 @@ export const POSE_TO_TPL = {
 };
 
 const KEYWORD_TPL = [
-    [/горит|пожар|вс[её] плохо|рушит|катастроф|норм\b/, ['fine', 'disastergirl', 'burning-paper']],
+    [/горит|пожар|вс[её] плохо|рушит|катастроф|норм\b/, ['fine', 'disastergirl']],
     [/план|расчёт|расчет|схем|дума|мозг|заговор|досье|улик|детектив|догад/, ['pepe-silvia', 'math-lady', 'rollsafe', 'keanu', 'fry']],
-    [/жд[еёу]|ожидан|терп|сколько можно|до сих пор/, ['pablo', 'squidward', 'cmm', 'harold']],
+    [/жд[еёу]|ожидан|терп|сколько можно|до сих пор/, ['pablo', 'squidward', 'harold']],
     [/шок|не ожидал|внезапн|чё|что\?|серь[её]зн|офиге|обалде/, ['pikachu', 'afraid', 'kramer', 'undertaker']],
     [/кринж|стыд|неловк|зачем я|опять я|фейспалм|рука.?лицо|ляп/, ['facepalm', 'michael-scott', 'hagrid', 'regret', 'ams']],
     [/плач|слёз|слез|груст|тоск|депресс|один|страда|обид|боль/, ['cryingfloor', 'sadfrog', 'pablo', 'squidward', 'worst']],
@@ -631,15 +631,15 @@ const KEYWORD_TPL = [
     [/устал|спат|сон|кроват|ноч|утр|кофе|чай/, ['bed', 'pablo', 'harold', 'kermit', 'boat']],
     [/пофиг|всё равно|без понят|не знаю|пожа|руками/, ['khaby-lame', 'persian', 'noidea', 'bihw']],
     [/деньг|цена|дорого|зарплат|покуп|шопинг|трат/, ['money', 'millers', 'stonks']],
-    [/книг|газет|чита|письм|свиток|архив|истор|новост/, ['boat', 'scroll', 'glasses', 'whatyear']],
+    [/книг|газет|чита|письм|свиток|архив|истор|новост/, ['boat', 'glasses', 'whatyear']],
     [/опасн|угроз|страх|паник|тревог|ужас|предупред|беж|убег/, ['undertaker', 'tornado', 'mordor', 'winter', 'drowning']],
-    [/дома|приш[её]л|гост|семь|мам|бабуш/, ['home', 'fellow-kids', 'kramer', 'wddth']],
-    [/уч[её]|наук|эксперт|физик|уч[её]н|врач|психол/, ['scientist', 'dwight', 'math-lady', 'headaches']],
+    [/дома|приш[её]л|гост|семь|мам|бабуш/, ['fellow-kids', 'kramer', 'wddth']],
+    [/уч[её]|наук|эксперт|физик|уч[её]н|врач|психол/, ['scientist', 'dwight', 'math-lady']],
 ];
 
 export const MOOD_TO_TPL = {
     love: pickAvailable(['doge', 'kermit', 'sohappy', 'cheers']),
-    fire: pickAvailable(['fine', 'disastergirl', 'chair', 'seagull', 'burning-paper']),
+    fire: pickAvailable(['fine', 'disastergirl', 'chair', 'seagull']),
     cozy: pickAvailable(['kermit', 'harold', 'pablo', 'bed', 'boat']),
     sad: pickAvailable(['cryingfloor', 'sadfrog', 'pablo', 'squidward']),
     cringe: pickAvailable(['facepalm', 'michael-scott', 'hagrid', 'regret', 'ams']),
@@ -650,7 +650,7 @@ export const MOOD_TO_TPL = {
     plain: pickAvailable(['harold', 'khaby-lame', 'persian', 'noidea', 'awkward', 'grumpycat', 'doge', 'bihw']),
 };
 
-const SAFE_POOL = pickAvailable(['fine', 'harold', 'rollsafe', 'cheers', 'laughing-leo', 'pablo', 'pikachu', 'math-lady', 'pepe-silvia', 'fry', 'keanu', 'gandalf', 'noidea', 'kermit', 'evil-kermit', 'cryingfloor', 'sadfrog', 'squidward', 'grumpycat', 'boat', 'doge', 'bongo', 'stonks', 'scientist', 'agnes', 'wonka', 'iw', 'ams', 'hagrid', 'regret', 'michael-scott', 'kombucha', 'mouth', 'undertaker', 'tornado', 'mordor', 'winter', 'bihw', 'bed', 'millers', 'afraid', 'wddth', 'thanos', 'worst', 'wkh', 'reveal', 'other-women', 'cinema', 'tdk', 'medal', 'money', 'success', 'khaby-lame', 'persian', 'disastergirl', 'awkward', 'glasses', 'perfection', 'vince']);
+const SAFE_POOL = pickAvailable(['fine', 'harold', 'rollsafe', 'cheers', 'laughing-leo', 'pablo', 'pikachu', 'math-lady', 'pepe-silvia', 'fry', 'keanu', 'gandalf', 'noidea', 'kermit', 'evil-kermit', 'cryingfloor', 'sadfrog', 'squidward', 'grumpycat', 'boat', 'doge', 'bongo', 'stonks', 'scientist', 'agnes', 'wonka', 'iw', 'ams', 'hagrid', 'regret', 'michael-scott', 'kombucha', 'mouth', 'undertaker', 'tornado', 'mordor', 'winter', 'bihw', 'bed', 'millers', 'afraid', 'wddth', 'thanos', 'worst', 'other-women', 'cinema', 'tdk', 'medal', 'money', 'success', 'khaby-lame', 'persian', 'disastergirl', 'awkward', 'glasses', 'perfection', 'vince']);
 
 export function poseTemplateOf(pose, seed = 0) {
     const key = String(pose || '').toLowerCase().trim();

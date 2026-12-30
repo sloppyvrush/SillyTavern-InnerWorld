@@ -16,7 +16,7 @@ const MEME_IMG_BASE = (() => {
 function tplArt(id, cls = '') {
     const safeId = Object.hasOwn(MEME_TPL_SIZE, id) ? id : 'harold';
     const [w, h] = MEME_TPL_SIZE[safeId] || [4, 3];
-    return `<span class="iw-mtpl-art${cls ? ' ' + cls : ''}" data-mtpl="${safeId}" style="--mtpl:url('${MEME_IMG_BASE}${safeId}.webp');--mtpl-ar:${w} / ${h}" aria-hidden="true"></span>`;
+    return `<span class="iw-mtpl-art${cls ? ' ' + cls : ''}" data-mtpl="${safeId}" style="--mtpl:url('${MEME_IMG_BASE}${safeId}.webp?v=2');--mtpl-ar:${w} / ${h}" aria-hidden="true"></span>`;
 }
 function tplCapPair(items, cls = '') {
     return `<div class="iw-mtpl-caps${cls ? ' ' + cls : ''}">${items.map(it => `<div class="iw-mtpl-cap">${it.lbl ? `<small>${esc(it.lbl)}</small>` : ''}<span>${ce(it.text || '')}</span></div>`).join('')}</div>`;
@@ -340,9 +340,12 @@ function tabBorn(c, clock, key = '') {
 // Мультибот с двумя и больше главными героями: карусель — выбранный герой впереди, соседи по бокам на заднем плане;
 // стрелки и клик по соседу листают по кругу. Последнего показанного героя помним, пока открыты НПС или персона.
 let CAR_LAST = '';
-function tabPlumbob(c) {
+function tabMoodFace(c) {
     const [raw] = moodFaces(c);
-    const face = safeFace(raw || 'neutral');
+    return safeFace(raw || 'neutral');
+}
+function tabPlumbob(c) {
+    const face = tabMoodFace(c);
     return `<span class="iw-tab-pb iw-pb-${face}" aria-hidden="true"><svg viewBox="0 0 36 68" class="iw-tab-pb-svg"><path d="M18 3 L3 34 L10.5 34 Z" fill="var(--pb-1, #c6ff5e)"/><path d="M18 3 L10.5 34 L25.5 34 Z" fill="var(--pb-2, #76ef34)"/><path d="M18 3 L25.5 34 L33 34 Z" fill="var(--pb-3, #35b617)"/><path d="M3 34 L10.5 34 L18 65 Z" fill="var(--pb-4, #6ee22c)"/><path d="M10.5 34 L25.5 34 L18 65 Z" fill="var(--pb-5, #42bf1a)"/><path d="M25.5 34 L33 34 L18 65 Z" fill="var(--pb-6, #1c7e0d)"/><path d="M18 18 L24.5 34 L18 50 L11.5 34 Z" fill="#ffffff" fill-opacity=".28"/><path d="M3 34 H33" stroke="#ffffff" stroke-opacity=".42" stroke-width=".8"/><path d="M18 3 L33 34 L18 65 L3 34 Z" fill="none" stroke="var(--pb-stroke, #16680a)" stroke-opacity=".8" stroke-width="1.1" stroke-linejoin="round"/></svg></span>`;
 }
 
@@ -350,7 +353,7 @@ export function renderTabs({ state, mains, view, avatarFor, npc, busyKind = '', 
     const tab = (key, extra = '', attrs = '') => {
         const c = state.characters[key] || { name: key };
         const on = view === 'main:' + key || view === 'shop:' + key;
-        return `<button type="button" class="iw-tab${on ? ' on' : ''}${extra}" data-iw-view="main:${esc(key)}" aria-pressed="${on}"${attrs}>${tabTint(c)}<span class="iw-tape"></span><span class="iw-photo-wrap">${tabPlumbob(c)}${photoHtml(c, avatarFor)}${faceBadge(c)}</span><span class="iw-tab-name${nameFit(shortName(c.name))}" title="${esc(c.name)}">${esc(shortName(c.name))}</span>${c.mood ? `<span class="iw-tab-mood">${ce(c.mood)}</span>` : ''}${state.characters[key] ? tabBorn(c, clock, key) : ''}</button>`;
+        return `<button type="button" class="iw-tab${on ? ' on' : ''}${extra}" data-iw-view="main:${esc(key)}" aria-pressed="${on}"${attrs}>${tabTint(c)}<span class="iw-tape"></span><span class="iw-photo-wrap iw-pb-${tabMoodFace(c)}">${tabPlumbob(c)}${photoHtml(c, avatarFor)}${faceBadge(c)}</span><span class="iw-tab-name${nameFit(shortName(c.name))}" title="${esc(c.name)}">${esc(shortName(c.name))}</span>${c.mood ? `<span class="iw-tab-mood">${ce(c.mood)}</span>` : ''}${state.characters[key] ? tabBorn(c, clock, key) : ''}</button>`;
     };
     let tabs;
     if (mains.length >= 2) {
@@ -405,7 +408,7 @@ export function renderTabs({ state, mains, view, avatarFor, npc, busyKind = '', 
         const photo = personaBg
             ? `<span class="iw-photo" style="background-image:url('${esc(personaBg)}')"></span>`
             : `<span class="iw-photo iw-photo-letter">${esc((pc.name || '?').slice(0, 1).toUpperCase())}</span>`;
-        me = `<button type="button" class="iw-tab iw-tab-persona${on ? ' on' : ''}" data-iw-view="me:${esc(persona.key || '')}" aria-pressed="${on}" title="Дневник твоего героя: только для тебя, на ответы бота не влияет">${persona.key ? tabTint(pc) : ''}<span class="iw-tape"></span><span class="iw-photo-wrap">${tabPlumbob(pc)}${photo}${persona.key ? faceBadge(pc) : ''}</span><span class="iw-tab-name${nameFit(shortName(pc.name))}" title="${esc(pc.name)}">${esc(shortName(pc.name))}</span>${pc.mood ? `<span class="iw-tab-mood">${ce(pc.mood)}</span>` : ''}${persona.key ? tabBorn(pc, clock, persona.key) : ''}</button>`;
+        me = `<button type="button" class="iw-tab iw-tab-persona${on ? ' on' : ''}" data-iw-view="me:${esc(persona.key || '')}" aria-pressed="${on}" title="Дневник твоего героя: только для тебя, на ответы бота не влияет">${persona.key ? tabTint(pc) : ''}<span class="iw-tape"></span><span class="iw-photo-wrap iw-pb-${tabMoodFace(pc)}">${tabPlumbob(pc)}${photo}${persona.key ? faceBadge(pc) : ''}</span><span class="iw-tab-name${nameFit(shortName(pc.name))}" title="${esc(pc.name)}">${esc(shortName(pc.name))}</span>${pc.mood ? `<span class="iw-tab-mood">${ce(pc.mood)}</span>` : ''}${persona.key ? tabBorn(pc, clock, persona.key) : ''}</button>`;
     }
     return `<div class="iw-tabrow"><div class="iw-tabs">${tabs}${npcCol}${me}</div>${noActs ? '' : `<span class="iw-divider" aria-hidden="true"></span>${analyzeButtons(busyKind, labels, books, picked, linked, working || !!busyKind, off, !!persona)}`}</div>`;
 }
@@ -1535,11 +1538,15 @@ function simsPick(text, map, any) {
     for (const [re, k] of map) if (re.test(t)) return k;
     return any[simsHash(t) % any.length];
 }
+const SIMS_IMG_BASE = (() => {
+    try { return new URL('../icons/sims/', import.meta.url).href; }
+    catch { return 'icons/sims/'; }
+})();
 function simsIco(prefix, text, cls = '') {
     if (REL_THEME !== 'sims') return '';
     const map = { w: [SIMS_W, SIMS_W_ANY], f: [SIMS_F, SIMS_F_ANY], t: [SIMS_T, SIMS_T_ANY], d: [SIMS_D, SIMS_D_ANY] }[prefix];
     const k = simsPick(text, map[0], map[1]);
-    return `<span class="iw-si${cls ? ' ' + cls : ''}" style="--si:url('icons/sims/${prefix}-${k}.webp')" aria-hidden="true"></span>`;
+    return `<span class="iw-si${cls ? ' ' + cls : ''}" style="--si:url('${SIMS_IMG_BASE}${prefix}-${k}.webp')" aria-hidden="true"></span>`;
 }
 
 function renderWants(c, L) {
@@ -1925,7 +1932,7 @@ const SIMS_PICT = new Set(Object.keys(ACH_ICON_MEANING));
 function simsPict(name) {
     if (themeFamily(REL_THEME) !== 'sims') return '';
     const file = SIMS_PICT.has(name) ? `a-${name}` : (ACH_FACES.includes(name) ? `e-${name}` : '');
-    return file ? `<span class="iw-si-pict" style="--si:url('icons/sims/${file}.webp')" aria-hidden="true"></span>` : '';
+    return file ? `<span class="iw-si-pict" style="--si:url('${SIMS_IMG_BASE}${file}.webp')" aria-hidden="true"></span>` : '';
 }
 // Витрина: два сворачиваемых раздела — достижения (внутри по золоту, серебру, бронзе) и памятные вещи.
 // Что открыто, а что свёрнуто — запоминается. Памятные вещи могут быть нарисованы моделью (настройка «Рисовать…»).
@@ -2376,6 +2383,23 @@ export function renderClock(clock) {
     const nowDef = new Date();
     const d = clock.draft || (cal.type === 'days' ? { d: 1, h: 12, mi: 0 } : { y: nowDef.getFullYear(), m: nowDef.getMonth() + 1, d: nowDef.getDate(), h: 12, mi: 0 });
     const today = unset ? '' : (clock.today || []).map(e => `<span class="iw-clock-tag iw-clock-${safeCls(e.kind, 'holiday')}">${calIcon(e.kind)}<span>${esc(clockEventText(e))}</span></span>`).join('');
+    if (clock.lazyPop && !clock.open) {
+        const barContent = unset
+            ? `
+    <span class="iw-clock-ico">${icon('clock')}</span>
+    <span class="iw-muted iw-clock-unset-txt">${clock.busy ? 'Определяю календарь и время по истории…' : 'Время не задано — нажми, чтобы выставить'}</span>
+    <span class="iw-clock-chev">${icon('chevron')}</span>`
+            : `
+    <span class="iw-clock-ico">${icon('clock')}</span>
+    <b class="iw-clock-time">${esc(clock.time)}</b>
+    <span class="iw-clock-part">${esc(clock.part)}</span>
+    ${clock.date ? `<span class="iw-clock-date">${esc(clock.date)}</span>` : ''}
+    ${clock.wx ? `<span class="iw-clock-wx" title="${esc(clock.wx.title || '')}">${icon(clock.wx.icon)}<span>${esc(clock.wx.text)}</span></span>` : ''}
+    ${today}
+
+    <span class="iw-clock-chev">${icon('chevron')}</span>`;
+        return `<details class="iw-clock${unset ? ' iw-clock-unset' : ''}"><summary class="iw-clock-bar" title="${unset ? 'Задать дату и время сцены вручную или определить по истории' : 'Часы и календарь сцены'}">${barContent}</summary><div class="iw-clock-pop"></div></details>`;
+    }
     let grid = '';
     if (clock.grid) {
         const g = clock.grid;

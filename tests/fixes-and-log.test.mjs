@@ -10,6 +10,7 @@ import { THEMES, THEME_IDS, THEME_CARDS, THEME_SWATCHES, validTheme, themeLabels
 import { ACH_ICON_MEANING, TIER_SIMS_PTS, TIER_ACH_PTS, cleanKeepsakes } from '../src/showcase.js';
 import { ICQ_PICT } from '../src/icq-smiles.js';
 import { PATTERNS, SOUND_TEST_ITEMS } from '../src/sound.js';
+import { POSE_TO_TPL, poseTemplateOf } from '../src/meme-templates.js';
 
 let n = 0;
 function test(name, fn) {
@@ -2920,6 +2921,9 @@ test('UI-полировка: тест звуков, защита лавки на
     assert.ok(tabsHtml.includes('iw-tab-pb iw-pb-joy'), 'у Анны должен быть зелёный пламбоб joy');
     assert.ok(tabsHtml.includes('iw-tab-pb iw-pb-angry'), 'у Бориса должен быть красный пламбоб angry');
     assert.ok(tabsHtml.includes('iw-tab-pb iw-pb-flirty'), 'у персоны должен быть розовый пламбоб flirty');
+    assert.ok(tabsHtml.includes('iw-photo-wrap iw-pb-joy'), 'у Анны обёртка аватарки должна наследовать палитру joy для круглой рамочки Sims');
+    assert.ok(tabsHtml.includes('iw-photo-wrap iw-pb-angry'), 'у Бориса обёртка аватарки должна наследовать палитру angry для круглой рамочки Sims');
+    assert.ok(tabsHtml.includes('iw-photo-wrap iw-pb-flirty'), 'у персоны обёртка аватарки должна наследовать палитру flirty для круглой рамочки Sims');
 
     const panelHtml = renderPanel({
         state: {
@@ -2960,6 +2964,8 @@ test('UI-полировка: тест звуков, защита лавки на
     assert.ok(/@media \(min-width: 761px\)\s*\{\s*\.iw-panel \.iw-head \.iw-shop-tool\s*\{\s*display:\s*none\s*!important;/.test(uiCss), 'на ПК круглая кнопка лавки должна быть скрыта');
     assert.match(uiCss, /\.iw-dark \.iw-merr-btns span\s*\{[^}]*#f6f6f6[^}]*color:\s*#111111/, 'в тёмной теме кнопки WinXP-мема должны быть светлыми с тёмным текстом');
     assert.match(uiCss, /\.iw-theme-cyber\s*\{[^}]*--iw-scroll-glow:\s*none/, 'в cyber скроллбар не должен иметь outer glow');
+    assert.match(uiCss, /\.iw-panel\.iw-theme-sims \.iw-tab \.iw-photo-wrap > \.iw-photo\s*\{[^}]*var\(--pb-5/, 'в светлой теме Sims круглая рамочка аватарки должна краситься в цвет настроения --pb-5');
+    assert.match(uiCss, /\.iw-panel\.iw-theme-sims\.iw-dark \.iw-tab \.iw-photo-wrap > \.iw-photo\s*\{[^}]*var\(--pb-2/, 'в тёмной теме Sims круглая рамочка аватарки должна краситься в цвет настроения --pb-2');
 });
 
 test('Б-17: слухи общие на всю ролевую (одинаковая лента у бота, героев мультибота и персоны + грамотная плашка about)', () => {
@@ -3553,6 +3559,33 @@ test('Классический пак мем-шаблонов: 140+ WebP на д
         assert.ok(!/<img\b/i.test(html), `${c.format}: запрещён <img> (используется CSS --mtpl)`);
         assert.ok(!html.includes('iw-doodle'), `${c.format}: палочных человечков быть не должно`);
     }
+});
+
+test('производительность мобилки (lazyPop часов, content-visibility), ровные картинки и печати в мемах', () => {
+    const cal = normCalendar({ type: 'greg', source: 'user' });
+    const t = { y: 2026, m: 12, d: 30, h: 17, mi: 58 };
+    const lazyClosed = renderClock({ cal, t, time: '17:58', part: 'вечер', date: '30 декабря 2026', open: false, lazyPop: true, today: [] });
+    assert.ok(lazyClosed.includes('17:58') && !lazyClosed.includes('iw-clock-cols'), 'при lazyPop и закрытых часах календарь не должен рендериться');
+    const lazyOpen = renderClock({ cal, t, draft: t, time: '17:58', part: 'вечер', date: '30 декабря 2026', open: true, lazyPop: true, today: [] });
+    assert.ok(lazyOpen.includes('iw-clock-cols'), 'при открытых часах календарь обязан рендериться');
+    const css = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    assert.ok(css.includes('content-visibility: auto;') && css.includes('contain-intrinsic-size: auto 220px;'), 'на мобилке нижние блоки должны иметь content-visibility: auto');
+    assert.ok(/\.iw-mfr-stamp\s*\{[^}]*padding:\s*10px 8px/.test(css) && /\.iw-mfr-stamp span\s*\{[^}]*max-width:\s*calc\(100% - 12px\)/.test(css), 'печать .iw-mfr-stamp должна иметь отступ и max-width');
+    assert.ok(css.includes('.iw-mhow-pic .iw-mtpl-cellart') && css.includes('.iw-mfr-item .iw-mtpl-pose') && css.includes('aspect-ratio: 4 / 3 !important;'), 'мультикартиночные мемы должны иметь единые пропорции');
+    assert.ok(css.includes('.iw-meme-save-preview') && css.includes('-webkit-touch-callout: default !important;'), 'превью сохранения на iPhone должно разрешать долгое нажатие');
+    assert.ok(!css.includes('rotateY(32deg)'), '3D rotateY на пламбобе должен быть заменён на 2D scaleX');
+    const idx = fs.readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+    assert.ok(idx.includes("'image/jpeg', 0.95") && idx.includes('navigator.canShare'), 'экспорт мема должен сохранять в JPG и поддерживать Web Share на телефоне');
+    assert.ok(idx.includes('memeCssForLiveViewport'), 'экспорт мема обязан применять @media правила под реальный viewport');
+    const bannedReact = new Set(['tap-sign', 'scroll', 'cmm', 'burning-paper', 'home', 'headaches', 'reveal', 'wkh']);
+    for (const pose of Object.keys(POSE_TO_TPL)) {
+        for (let seed = 0; seed <= 10; seed++) {
+            const pick = poseTemplateOf(pose, seed);
+            assert.ok(!bannedReact.has(pick), `pose=${pose} seed=${seed} не должен выбирать многопанельный/пустой шаблон ${pick}`);
+        }
+    }
+    assert.ok(!idx.includes('?v=${VERSION}-${Date.now()}'), 'ui.css не должен сбрасывать кэш по Date.now() при открытии дневника');
+    assert.ok(idx.includes("const extBase = new URL('./', UI_CSS).href;") && idx.includes('sheet.replace(absCss)'), 'getSharedUiSheet обязан резолвить относительные url() относительно UI_CSS');
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

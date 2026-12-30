@@ -34,7 +34,7 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.27';
+const VERSION = '1.0.28';
 const UPDATED = '30.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
@@ -109,10 +109,16 @@ function ui() {
     host.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;z-index:3050;';
     document.body.appendChild(host);
     uiRoot = host.attachShadow({ mode: 'open' });
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = `${UI_CSS}?v=${VERSION}-${Date.now()}`;
-    uiRoot.appendChild(link);
+    const sheet = getSharedUiSheet();
+    if (sheet && 'adoptedStyleSheets' in uiRoot) {
+        uiRoot.adoptedStyleSheets = [sheet];
+    } else {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = `${UI_CSS}?v=${VERSION}`;
+        uiRoot.appendChild(link);
+        if ('adoptedStyleSheets' in uiRoot) pendingInfobarRoots.add(uiRoot);
+    }
     return uiRoot;
 }
 
@@ -1353,7 +1359,7 @@ function clearChatClock(c) {
 }
 
 // Модель часов для дневника: что показать в полоске и в листке.
-function clockView() {
+function clockView(preState = null) {
     const s = settings();
     if (s.clock === false || !hasChat()) return null;
     const now = clockNow();
@@ -1362,7 +1368,7 @@ function clockView() {
         const cal = (now && now.cal) || normCalendar({ type: 'greg', source: 'user' });
         const draft = normTime(cal, clockDraft || defaultDraftTime(cal));
         let grid = null;
-        if (cal.type !== 'days') {
+        if (clockOpen && cal.type !== 'days') {
             const vm = clockMonth || { y: draft.y, m: draft.m };
             grid = monthGrid(cal, vm.y, vm.m, []);
         }
@@ -1375,8 +1381,9 @@ function clockView() {
             grid,
             busy: clockBusy,
             open: clockOpen,
+            lazyPop: !clockOpen,
             calOpen: clockCalOpen,
-            calDraft: clockCalOpen ? (clockCalDraft || initCalDraft(cal)) : null,
+            calDraft: clockOpen && clockCalOpen ? (clockCalDraft || initCalDraft(cal)) : null,
             typeName: CALENDAR_TYPES[cal.type] || '',
             calName: cal.name || '',
             monthNames: cal.type === 'custom' ? cal.months.map(x => x.name) : MONTHS_RU,
@@ -1387,13 +1394,37 @@ function clockView() {
         };
     }
     const { cal, t } = now;
-    const people = clockPeople(liveState());
+    const people = clockPeople(preState || liveState());
     const daysWord = n => { const x = n % 100, y = n % 10; return x > 10 && x < 20 ? 'дней' : (y === 1 ? 'день' : (y >= 2 && y <= 4 ? 'дня' : 'дней')); };
     const hidden = new Set(meta.evHidden || []);
+    const draft = normTime(cal, clockDraft || t);
+    const noDaysDate = cal.type === 'days';
+    if (!clockOpen) {
+        const todayEv = upcoming(cal, t, people, 0)
+            .filter(e => !hidden.has(evKey(e)))
+            .map(e => Object.assign(e, { key: evKey(e), dateText: evDateText(cal, e), inDaysText: '0 дней' }));
+        return {
+            cal, t, draft,
+            draftChanged: toMinutes(cal, draft) !== toMinutes(cal, t),
+            draftDate: noDaysDate ? '' : fmtDate(cal, draft),
+            draftPart: partOfDay(draft.h),
+            time: fmtTime(t),
+            part: partOfDay(t.h),
+            date: noDaysDate ? '' : fmtDate(cal, t),
+            wx: weatherChip(cal, t, meta.weather),
+            today: todayEv,
+            upcoming: todayEv,
+            grid: null,
+            locked: false,
+            busy: clockBusy,
+            open: false,
+            lazyPop: true,
+            holidays: [],
+        };
+    }
     const ev = upcoming(cal, t, people, cal.type === 'custom' ? Math.max(366, cal.months.reduce((x, m) => x + m.days, 0)) : 366)
         .filter(e => !hidden.has(evKey(e)))
         .map(e => Object.assign(e, { key: evKey(e), dateText: evDateText(cal, e), inDaysText: e.inDays >= 45 ? fmtSpan(e.inDays * 1440) : `${e.inDays} ${daysWord(e.inDays)}` }));
-    const draft = normTime(cal, clockDraft || t);
     let grid = null;
     if (cal.type !== 'days') {
         const vm = clockMonth || { y: draft.y, m: draft.m };
@@ -1402,7 +1433,6 @@ function clockView() {
     const holDate = h => (h.len && !h.rule ? evDateText(cal, { m: h.m, d: h.d, y: t.y, len: h.len }) : null) || (h.rule
         ? ({ easter_o: 'Пасха (правосл.)', easter_w: 'Пасха' }[h.rule] ? `${h.offset ? `${h.offset > 0 ? '+' : ''}${h.offset} дн. от Пасхи` : 'по Пасхе'}` : 'плавающая дата')
         : `${h.d} ${monthName(cal, h.m, true)}`);
-    const noDaysDate = cal.type === 'days';
     return {
         cal, t, draft,
         draftChanged: toMinutes(cal, draft) !== toMinutes(cal, t),
@@ -1418,6 +1448,7 @@ function clockView() {
         locked: false,
         busy: clockBusy,
         open: clockOpen,
+        lazyPop: false,
         calOpen: clockCalOpen,
         calDraft: clockCalOpen ? (clockCalDraft || initCalDraft(cal)) : null,
         evOpen: clockEvOpen,
@@ -3756,8 +3787,10 @@ function onGenerationStarted(type, _options, dryRun) {
 
 function refreshTheme() {
     const parts = themeParts(validTheme(settings().theme));
+    const themeChanged = currentTheme !== parts.base || currentDark !== parts.dark;
     currentTheme = parts.base;
     currentDark = parts.dark;
+    if (themeChanged) markPanelDirty();
     setVolume(settings().volume ?? 50);
     setSilentMode(false, () => settings().sound !== false); // на айфоне — только «фоновый» режим: музыку не глушим, беззвучный режим уважаем
     loadFonts(currentTheme);
@@ -3843,6 +3876,10 @@ function panelEl() {
             if (d && d.matches && d.matches('details[data-iw-hist]')) histOpen[d.dataset.iwHist] = d.open;
             if (d && d.matches && d.matches('details[data-iw-tile]')) { if (d.open) caseSel = d.dataset.iwTile; else if (caseSel === d.dataset.iwTile) caseSel = ''; }
             if (d && d.matches && d.matches('details[data-iw-case]')) { const s = settings(); s.caseFold = Object.assign({}, s.caseFold || {}, { [d.dataset.iwCase]: d.open }); saveSettings(); }
+            if (d && d.matches && d.matches('details.iw-clock')) {
+                clockOpen = d.open;
+                if (d.open && !d.querySelector('.iw-clock-cols')) renderPanelNow({ force: true });
+            }
             fitOpenPopup(d && d.matches && d.matches('details.iw-snd-test') ? d.closest('details.iw-vol') : d);
             requestAnimationFrame(() => fitOpenPopup(d && d.matches && d.matches('details.iw-snd-test') ? d.closest('details.iw-vol') : d));
             masonrySoon();
@@ -4002,16 +4039,29 @@ function applyCardAutoFills(state) {
     cardAutoFillCache = { fp, patches };
 }
 
-function renderPanelNow() {
+let panelDirtyRev = 1;
+function markPanelDirty() { panelDirtyRev++; }
+
+function renderPanelNow({ force = true } = {}) {
     const el = panelEl();
     if (el.hidden) return;
     // пока блок тащат — не перерисовываем (иначе он выскочит из-под пальца); догоним после
     if (blockDrag) { dragRenderPending = true; return; }
     const s = settings();
+    const chatId = hasChat() ? (ctx().getCurrentChatId?.() || '') : '';
+    const chatLen = (ctx().chat || []).length;
+    const lastBot = hasChat() ? lastBotMessageId() : -1;
+    const sig = `${panelDirtyRev}|${chatId}|${chatLen}|${lastBot}|${currentTheme}|${currentDark ? 1 : 0}|${view}|${clockOpen ? 1 : 0}|${busy ? 1 : 0}|${busyKind}|${rosterBusy ? 1 : 0}|${dreamBusy ? 1 : 0}|${shopBusy ? 1 : 0}|${wishBusy || ''}|${noteBusy || ''}|${artBusy || ''}|${memeRerolling.size}|${isDiaryWorking() ? diaryWorkLabel() : ''}|${isPhone() ? 1 : 0}`;
+    if (!force && !live && el.childElementCount > 0 && el._iwRenderSig === sig) {
+        el.className = `iw-panel ${themeCls()}${s.animations === false ? ' iw-noanim' : ''}`;
+        watchHead(el);
+        return;
+    }
     if (!hasChat() && view !== 'settings') {
         el.className = `iw-panel ${themeCls()}${s.animations === false ? ' iw-noanim' : ''}`;
         el.lang = 'ru';
         el.innerHTML = renderPanel({ state: emptyState(), settings: s, theme: currentTheme, view: '', busy: false, status: '', mains: [], npcKeys: [], roster: null, noChat: true });
+        el._iwRenderSig = sig;
         watchHead(el);
         return;
     }
@@ -4042,7 +4092,8 @@ function renderPanelNow() {
     const seenOnly = hs.seen.filter(e => !isIgnored(e.name))
         .filter(e => !npcKeys.some(k => namesMatch(k, e.name) || rosterFind(roster(), k) === e))
         .map(e => Object.assign({}, e, { checked: !hs.pending.includes(e) }));
-    el.innerHTML = renderPanel({ state, settings: s, theme: currentTheme, view, busy, busyKind, dreamBusy, shopBusy, status, avatarFor, mains, npcKeys, persona, roster: roster(), rosterBusy, seenOnly, settingsHtml: view === 'settings' ? settingsFormHtml('diary') : '', books: worldNames, picked: pickedBooks(), linked: linkedBooks, off: offBooks(), live, attrMode, attrOpen, attrMore, working: busy || rosterBusy || dreamBusy || shopBusy || !!wishBusy, wishBusy: wishBusy && wishBusy === viewKey() ? wishBusy : '', noteBusy, mobile: isPhone(), clock: safeClockView(), nextIn: nextAnalysisIn(), showcase: showcaseModel(), ignored: hasChat() ? ignoredNames() : [], giftTo, love: loveScoreInfo(), rumors: hasChat() && settings().rumors !== false ? (chatMeta().rumors || []).filter(r => isActiveMesSwipe(r)) : null, memes: hasChat() && settings().memes !== false ? { list: (chatMeta().memes || []).filter(m => isActiveMesSwipe(m)), rerolling: [...memeRerolling], every: Math.max(1, Number(settings().memeEvery) || 6) } : null, nights: settings().dreams !== false, histOpen, carDir, spoilersOpen: hasChat() ? (chatMeta().spoilersOpen || {}) : {}, isGroup: !!ctx().groupId, writing: isDiaryWorking(), writeText: diaryWorkLabel() });
+    el.innerHTML = renderPanel({ state, settings: s, theme: currentTheme, view, busy, busyKind, dreamBusy, shopBusy, status, avatarFor, mains, npcKeys, persona, roster: roster(), rosterBusy, seenOnly, settingsHtml: view === 'settings' ? settingsFormHtml('diary') : '', books: worldNames, picked: pickedBooks(), linked: linkedBooks, off: offBooks(), live, attrMode, attrOpen, attrMore, working: busy || rosterBusy || dreamBusy || shopBusy || !!wishBusy, wishBusy: wishBusy && wishBusy === viewKey() ? wishBusy : '', noteBusy, mobile: isPhone(), clock: safeClockView(state), nextIn: nextAnalysisIn(), showcase: showcaseModel(), ignored: hasChat() ? ignoredNames() : [], giftTo, love: loveScoreInfo(), rumors: hasChat() && settings().rumors !== false ? (chatMeta().rumors || []).filter(r => isActiveMesSwipe(r)) : null, memes: hasChat() && settings().memes !== false ? { list: (chatMeta().memes || []).filter(m => isActiveMesSwipe(m)), rerolling: [...memeRerolling], every: Math.max(1, Number(settings().memeEvery) || 6) } : null, nights: settings().dreams !== false, histOpen, carDir, spoilersOpen: hasChat() ? (chatMeta().spoilersOpen || {}) : {}, isGroup: !!ctx().groupId, writing: isDiaryWorking(), writeText: diaryWorkLabel() });
+    el._iwRenderSig = `${panelDirtyRev}|${chatId}|${chatLen}|${lastBot}|${currentTheme}|${currentDark ? 1 : 0}|${view}|${clockOpen ? 1 : 0}|${busy ? 1 : 0}|${busyKind}|${rosterBusy ? 1 : 0}|${dreamBusy ? 1 : 0}|${shopBusy ? 1 : 0}|${wishBusy || ''}|${noteBusy || ''}|${artBusy || ''}|${memeRerolling.size}|${isDiaryWorking() ? diaryWorkLabel() : ''}|${isPhone() ? 1 : 0}`;
     carDir = '';
     for (const n of el.querySelectorAll('.iw-vk-st')) {
         const i = keepStickers.findIndex(o => o.className === n.className);
@@ -4052,6 +4103,7 @@ function renderPanelNow() {
     writeScroll(el, keepScroll);
     replaySmiles(el);
     watchHead(el);
+    prewarmVisibleMemeAssets(el);
 }
 
 // Телефон: плавающий крестик показываем, только когда шапка с настройками уехала вверх
@@ -4526,36 +4578,137 @@ function setMeme(meta, rec) {
     if (Number.isInteger(rec.mes)) meta.memeLast = Math.max(Number.isInteger(meta.memeLast) ? meta.memeLast : -1, rec.mes);
 }
 const memeRerolling = new Set();
-const memeImgDataCache = new Map();
-async function getMemeTplDataUrl(id) {
+const memeTplImgCache = new Map();
+async function loadMemeTplImage(id) {
     const safe = String(id || '').trim();
-    if (!/^[a-z0-9-]+$/i.test(safe)) return '';
-    if (memeImgDataCache.has(safe)) return memeImgDataCache.get(safe);
-    const url = new URL(`./img/memes/${safe}.webp`, import.meta.url).href;
-    const res = await fetch(url);
-    if (!res.ok) return '';
-    const blob = await res.blob();
-    const dataUrl = await new Promise((resolve, reject) => {
-        const fr = new FileReader();
-        fr.onload = () => resolve(typeof fr.result === 'string' ? fr.result : '');
-        fr.onerror = () => reject(fr.error || new Error('FileReader failed'));
-        fr.readAsDataURL(blob);
-    });
-    if (dataUrl) memeImgDataCache.set(safe, dataUrl);
-    return dataUrl;
+    if (!/^[a-z0-9-]+$/i.test(safe)) return null;
+    if (memeTplImgCache.has(safe)) return memeTplImgCache.get(safe);
+    const p = (async () => {
+        const url = new URL(`./img/memes/${safe}.webp?v=${VERSION}-2`, import.meta.url).href;
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        const objUrl = URL.createObjectURL(blob);
+        const im = new Image();
+        im.decoding = 'async';
+        im.src = objUrl;
+        try {
+            if (typeof im.decode === 'function') await im.decode();
+            else await new Promise((resolve, reject) => { im.onload = resolve; im.onerror = reject; });
+        } catch {
+            URL.revokeObjectURL(objUrl);
+            return null;
+        }
+        return im;
+    })().catch(() => null);
+    memeTplImgCache.set(safe, p);
+    const img = await p;
+    if (!img) memeTplImgCache.delete(safe);
+    return img;
 }
+function prewarmVisibleMemeAssets(rootEl) {
+    if (!rootEl) return;
+    const nodes = rootEl.querySelectorAll('[data-mtpl]');
+    if (!nodes.length) return;
+    const ids = new Set();
+    nodes.forEach(n => { const id = n.getAttribute('data-mtpl'); if (id) ids.add(id); });
+    const run = () => {
+        getSafeMemeCss().catch(() => {});
+        for (const id of ids) loadMemeTplImage(id).catch(() => {});
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1200 });
+    else setTimeout(run, 150);
+}
+let rawUiCssText = '';
 let cachedMemeCss = '';
 async function getSafeMemeCss() {
     if (cachedMemeCss) return cachedMemeCss;
-    const res = await fetch(`${UI_CSS}?v=${VERSION}`);
-    if (!res.ok) throw new Error('Не удалось загрузить стили для экспорта мема');
-    let css = await res.text();
+    let css = rawUiCssText;
+    if (!css) {
+        const res = await fetch(`${UI_CSS}?v=${VERSION}`);
+        if (!res.ok) throw new Error('Не удалось загрузить стили для экспорта мема');
+        css = await res.text();
+        rawUiCssText = css;
+    }
     // убираем внешние шрифты и любые не-data url(), чтобы SVG foreignObject не блокировал canvas
     css = css.replace(/@font-face\s*\{[\s\S]*?\}/gi, '');
     css = css.replace(/@import\s+[^;]+;/gi, '');
     css = css.replace(/url\(\s*(?!['"]?data:)[^)]+\)/gi, 'none');
     cachedMemeCss = css;
     return css;
+}
+function flattenRulesForLiveViewport(ruleList) {
+    const out = [];
+    for (let i = 0; i < ruleList.length; i++) {
+        const r = ruleList[i];
+        if (r.type === 4) { // CSSMediaRule
+            const mq = r.conditionText || (r.media && r.media.mediaText) || '';
+            if (!mq || (typeof window.matchMedia === 'function' && window.matchMedia(mq).matches)) {
+                out.push(flattenRulesForLiveViewport(r.cssRules));
+            }
+        } else if (r.type === 12 && r.cssRules) { // CSSSupportsRule
+            out.push(`@supports ${r.conditionText} {\n${flattenRulesForLiveViewport(r.cssRules)}\n}`);
+        } else {
+            out.push(r.cssText);
+        }
+    }
+    return out.join('\n');
+}
+function memeCssForLiveViewport(baseCss) {
+    try {
+        if (typeof CSSStyleSheet !== 'undefined' && 'replaceSync' in CSSStyleSheet.prototype) {
+            const tmp = new CSSStyleSheet();
+            tmp.replaceSync(baseCss);
+            return flattenRulesForLiveViewport(tmp.cssRules);
+        }
+        const doc = document.implementation.createHTMLDocument('');
+        const st = doc.createElement('style');
+        st.textContent = baseCss;
+        doc.head.appendChild(st);
+        if (st.sheet && st.sheet.cssRules) return flattenRulesForLiveViewport(st.sheet.cssRules);
+    } catch { /* fallback to baseCss */ }
+    return baseCss;
+}
+function parseBgPosAxis(token) {
+    if (!token) return 0.5;
+    if (token === 'left' || token === 'top') return 0;
+    if (token === 'right' || token === 'bottom') return 1;
+    if (token === 'center') return 0.5;
+    if (token.endsWith('%')) {
+        const v = parseFloat(token);
+        return Number.isFinite(v) ? Math.max(0, Math.min(1, v / 100)) : 0.5;
+    }
+    return 0.5;
+}
+function clipRoundedRect(g, x, y, w, h, radii = [0, 0, 0, 0]) {
+    const m = Math.min(w, h) / 2;
+    const tl = Math.max(0, Math.min(radii[0] || 0, m));
+    const tr = Math.max(0, Math.min(radii[1] || 0, m));
+    const br = Math.max(0, Math.min(radii[2] || 0, m));
+    const bl = Math.max(0, Math.min(radii[3] || 0, m));
+    g.beginPath();
+    g.moveTo(x + tl, y);
+    g.lineTo(x + w - tr, y);
+    g.quadraticCurveTo(x + w, y, x + w, y + tr);
+    g.lineTo(x + w, y + h - br);
+    g.quadraticCurveTo(x + w, y + h, x + w - br, y + h);
+    g.lineTo(x + bl, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - bl);
+    g.lineTo(x, y + tl);
+    g.quadraticCurveTo(x, y, x + tl, y);
+    g.closePath();
+    g.clip();
+}
+function triggerBlobDownload(blob, fileName) {
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = fileName;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
 }
 function collectIwVars(el) {
     const cs = getComputedStyle(el);
@@ -4587,7 +4740,71 @@ async function downloadMemePng(memeEl, at, btn) {
         const pad = 12;
         const outW = w + pad * 2;
         const outH = h + pad * 2;
-        const safeCss = await getSafeMemeCss();
+
+        // измеряем все [data-mtpl] в живом DOM до клонирования — будем рисовать их напрямую на <canvas>
+        const liveMtpl = Array.from(card.querySelectorAll('[data-mtpl]'));
+        const artBoxes = liveMtpl.map((node, idx) => {
+            const r = node.getBoundingClientRect();
+            const cs = getComputedStyle(node);
+            const radii = [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(v => parseFloat(v) || 0);
+            const posParts = String(cs.backgroundPosition || '50% 50%').trim().split(/\s+/);
+            const posX = parseBgPosAxis(posParts[0]);
+            const posY = parseBgPosAxis(posParts[1] || '50%');
+            const bgSize = String(cs.backgroundSize || 'cover').toLowerCase();
+            let filter = cs.filter && cs.filter !== 'none' ? cs.filter : '';
+            let clipX = pad, clipY = pad, clipR = pad + w, clipB = pad + h;
+            let clipRadii = [0, 0, 0, 0];
+            let anc = node.parentElement;
+            while (anc && anc !== card.parentElement) {
+                const acs = getComputedStyle(anc);
+                if (!filter && anc.classList.contains('iw-meme-pic') && acs.filter && acs.filter !== 'none') filter = acs.filter;
+                if (acs.overflowX === 'hidden' || acs.overflowX === 'clip' || acs.overflowY === 'hidden' || acs.overflowY === 'clip') {
+                    const ar = anc.getBoundingClientRect();
+                    const ax = pad + (ar.left - rect.left);
+                    const ay = pad + (ar.top - rect.top);
+                    const axr = ax + ar.width;
+                    const ayb = ay + ar.height;
+                    const aRad = [acs.borderTopLeftRadius, acs.borderTopRightRadius, acs.borderBottomRightRadius, acs.borderBottomLeftRadius].map(v => parseFloat(v) || 0);
+                    if (ax >= clipX) clipX = ax;
+                    if (ay >= clipY) clipY = ay;
+                    if (axr <= clipR) clipR = axr;
+                    if (ayb <= clipB) clipB = ayb;
+                    const touchL = Math.abs(r.left - ar.left) < 2;
+                    const touchR = Math.abs(r.right - ar.right) < 2;
+                    const touchT = Math.abs(r.top - ar.top) < 2;
+                    const touchB = Math.abs(r.bottom - ar.bottom) < 2;
+                    if (touchL && touchT && aRad[0] > clipRadii[0]) clipRadii[0] = aRad[0];
+                    if (touchR && touchT && aRad[1] > clipRadii[1]) clipRadii[1] = aRad[1];
+                    if (touchR && touchB && aRad[2] > clipRadii[2]) clipRadii[2] = aRad[2];
+                    if (touchL && touchB && aRad[3] > clipRadii[3]) clipRadii[3] = aRad[3];
+                }
+                if (anc === card) break;
+                anc = anc.parentElement;
+            }
+            return {
+                idx,
+                id: node.getAttribute('data-mtpl') || '',
+                x: pad + (r.left - rect.left),
+                y: pad + (r.top - rect.top),
+                bw: r.width,
+                bh: r.height,
+                radii,
+                posX,
+                posY,
+                fit: bgSize.includes('contain') ? 'contain' : (bgSize.includes('100%') ? 'stretch' : 'cover'),
+                filter,
+                clipX,
+                clipY,
+                clipW: Math.max(0, clipR - clipX),
+                clipH: Math.max(0, clipB - clipY),
+                clipRadii,
+            };
+        });
+
+        const [safeCss, loadedImgs] = await Promise.all([
+            getSafeMemeCss(),
+            Promise.all(artBoxes.map(b => (b.bw >= 2 && b.bh >= 2 ? loadMemeTplImage(b.id) : null))),
+        ]);
         const panel = panelEl();
         const { vars, color, font } = collectIwVars(panel);
         const memeCs = getComputedStyle(memeEl);
@@ -4599,65 +4816,78 @@ async function downloadMemePng(memeEl, at, btn) {
             ? panelCs.backgroundColor
             : (panel.classList.contains('iw-dark') ? '#14161e' : '#ffffff');
 
+        const activeCss = memeCssForLiveViewport(safeCss);
         const svgNS = 'http://www.w3.org/2000/svg';
         const xhtmlNS = 'http://www.w3.org/1999/xhtml';
-        const svg = document.createElementNS(svgNS, 'svg');
-        svg.setAttribute('xmlns', svgNS);
-        svg.setAttribute('width', String(outW));
-        svg.setAttribute('height', String(outH));
-        svg.setAttribute('viewBox', `0 0 ${outW} ${outH}`);
+        const buildSvgImg = async (overlayMode = false) => {
+            const svg = document.createElementNS(svgNS, 'svg');
+            svg.setAttribute('xmlns', svgNS);
+            svg.setAttribute('width', String(outW));
+            svg.setAttribute('height', String(outH));
+            svg.setAttribute('viewBox', `0 0 ${outW} ${outH}`);
 
-        const style = document.createElementNS(svgNS, 'style');
-        style.textContent = safeCss;
-        svg.appendChild(style);
+            const style = document.createElementNS(svgNS, 'style');
+            style.textContent = overlayMode
+                ? `${activeCss}\n.iw-meme-tiktok{background:transparent !important;border-color:transparent !important;}.iw-meme-tiktok .iw-meme-pic,.iw-meme-tiktok .iw-mtt-cap{visibility:hidden !important;}`
+                : activeCss;
+            svg.appendChild(style);
 
-        const fo = document.createElementNS(svgNS, 'foreignObject');
-        fo.setAttribute('x', '0');
-        fo.setAttribute('y', '0');
-        fo.setAttribute('width', String(outW));
-        fo.setAttribute('height', String(outH));
+            const fo = document.createElementNS(svgNS, 'foreignObject');
+            fo.setAttribute('x', '0');
+            fo.setAttribute('y', '0');
+            fo.setAttribute('width', String(outW));
+            fo.setAttribute('height', String(outH));
 
-        const wrap = document.createElementNS(xhtmlNS, 'div');
-        wrap.setAttribute('xmlns', xhtmlNS);
-        wrap.setAttribute('class', panel.className);
-        wrap.setAttribute('style', `${vars};position:static;display:block;width:${outW}px;height:${outH}px;min-height:0;max-width:none;max-height:none;margin:0;padding:${pad}px;box-sizing:border-box;overflow:hidden;border:0;border-radius:0;box-shadow:none;transform:none;animation:none;background:${outerBg};color:${color};font-family:${font};`);
+            const wrap = document.createElementNS(xhtmlNS, 'div');
+            wrap.setAttribute('xmlns', xhtmlNS);
+            wrap.setAttribute('class', panel.className);
+            wrap.setAttribute('style', `${vars};position:static;display:block;width:${outW}px;height:${outH}px;min-height:0;max-width:none;max-height:none;margin:0;padding:${pad}px;box-sizing:border-box;overflow:hidden;border:0;border-radius:0;box-shadow:none;transform:none;animation:none;background:${overlayMode ? 'transparent' : outerBg};color:${color};font-family:${font};`);
 
-        const ul = document.createElementNS(xhtmlNS, 'ul');
-        ul.setAttribute('class', 'iw-memes iw-hist-list');
-        ul.setAttribute('style', 'margin:0;padding:0;list-style:none;width:100%;max-width:none;display:block;');
+            const ul = document.createElementNS(xhtmlNS, 'ul');
+            ul.setAttribute('class', 'iw-memes iw-hist-list');
+            ul.setAttribute('style', 'margin:0;padding:0;list-style:none;width:100%;max-width:none;display:block;');
 
-        const li = document.createElementNS(xhtmlNS, 'li');
-        li.setAttribute('class', memeEl.className);
-        li.setAttribute('style', `margin:0;padding:0;list-style:none;width:${w}px;max-width:100%;box-sizing:border-box;background:${cardBg};border-radius:${memeCs.borderRadius || '12px'};animation:none;transform:none;overflow:hidden;`);
+            const li = document.createElementNS(xhtmlNS, 'li');
+            li.setAttribute('class', memeEl.className);
+            li.setAttribute('style', `margin:0 !important;padding:0 !important;border:0 !important;box-shadow:none !important;list-style:none;width:${w}px;max-width:100%;box-sizing:border-box;background:${overlayMode ? 'transparent' : cardBg};border-radius:${memeCs.borderRadius || '12px'};animation:none;transform:none;overflow:hidden;`);
 
-        const clone = card.cloneNode(true);
-        clone.classList?.remove?.('iw-meme-drawing');
-        clone.querySelectorAll?.('.iw-meme-drawing').forEach(n => n.classList.remove('iw-meme-drawing'));
-        const mtplNodes = Array.from(clone.querySelectorAll?.('[data-mtpl]') || []);
-        await Promise.all(mtplNodes.map(async node => {
-            const id = node.getAttribute('data-mtpl') || '';
-            const dataUrl = await getMemeTplDataUrl(id);
-            if (dataUrl) node.style.setProperty('--mtpl', `url("${dataUrl}")`);
-        }));
-        clone.querySelectorAll?.('img').forEach(img => {
-            const src = img.getAttribute('src') || '';
-            if (src && !src.startsWith('data:')) img.remove();
-        });
-        li.appendChild(clone);
-        ul.appendChild(li);
-        wrap.appendChild(ul);
-        fo.appendChild(wrap);
-        svg.appendChild(fo);
+            const clone = card.cloneNode(true);
+            clone.classList?.remove?.('iw-meme-drawing');
+            clone.querySelectorAll?.('.iw-meme-drawing').forEach(n => n.classList.remove('iw-meme-drawing'));
+            const clonedMtpl = Array.from(clone.querySelectorAll?.('[data-mtpl]') || []);
+            clonedMtpl.forEach((node, i) => {
+                const b = artBoxes[i];
+                if (!b) return;
+                node.style.cssText += `;width:${b.bw}px !important;height:${b.bh}px !important;aspect-ratio:auto !important;background-image:none !important;`;
+            });
+            clone.querySelectorAll?.('img').forEach(el => {
+                const src = el.getAttribute('src') || '';
+                if (src && !src.startsWith('data:')) el.remove();
+            });
+            li.appendChild(clone);
+            ul.appendChild(li);
+            wrap.appendChild(ul);
+            fo.appendChild(wrap);
+            svg.appendChild(fo);
 
-        const xml = new XMLSerializer().serializeToString(svg);
-        const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
-        const img = new Image();
-        img.decoding = 'sync';
-        await new Promise((resolve, reject) => {
-            img.onload = resolve;
-            img.onerror = () => reject(new Error('Не удалось отрисовать мем в изображение'));
-            img.src = dataUrl;
-        });
+            const xml = new XMLSerializer().serializeToString(svg);
+            const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
+            const im = new Image();
+            im.decoding = 'sync';
+            await new Promise((resolve, reject) => {
+                im.onload = resolve;
+                im.onerror = () => reject(new Error('Не удалось отрисовать мем в изображение'));
+                im.src = svgUrl;
+            });
+            return im;
+        };
+
+        const hasTikTokOverlay = !!card.querySelector('.iw-mtt-side') && artBoxes.length > 0;
+        const [svgImg, overlayImg] = await Promise.all([
+            buildSvgImg(false),
+            hasTikTokOverlay ? buildSvgImg(true).catch(() => null) : null,
+        ]);
+
         const scale = Math.min(3, Math.max(2, Math.ceil(window.devicePixelRatio || 2)));
         const canvas = document.createElement('canvas');
         canvas.width = outW * scale;
@@ -4667,21 +4897,81 @@ async function downloadMemePng(memeEl, at, btn) {
         g.scale(scale, scale);
         g.fillStyle = outerBg;
         g.fillRect(0, 0, outW, outH);
-        g.drawImage(img, 0, 0, outW, outH);
-        const blob = await new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Пустой PNG'))), 'image/png'));
-        const objUrl = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = objUrl;
-        a.download = `inner-world-meme-${String(at || Date.now()).replace(/[^0-9a-z_-]/gi, '')}.png`;
-        a.rel = 'noopener';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
-        notice('Мем сохранён в PNG');
+        g.drawImage(svgImg, 0, 0, outW, outH);
+
+        // рисуем все декодированные шаблоны поверх фона в точных координатах DOM (работает на iOS/Safari/Chrome)
+        for (let i = 0; i < artBoxes.length; i++) {
+            const b = artBoxes[i];
+            const tplImg = loadedImgs[i];
+            if (!tplImg || !tplImg.naturalWidth || !tplImg.naturalHeight || b.bw < 2 || b.bh < 2) continue;
+            g.save();
+            if (b.clipW > 0 && b.clipH > 0) clipRoundedRect(g, b.clipX, b.clipY, b.clipW, b.clipH, b.clipRadii);
+            clipRoundedRect(g, b.x, b.y, b.bw, b.bh, b.radii);
+            if (b.filter) {
+                try { g.filter = b.filter; } catch { /* Safari без поддержки canvas filter */ }
+            }
+            if (b.fit === 'stretch') {
+                g.drawImage(tplImg, b.x, b.y, b.bw, b.bh);
+            } else if (b.fit === 'contain') {
+                const s = Math.min(b.bw / tplImg.naturalWidth, b.bh / tplImg.naturalHeight);
+                const dw = tplImg.naturalWidth * s;
+                const dh = tplImg.naturalHeight * s;
+                g.drawImage(tplImg, b.x + (b.bw - dw) * b.posX, b.y + (b.bh - dh) * b.posY, dw, dh);
+            } else {
+                const ir = tplImg.naturalWidth / tplImg.naturalHeight;
+                const br = b.bw / b.bh;
+                let sx = 0, sy = 0, sw = tplImg.naturalWidth, sh = tplImg.naturalHeight;
+                if (ir > br) {
+                    sw = sh * br;
+                    sx = (tplImg.naturalWidth - sw) * b.posX;
+                } else {
+                    sh = sw / br;
+                    sy = (tplImg.naturalHeight - sh) * b.posY;
+                }
+                g.drawImage(tplImg, sx, sy, sw, sh, b.x, b.y, b.bw, b.bh);
+            }
+            g.restore();
+        }
+        if (overlayImg) g.drawImage(overlayImg, 0, 0, outW, outH);
+
+        const fileName = `inner-world-meme-${String(at || Date.now()).replace(/[^0-9a-z_-]/gi, '')}.jpg`;
+        const blob = await new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Пустой JPG'))), 'image/jpeg', 0.95));
+        const onTouchMobile = isPhone()
+            || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '')
+            || (/Macintosh/i.test(navigator.userAgent || '') && (navigator.maxTouchPoints || 0) > 1);
+
+        if (onTouchMobile) {
+            if (window.isSecureContext && typeof File === 'function' && typeof navigator.canShare === 'function' && typeof navigator.share === 'function') {
+                const file = new File([blob], fileName, { type: 'image/jpeg' });
+                if (navigator.canShare({ files: [file] })) {
+                    try {
+                        await navigator.share({ files: [file] });
+                        return;
+                    } catch (shareErr) {
+                        if (shareErr && shareErr.name === 'AbortError') return;
+                    }
+                }
+            }
+            const jpgDataUrl = canvas.toDataURL('image/jpeg', 0.95);
+            const res = await iwDialog({
+                title: 'Сохранить мем в галерею',
+                html: `<div class="iw-meme-save-sheet"><img class="iw-meme-save-preview" src="${jpgDataUrl}" alt="Мем"><p class="iw-meme-save-hint">Зажми картинку пальцем и выбери <b>«Сохранить в Фото»</b> — так мем сразу попадёт в галерею, а не в «Файлы».</p></div>`,
+                buttons: [
+                    { text: 'Готово', value: 'ok', kind: 'main' },
+                    { text: 'Скачать файлом (.jpg)', value: 'file' },
+                ],
+            });
+            if (res === 'file') {
+                triggerBlobDownload(blob, fileName);
+                notice('Мем скачан в JPG');
+            }
+            return;
+        }
+        triggerBlobDownload(blob, fileName);
+        notice('Мем сохранён в JPG');
     } catch (e) {
-        console.warn('[Внутренний мир] экспорт мема PNG', e);
-        notice('Не получилось сохранить мем в PNG');
+        console.warn('[Внутренний мир] экспорт мема JPG', e);
+        notice('Не получилось сохранить мем в JPG');
     } finally {
         delete memeEl.dataset.iwSaving;
         if (btn) {
@@ -4804,8 +5094,8 @@ function takeAchievement(raw, messageId, state = null) {
     showEvent({ type: 'achievement', who: 'Витрина', text: added.title, desc: added.desc, icon: added.icon, tier: added.tier, kind: added.kind, points: achPts }, 600);
 }
 
-function safeClockView() {
-    try { return clockView(); } catch (e) { console.warn('[Внутренний мир] часы', e); return null; }
+function safeClockView(preState = null) {
+    try { return clockView(preState); } catch (e) { console.warn('[Внутренний мир] часы', e); return null; }
 }
 
 // ---------- Инфоблок внутри чата ----------
@@ -5007,8 +5297,14 @@ function getSharedUiSheet() {
     if (sharedUiSheetPromise || typeof CSSStyleSheet === 'undefined' || !('replace' in CSSStyleSheet.prototype)) return null;
     sharedUiSheetPromise = fetch(`${UI_CSS}?v=${VERSION}`).then(r => (r.ok ? r.text() : '')).then(css => {
         if (!css) return null;
+        const extBase = new URL('./', UI_CSS).href;
+        const absCss = css.replace(/url\(\s*(['"]?)(?!data:|https?:|\/\/|\/|#)([^'")]+)\1\s*\)/gi, (_, q, rel) => {
+            try { return `url(${q || '"'}${new URL(rel.trim(), extBase).href}${q || '"'})`; }
+            catch { return _; }
+        });
+        rawUiCssText = absCss;
         const sheet = new CSSStyleSheet();
-        return sheet.replace(css).then(() => {
+        return sheet.replace(absCss).then(() => {
             sharedUiSheet = sheet;
             for (const root of pendingInfobarRoots) {
                 try {
@@ -5262,10 +5558,11 @@ function syncFabWork() {
 }
 
 function renderAll() {
+    markPanelDirty();
     const fab = document.getElementById('iw_fab');
     if (fab) fab.classList.toggle('iw-noanim', settings().animations === false);
     syncFabWork();
-    renderPanelNow();
+    renderPanelNow({ force: true });
     try { renderDiagAll(); } catch (e) { console.warn('[Внутренний мир] теги', e); }
     try { renderInfobar(); } catch (e) { console.warn('[Внутренний мир] инфоблок', e); }
 }
@@ -5276,8 +5573,8 @@ async function openPanel() {
     panelEl().hidden = false;
     raiseLayer(true);
     flushLivePreview();
-    renderPanelNow();
-    fitPanel();
+    renderPanelNow({ force: false });
+    if (isPhone()) fitPanel();
 }
 
 // Телефон: дневник ровно по экрану. Таверна и темы иногда ставят transform на <html> или страница
@@ -7812,6 +8109,15 @@ async function onChatChanged() {
     renderAll();
 }
 
+function prewarmDiaryUi() {
+    try {
+        getSharedUiSheet();
+        ui();
+        panelEl();
+        loadFonts(currentTheme);
+    } catch { /* ленивая инициализация сработает при первом открытии */ }
+}
+
 function init() {
     logInfo('app', 'Расширение загружено', { version: VERSION, updated: UPDATED });
     const c = ctx();
@@ -7863,6 +8169,8 @@ function init() {
         if (v) smilePlay = { view: v.dataset.iwView, until: Date.now() + 3500 };
     }, { passive: true, capture: true });
     onChatChanged();
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(prewarmDiaryUi, { timeout: 1500 });
+    else setTimeout(prewarmDiaryUi, 180);
 }
 
 jQuery(() => {
