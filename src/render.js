@@ -1,5 +1,5 @@
 // Разметка дневника и всплывашек. Только строки — без обращений к таверне.
-import { buyBlock, dedupeSteps, settleMood, cleanKnown, purseOf, isHearsay, isDead, npcWeight, loveFor, loveToAttitude, moodletLeftLabel, WEIGHT_NAMES, WEIGHT_TURNS, eventTitle, eventText, signed, shownAliases, SHOWN_MOODLETS, FACE_NAMES, guessFace, moodFaces, plural, genderOf, gw, declineName, prepO, prepS, PTYPES, PTYPE_GROUPS, ptypeGroup, TEMPERS, ZODIAC, bornText, CHEM_NAMES, ATTRACT_CATALOG, CHEM_SCORE, CHEM_NOW_NAMES, chemLevelOf, CONTEXT_OPTIONS, CATCHUP_OPTIONS, catchUpTokens, BUDGET_CAP_OPTIONS, RESPONSE_LENGTH_OPTIONS, MODULES, MODULE_NAMES, LIFE_FIELDS, COUNT_WORDS, relStatus, friendLevel, romanceLevel, seedRel, ORIENTS, orientName, MEME_PIC, rumorPlain as rumorPlainIb, EXTRA_MODULES, cleanArt, safeFace, shouldSkipLife, isKinPlatonically } from './core.js';
+import { buyBlock, dedupeSteps, settleMood, cleanKnown, purseOf, isHearsay, isDead, npcWeight, loveFor, loveToAttitude, moodletLeftLabel, WEIGHT_NAMES, WEIGHT_TURNS, eventTitle, eventText, signed, shownAliases, SHOWN_MOODLETS, FACE_NAMES, guessFace, moodFaces, plural, genderOf, gw, declineName, prepO, prepS, PTYPES, PTYPE_GROUPS, ptypeGroup, TEMPERS, ZODIAC, zodiacOn, bornText, CHEM_NAMES, ATTRACT_CATALOG, CHEM_SCORE, CHEM_NOW_NAMES, chemLevelOf, CONTEXT_OPTIONS, CATCHUP_OPTIONS, catchUpTokens, BUDGET_CAP_OPTIONS, RESPONSE_LENGTH_OPTIONS, MODULES, MODULE_NAMES, LIFE_FIELDS, COUNT_WORDS, relStatus, friendLevel, romanceLevel, seedRel, ORIENTS, orientName, MEME_PIC, rumorPlain as rumorPlainIb, EXTRA_MODULES, cleanArt, safeFace, shouldSkipLife, isKinPlatonically } from './core.js';
 import { ageNow, annivText } from './clock.js';
 import { themeLabels, themeFamily, EVENT_ICONS, BLOCK_ICONS, toastKicker, errorKicker, icon, pictIcon, smileHtml, faceIcon, currencyIcon, currencyWord, bimboNicks, setIconTheme, iconStyle, simsPlumbobSvg, icqThinkSvg } from './themes.js';
 import { npcBadge } from './npc-icons.js';
@@ -7,6 +7,20 @@ import { tokenPick } from './settings-ui.js';
 import { REL_THEMED } from './rel-themes.js';
 import { collectionOf, TIER_NAMES_RU, TIER_TITLES_RU, TIER_ACH_PTS, KEEPSAKE_HOW, ACH_FACES, ACH_ICON_MEANING, ACH_KINDS } from './showcase.js';
 import { SOUND_TEST_ITEMS } from './sound.js';
+import { MEME_TPL_SIZE, pickReactionTemplate, poseTemplateOf } from './meme-templates.js';
+
+const MEME_IMG_BASE = (() => {
+    try { return new URL('../img/memes/', import.meta.url).href; }
+    catch { return 'img/memes/'; }
+})();
+function tplArt(id, cls = '') {
+    const safeId = Object.hasOwn(MEME_TPL_SIZE, id) ? id : 'harold';
+    const [w, h] = MEME_TPL_SIZE[safeId] || [4, 3];
+    return `<span class="iw-mtpl-art${cls ? ' ' + cls : ''}" data-mtpl="${safeId}" style="--mtpl:url('${MEME_IMG_BASE}${safeId}.webp');--mtpl-ar:${w} / ${h}" aria-hidden="true"></span>`;
+}
+function tplCapPair(items, cls = '') {
+    return `<div class="iw-mtpl-caps${cls ? ' ' + cls : ''}">${items.map(it => `<div class="iw-mtpl-cap">${it.lbl ? `<small>${esc(it.lbl)}</small>` : ''}<span>${ce(it.text || '')}</span></div>`).join('')}</div>`;
+}
 
 // Всё, что стоит отдельной строкой или плашкой, — с заглавной буквы (модель пишет со строчной).
 function cap(v) {
@@ -639,8 +653,9 @@ function memeSceneData(m) {
     return { g, mood, pose, decor };
 }
 function memePic(m, drawing) {
-    const { g, mood, pose, decor } = memeSceneData(m);
-    return `<div class="iw-meme-pic iw-meme-scene iw-ms-${mood}${drawing ? ' iw-meme-drawing' : ''}" style="--mg1:${g[0]};--mg2:${g[1]}"><span class="iw-ms-bg" aria-hidden="true"></span><span class="iw-ms-decor" aria-hidden="true">${decor}</span><span class="iw-ms-stage" aria-hidden="true">${doodle(pose, 'iw-meme-doodle')}<i class="iw-ms-shadow"></i></span></div>`;
+    const { mood } = memeSceneOf(m);
+    const tplId = pickReactionTemplate(m, mood);
+    return `<div class="iw-meme-pic iw-mtpl-pic iw-ms-${mood}${drawing ? ' iw-meme-drawing' : ''}">${tplArt(tplId)}</div>`;
 }
 const ALIGN = ['Законный добрый', 'Нейтральный добрый', 'Хаотичный добрый', 'Законный нейтральный', 'Истинно нейтральный', 'Хаотичный нейтральный', 'Законный злой', 'Нейтральный злой', 'Хаотичный злой'];
 const PAIR = { compare: ['', ''], expect: ['Ожидание', 'Реальность'], before: ['До', 'После'], started: ['Как начиналось', 'Как идёт'], plan: ['План', 'Реальность'], now: ['Тогда', 'Сейчас'] };
@@ -681,12 +696,9 @@ const D_POSE = {
     love: { eyes: 'heart', mouth: 'smile', arms: 'M30 34L14 40M30 34L46 40', extra: '<path d="M50 4l-2.6-2.6a1.6 1.6 0 0 1 2.6-1.8a1.6 1.6 0 0 1 2.6 1.8z" fill="#e8336a" stroke="none"/>' },
     cool: { eyes: 'shades', mouth: 'smirk', arms: 'M22 40L40 46M38 40L20 46M30 34L22 40M30 34L38 40' },
 };
+// ---------- Шаблоны-реакции вместо палочных человечков ----------
 export function doodle(pose, cls = '') {
-    const p = typeof pose === 'string' && Object.hasOwn(D_POSE, pose) ? D_POSE[pose] : D_POSE.stand;
-    const w = p.width || 3;
-    const body = p.bodyPath || 'M30 24V58';
-    const tilt = p.lean ? ` transform="rotate(${p.lean} 30 58)"` : '';
-    return `<svg class="iw-doodle ${cls}" viewBox="0 -4 60 96" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g${tilt}><circle cx="30" cy="14" r="10" ${p.head ? `fill="${p.head}"` : 'class="dd-f"'} stroke-width="2.6"/><g stroke-width="2">${D_EYES[p.eyes] || D_EYES.dot}${D_MOUTH[p.mouth] || D_MOUTH.flat}</g><path d="${body}"/><path d="${p.arms}"/><path d="${D_LEGS[p.legs || 'stand']}"/>${p.extra || ''}</g></svg>`;
+    return tplArt(poseTemplateOf(pose), `iw-mtpl-pose${cls ? ' ' + cls : ''}`);
 }
 // «Свой формат»: мем собран моделью из блоков
 function memeFree(m) {
@@ -715,17 +727,18 @@ export function memeBody(m, { drawing = false } = {}) {
     const L = m.lines || [];
     if (f === 'demotivator') return `<div class="iw-meme-demo">${memePic(m, drawing)}<div class="iw-md-title">${ce(m.title || m.top || '')}</div>${m.text || m.bottom ? `<div class="iw-md-sub">${ce(m.text || m.bottom)}</div>` : ''}</div>`;
     if (f === 'macro' || f === 'pov') {
-        const { g, mood, pose, decor } = memeSceneData(m);
+        const { mood } = memeSceneOf(m);
+        const tplId = pickReactionTemplate(m, mood);
         const topTxt = m.top || (f === 'pov' ? (m.text || m.title || '') : (m.title || (!m.bottom && !L.length ? m.text : '') || ''));
         const botTxt = m.bottom || (m.top || m.title ? (f === 'macro' ? (m.text || '') : '') : '');
         const fallbackBot = !topTxt && !botTxt && L.length ? L.map(l => l.text).join(' / ') : '';
-        return `<div class="iw-meme-macro iw-meme-scene iw-ms-${mood}${drawing ? ' iw-meme-drawing' : ''}" style="--mg1:${g[0]};--mg2:${g[1]}"><span class="iw-ms-bg" aria-hidden="true"></span><span class="iw-ms-decor" aria-hidden="true">${decor}</span>${topTxt || f === 'pov' ? `<div class="iw-mm-top">${ce(topTxt)}</div>` : ''}<div class="iw-mm-stage"><span class="iw-ms-stage" aria-hidden="true">${doodle(pose, 'iw-meme-doodle')}<i class="iw-ms-shadow"></i></span></div>${botTxt || fallbackBot ? `<div class="iw-mm-bot">${ce(botTxt || fallbackBot)}</div>` : ''}</div>`;
+        return `<div class="iw-meme-macro iw-mtpl-macro${drawing ? ' iw-meme-drawing' : ''}">${topTxt || f === 'pov' ? `<div class="iw-mm-top iw-mtpl-bar iw-mtpl-top">${ce(topTxt)}</div>` : ''}<div class="iw-mm-stage iw-mtpl-stage">${tplArt(tplId)}</div>${botTxt || fallbackBot ? `<div class="iw-mm-bot iw-mtpl-bar iw-mtpl-bot">${ce(botTxt || fallbackBot)}</div>` : ''}</div>`;
     }
     if (f === 'when' || f === 'reaction') return `<div class="iw-meme-when"><div class="iw-mw-cap">${ce(m.top || m.text || m.title || '')}</div>${memePic(m, drawing)}${m.bottom ? `<div class="iw-mw-cap iw-mw-bot">${ce(m.bottom)}</div>` : ''}</div>`;
     if (f === 'nature') return `<div class="iw-meme-nature">${memePic(m, drawing)}<div class="iw-mn-sub">${ce(m.text || m.top || m.title || '')}</div></div>`;
     if (f === 'trailer') return `<div class="iw-meme-trailer">${memePic(m, drawing)}<div class="iw-mt-voice">${ce(m.text || m.top || '')}</div>${m.title ? `<div class="iw-mt-name">${esc(m.title)}</div>` : ''}<div class="iw-mt-soon">Скоро в кино</div></div>`;
     if (f === 'quote') return `<div class="iw-meme-quote">${memePic(m, drawing)}<div class="iw-mq-box"><div class="iw-mq-text">«${esc(String(m.text || m.top || m.title || '').replace(/^[«"]|[»"]$/g, ''))}»</div>${m.who ? `<div class="iw-mq-who">— ${esc(m.who)}</div>` : ''}</div></div>`;
-    if (f === 'compare') return `<div class="iw-meme-cmp">${L.slice(0, 2).map((l, i) => `<div class="iw-mc-row iw-mc-${i ? 'yes' : 'no'}"><span class="iw-mc-ico" aria-hidden="true">${i ? '😎👉' : '🙅‍♂️'}</span><span>${ce(l.text)}</span></div>`).join('')}</div>`;
+    if (f === 'compare') return `<div class="iw-mtpl-split iw-mtpl-drake">${L.slice(0, 2).map((l, i) => `<div class="iw-mtpl-srow">${tplArt(i ? 'drake-2' : 'drake-1', 'iw-mtpl-thumb')}<div class="iw-mtpl-stxt">${ce(l.text)}</div></div>`).join('')}</div>`;
     if (Object.hasOwn(PAIR, f)) return `<div class="iw-meme-exp iw-mx-${f}">${L.slice(0, 2).map((l, i) => `<div class="iw-me-col iw-me-${i ? 'real' : 'exp'}"><b>${esc(l.who && f !== 'expect' && l.who.length < 24 ? l.who : PAIR[f][i])}</b><span class="iw-me-emo" aria-hidden="true">${PAIR_EMO[f][i]}</span><span>${ce(stripLbl(l.text, PAIR[f]))}</span></div>`).join('')}</div>`;
     if (f === 'see') return `<div class="iw-meme-see">${m.title ? `<div class="iw-msee-title">${ce(m.title)}</div>` : ''}<div class="iw-msee-grid">${L.slice(0, 4).map((l, i) => `<div class="iw-msee-cell iw-msee-${i}"><b>${esc(l.who || '')}</b><span>${ce(l.text)}</span></div>`).join('')}</div></div>`;
     if (['nobody', 'me', 'doctor', 'mom', 'therapist', 'interview', 'translator', 'friend', 'teacher', 'boss', 'grandma', 'inner', 'faq'].includes(f)) return `<div class="iw-meme-lines iw-ml-${f}">${m.title ? `<div class="iw-ml-title">${ce(m.title)}</div>` : ''}${L.map(l => `<div class="iw-ml-row"><b>${esc(l.who || '')}:</b>${l.text ? ` <span>${ce(l.text)}</span>` : ''}</div>`).join('')}</div>`;
@@ -746,7 +759,7 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'battery') { const v = pct(m.score ?? 12); return `<div class="iw-meme-battery"><div class="iw-mbat-title">${ce(m.title || 'Заряд')}</div><div class="iw-mbat-cell${v <= 20 ? ' iw-mbat-low' : ''}"><i style="width:${v}%"></i><b>${v}%</b></div>${m.bottom || m.text ? `<div class="iw-mbat-cap">${ce(m.bottom || m.text)}</div>` : ''}</div>`; }
     if (f === 'timeline' || f === 'forecast') return `<div class="iw-meme-timeline iw-mtl-${f}">${m.title ? `<div class="iw-mtl-title">${ce(m.title)}</div>` : ''}${L.map(l => `<div class="iw-mtl-row"><b>${esc(l.who || '')}</b><span>${ce(l.text)}</span></div>`).join('')}</div>`;
     if (f === 'manual') return memeList(m, L, 'manual', (l, i) => `${i + 1}`);
-    if (f === 'menu') return `<div class="iw-meme-receipt iw-mr-menu">${m.title ? `<div class="iw-mr-title">${ce(noWidow(m.title))}</div>` : ''}${L.map(l => `<div class="iw-mr-row"><span>${ce(noWidow(l.text))}</span><i aria-hidden="true"></i><b>${esc(noWidow(l.who || ''))}</b></div>`).join('')}${m.bottom ? `<div class="iw-mr-total">${ce(noWidow(m.bottom))}</div>` : ''}</div>`;
+    if (f === 'menu') return `<div class="iw-meme-receipt iw-mr-menu">${m.title ? `<div class="iw-mr-title">${ce(noWidow(m.title))}</div>` : ''}${L.map(l => `<div class="iw-mr-row"><span>${ce(noWidow(l.text))}</span><i aria-hidden="true"></i><b>${esc(noWidow(l.who || ''))}</b></div>`).join('')}${receiptTotalHtml(m.bottom, f)}</div>`;
     if (f === 'top') return memeList(m, L, 'top', (l, i) => `${i + 1}.`);
     if (f === 'redflags') return memeList(m, L, 'red', '🚩');
     if (f === 'greenflags') return memeList(m, L, 'green', '💚');
@@ -757,7 +770,7 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'starter') return `<div class="iw-meme-doc iw-mdoc-starter"><div class="iw-mdoc-title">${ce(m.title || 'Стартовый набор')}</div><div class="iw-mst-grid">${L.map(l => `<div class="iw-mst-item">${l.who && l.who.length <= 6 ? `<i aria-hidden="true">${esc(l.who)}</i>` : ''}<span>${ce(l.text)}</span></div>`).join('')}</div></div>`;
     if (f === 'recipe') return `<div class="iw-meme-doc iw-mdoc-recipe"><div class="iw-mdoc-title">${ce(m.title || 'Рецепт')}</div><ul class="iw-mdoc-list">${L.map(l => `<li><i>${esc(l.who || '•')}</i><span>${ce(l.text)}</span></li>`).join('')}</ul>${m.bottom ? `<div class="iw-mdoc-foot">${ce(m.bottom)}</div>` : ''}</div>`;
     if (f === 'patch') return `<div class="iw-meme-doc iw-mdoc-patch"><div class="iw-mdoc-title">${ce(m.title || 'Список изменений')}</div><ul class="iw-mdoc-list">${L.map(l => { const w = String(l.who || '+'); const k = /^[−-]/.test(w) ? 'del' : (/^\+/.test(w) ? 'add' : 'fix'); return `<li class="iw-mp-${k}"><i>${esc(w.slice(0, 8))}</i><span>${ce(l.text)}</span></li>`; }).join('')}</ul></div>`;
-    if (f === 'receipt' || f === 'priceless') return `<div class="iw-meme-receipt iw-mr-${f}">${m.title ? `<div class="iw-mr-title">${esc(noWidow(m.title))}</div>` : ''}${L.map(l => `<div class="iw-mr-row"><span>${ce(noWidow(l.text))}</span><b>${esc(noWidow(l.who || ''))}</b></div>`).join('')}${m.bottom ? `<div class="iw-mr-total">${ce(noWidow(m.bottom))}</div>` : ''}</div>`;
+    if (f === 'receipt' || f === 'priceless') return `<div class="iw-meme-receipt iw-mr-${f}">${m.title ? `<div class="iw-mr-title">${esc(noWidow(m.title))}</div>` : ''}${L.map(l => `<div class="iw-mr-row"><span>${ce(noWidow(l.text))}</span><b>${esc(noWidow(l.who || ''))}</b></div>`).join('')}${receiptTotalHtml(m.bottom, f)}</div>`;
     if (f === 'bingo') return `<div class="iw-meme-bingo">${m.title ? `<div class="iw-mbg-title">${ce(m.title)}</div>` : ''}<div class="iw-mbg-grid">${L.slice(0, 9).map((l, i) => `<div class="iw-mbg-c${l.val ? ' iw-mbg-on' : ''}">${i === 4 && !l.text ? 'СВОБОДНО' : ce(l.text)}</div>`).join('')}</div></div>`;
     if (f === 'align') return `<div class="iw-meme-align">${m.title ? `<div class="iw-mal-title">${ce(m.title)}</div>` : ''}<div class="iw-mal-grid">${L.slice(0, 9).map((l, i) => `<div class="iw-mal-c iw-mal-${i}"><b>${ALIGN[i]}</b><span>${ce(l.text)}</span></div>`).join('')}</div></div>`;
     if (f === 'tier') return `<div class="iw-meme-tier">${m.title ? `<div class="iw-mti-title">${ce(m.title)}</div>` : ''}${L.map((l, i) => `<div class="iw-mti-row"><b class="iw-mti-${esc(String(l.who || 'SABCDF'[i] || 'F').charAt(0).toUpperCase())}">${esc(String(l.who || 'SABCDF'[i] || 'F').slice(0, 3))}</b><span>${ce(l.text)}</span></div>`).join('')}</div>`;
@@ -777,15 +790,15 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'card') return `<div class="iw-meme-card"><div class="iw-mcd-head"><span aria-hidden="true">🪪</span><b>${ce(m.title || 'Паспорт')}</b></div>${L.map(l => `<div class="iw-mcd-row"><small>${esc(l.who || '')}</small><span>${ce(l.text)}</span></div>`).join('')}</div>`;
     if (f === 'dictionary') return `<div class="iw-meme-dict"><b>${esc(m.title || m.top || '')}</b>${m.who ? ` <i>${esc(m.who)}</i>` : ''}<p>${ce(m.text || '')}</p>${m.bottom ? `<p class="iw-mdc-ex">${ce(m.bottom)}</p>` : ''}</div>`;
     if (f === 'formula') return `<div class="iw-meme-formula">${L.map(l => `<span>${ce(l.text)}</span>`).join('<i>+</i>')}<i>=</i><b>${ce(m.bottom || m.text || '?')}</b></div>`;
-    if (f === 'brain') return `<div class="iw-meme-brain">${L.map((l, i) => `<div class="iw-mb-row iw-mb-${Math.min(i, 3)}"><span>${ce(l.text)}</span><i aria-hidden="true">${['🧠', '🧠✨', '🌟🧠🌟', '🌌'][Math.min(i, 3)]}</i></div>`).join('')}</div>`;
-    if (f === 'buttons') return `<div class="iw-meme-btns"><div class="iw-mbt-row">${L.slice(0, 2).map(l => `<span class="iw-mbt">${ce(l.text)}</span>`).join('')}</div><div class="iw-mbt-who"><span aria-hidden="true">😰</span>${m.who ? `<b>${esc(m.who)}</b>` : ''}</div></div>`;
+    if (f === 'brain') return `<div class="iw-mtpl-split iw-mtpl-brain">${L.slice(0, 4).map((l, i) => `<div class="iw-mtpl-srow iw-mtpl-srev"><div class="iw-mtpl-stxt">${ce(l.text)}</div>${tplArt(`gb-${Math.min(i + 1, 4)}`, 'iw-mtpl-thumb')}</div>`).join('')}</div>`;
+    if (f === 'buttons') return `<div class="iw-mtpl-card iw-mtpl-buttons"><div class="iw-mbt-row">${L.slice(0, 2).map(l => `<span class="iw-mbt">${ce(l.text)}</span>`).join('')}</div>${tplArt('ds')}${m.who ? `<div class="iw-mtpl-foot">${ce(m.who)}</div>` : ''}</div>`;
     if (f === 'tweet') return `<div class="iw-rumor-post iw-meme-tweet"><div class="iw-rp-head"><span class="iw-rp-ava" aria-hidden="true">${esc(String(m.who || m.source || '?').replace(/^@/, '').charAt(0).toUpperCase())}</span><span class="iw-rp-names"><b>${esc(m.who || m.source || 'аноним')}</b>${m.source && m.source !== m.who ? `<span>${esc(m.source)}</span>` : ''}</span></div><div class="iw-rp-text">${tagged(m.text || '')}</div>${m.likes || m.reposts ? `<div class="iw-rp-foot">${m.reposts ? `<span>${icon('rotate')}${shortNum(m.reposts)}</span>` : ''}${m.likes ? `<span>${icon('heart')}${shortNum(m.likes)}</span>` : ''}</div>` : ''}</div>`;
     // ----- нарисованные форматы -----
     const pick = (i, d) => (L[i] && L[i].text) || d;
-    if (f === 'stick') return `<div class="iw-meme-stick">${m.title ? `<div class="iw-mst-title">${ce(m.title)}</div>` : ''}<div class="iw-mst-row iw-mst-n${Math.min(L.length, 4)}">${L.slice(0, 4).map(l => `<div class="iw-mst-cell"><div class="iw-mst-say">${ce(l.text)}</div>${doodle(l.pose || 'stand')}${l.who ? `<small>${esc(l.who)}</small>` : ''}</div>`).join('')}</div></div>`;
-    if (f === 'bellcurve') return `<div class="iw-meme-bell"><svg class="iw-mbl-curve" viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true"><path d="M0 108 C70 108 90 6 150 6 S230 108 300 108" fill="#dfe9ff" stroke="#2b3a67" stroke-width="2"/><path d="M75 108V60M225 108V60" stroke="#2b3a67" stroke-dasharray="4 4"/></svg><div class="iw-mbl-row">${[0, 1, 2].map(i => `<div class="iw-mbl-c iw-mbl-${i}">${doodle(['happy', 'cry', 'cool'][i])}<div class="iw-mbl-say">${ce(pick(i, ''))}</div><small>${esc((L[i] && L[i].who) || ['IQ 55', 'IQ 100', 'IQ 145'][i])}</small></div>`).join('')}</div></div>`;
-    if (f === 'trolley') return `<div class="iw-meme-trolley">${m.title ? `<div class="iw-mtr-title">${ce(m.title)}</div>` : ''}<div class="iw-mtr-fork"><svg viewBox="0 0 170 110" aria-hidden="true"><path d="M8 55H88L164 20M88 55L164 90" stroke="#555" stroke-width="5" fill="none"/><path d="M8 61H86M92 61L164 96M92 49L164 14" stroke="#999" stroke-width="2" fill="none"/><rect x="16" y="39" width="34" height="18" rx="3" fill="#c0392b"/><circle cx="24" cy="59" r="4" fill="#333"/><circle cx="42" cy="59" r="4" fill="#333"/><path d="M82 35l12 20" stroke="#333" stroke-width="3"/><circle cx="82" cy="33" r="4" fill="#e74c3c"/></svg><div class="iw-mtr-tracks"><div class="iw-mtr-up">${ce(pick(0, ''))}</div><div class="iw-mtr-down">${ce(pick(1, ''))}</div></div></div>${m.who ? `<div class="iw-mtr-who">${doodle('think')}<span>${ce(m.who)}</span></div>` : ''}</div>`;
-    if (f === 'exit') return `<div class="iw-meme-exit"><div class="iw-mex-sign"><span class="iw-mex-l">${ce(pick(0, 'прямо'))}<i>↑</i></span><span class="iw-mex-r">${ce(pick(1, 'съезд'))}<i>↗</i></span></div><svg viewBox="0 0 300 110" aria-hidden="true"><path d="M60 110L120 0M240 110L180 0" stroke="#fff" stroke-width="3"/><path d="M150 110V0" stroke="#ffd400" stroke-width="3" stroke-dasharray="12 10"/><path d="M220 110Q230 50 300 30" stroke="#fff" stroke-width="3" fill="none"/><g transform="translate(180 64) rotate(-28)"><rect x="-16" y="-9" width="32" height="18" rx="5" fill="#d33"/><rect x="-6" y="-7" width="12" height="14" rx="2" fill="#bfe3ff"/></g><path d="M172 92q8 -6 14 -2" stroke="#999" stroke-width="2" fill="none"/></svg>${m.who ? `<div class="iw-mex-car">${ce(m.who)}</div>` : ''}</div>`;
+    if (f === 'stick') return `<div class="iw-meme-stick">${m.title ? `<div class="iw-mst-title">${ce(m.title)}</div>` : ''}<div class="iw-mst-row iw-mst-n${Math.min(L.length, 4)}">${L.slice(0, 4).map((l, i) => `<div class="iw-mst-cell"><div class="iw-mst-say">${ce(l.text)}</div>${tplArt(poseTemplateOf(l.pose || 'stand', (Number(m.at) || 0) + i), 'iw-mtpl-cellart')}${l.who ? `<small>${esc(l.who)}</small>` : ''}</div>`).join('')}</div></div>`;
+    if (f === 'bellcurve') return `<div class="iw-mtpl-card iw-mtpl-midwit">${m.title ? `<div class="iw-mtpl-head">${ce(m.title)}</div>` : ''}${tplArt('midwit')}${tplCapPair([0, 1, 2].map(i => ({ lbl: (L[i] && L[i].who) || ['IQ 55', 'IQ 100', 'IQ 145'][i], text: pick(i, '') })), 'iw-mtpl-caps3')}</div>`;
+    if (f === 'trolley') return `<div class="iw-meme-trolley">${m.title ? `<div class="iw-mtr-title">${ce(m.title)}</div>` : ''}<div class="iw-mtr-fork"><svg viewBox="0 0 170 110" aria-hidden="true"><path d="M8 55H88L164 20M88 55L164 90" stroke="#555" stroke-width="5" fill="none"/><path d="M8 61H86M92 61L164 96M92 49L164 14" stroke="#999" stroke-width="2" fill="none"/><rect x="16" y="39" width="34" height="18" rx="3" fill="#c0392b"/><circle cx="24" cy="59" r="4" fill="#333"/><circle cx="42" cy="59" r="4" fill="#333"/><path d="M82 35l12 20" stroke="#333" stroke-width="3"/><circle cx="82" cy="33" r="4" fill="#e74c3c"/></svg><div class="iw-mtr-tracks"><div class="iw-mtr-up">${ce(pick(0, ''))}</div><div class="iw-mtr-down">${ce(pick(1, ''))}</div></div></div>${m.who ? `<div class="iw-mtr-who"><span><b>У рычага:</b> ${ce(m.who)}</span></div>` : ''}</div>`;
+    if (f === 'exit') return `<div class="iw-mtpl-card iw-mtpl-exit"><div class="iw-mex-sign"><span class="iw-mex-l">${ce(pick(0, 'прямо'))}<i>↑</i></span><span class="iw-mex-r">${ce(pick(1, 'съезд'))}<i>↗</i></span></div>${tplArt('exit')}${m.who ? `<div class="iw-mex-car">${ce(m.who)}</div>` : ''}</div>`;
     if (f === 'pie') {
         const valOf = l => (Number.isFinite(l && l.val) ? l.val : Math.round(100 / L.length));
         const tot = L.slice(0, 5).reduce((a, l) => a + valOf(l), 0) || 100;
@@ -799,7 +812,17 @@ export function memeBody(m, { drawing = false } = {}) {
         const pts = L.slice(0, 5); const n = pts.length;
         const xy = pts.map((l, i) => [20 + i * (260 / Math.max(1, n - 1)), 100 - (Number.isFinite(l.val) ? l.val : 50) * 0.85]);
         const up = n > 1 && xy[n - 1][1] < xy[0][1];
-        return `<div class="iw-meme-graph">${m.title ? `<div class="iw-mgr-title">${ce(m.title)}</div>` : ''}<svg viewBox="0 0 300 120" aria-hidden="true"><path d="M14 4V106H296" stroke="#888" stroke-width="2" fill="none"/><polyline points="${xy.map(p => p.join(',')).join(' ')}" fill="none" stroke="${up ? '#1db954' : '#e63946'}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>${xy.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="4.5" fill="#fff" stroke="${up ? '#1db954' : '#e63946'}" stroke-width="2.5"/>`).join('')}</svg><div class="iw-mgr-labels" style="--n:${n}">${pts.map(l => `<span>${ce(l.text)}</span>`).join('')}</div>${m.who ? `<div class="iw-mgr-axis">${ce(m.who)}</div>` : ''}</div>`;
+        const col = up ? '#1db954' : '#e63946';
+        const compactAxis = n <= 3 && pts.every(l => {
+            const s = String((l && l.text) || '').trim();
+            return s.length <= 14 && s.split(/\s+/).every(w => w.length <= 9);
+        });
+        const vb = compactAxis ? '0 0 300 120' : '0 0 300 128';
+        const ticks = compactAxis ? '' : xy.map((p, i) => `<text x="${p[0]}" y="122" text-anchor="middle" font-size="10.5" font-weight="800" fill="#555">${i + 1}</text>`).join('');
+        const labels = compactAxis
+            ? `<div class="iw-mgr-labels" style="--n:${n}">${pts.map(l => `<span>${ce(l.text)}</span>`).join('')}</div>`
+            : `<ol class="iw-mgr-legend">${pts.map((l, i) => `<li><b>${i + 1}</b><span>${ce(noWidow(l.text))}</span></li>`).join('')}</ol>`;
+        return `<div class="iw-meme-graph">${m.title ? `<div class="iw-mgr-title">${ce(m.title)}</div>` : ''}<svg viewBox="${vb}" aria-hidden="true"><path d="M14 4V106H296" stroke="#888" stroke-width="2" fill="none"/><polyline points="${xy.map(p => p.join(',')).join(' ')}" fill="none" stroke="${col}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>${xy.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="4.5" fill="#fff" stroke="${col}" stroke-width="2.5"/>`).join('')}${ticks}</svg>${labels}${m.who ? `<div class="iw-mgr-axis">${ce(m.who)}</div>` : ''}</div>`;
     }
     if (f === 'captcha') return `<div class="iw-meme-captcha"><div class="iw-mcp-head">${ce(m.title || 'Выберите все изображения')}<small>Если их нет, нажмите «Пропустить»</small></div><div class="iw-mcp-grid">${L.slice(0, 9).map((l, i) => `<span class="iw-mcp-cell${l.val ? ' iw-on' : ''}"><em aria-hidden="true">${esc([...(m.emoji || '')][i % Math.max(1, [...(m.emoji || '')].length)] || '▦')}</em>${ce(l.text)}</span>`).join('')}</div><div class="iw-mcp-foot"><span>↻ 🎧 ⓘ</span><b>ПОДТВЕРДИТЬ</b></div></div>`;
     if (f === 'rpg') return `<div class="iw-meme-rpg"><div class="iw-mrp-box"><span class="iw-mrp-ava" aria-hidden="true">${esc(m.emoji || '🙂')}</span><div><b>${esc(m.who || '???')}</b><p>${ce(m.text || '')}</p></div></div>${L.length ? `<ul class="iw-mrp-opts">${L.slice(0, 3).map((l, i) => `<li>${i === 0 ? '▶ ' : '  '}${ce(l.text)}</li>`).join('')}</ul>` : ''}</div>`;
@@ -807,15 +830,15 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'tombstone') return `<div class="iw-meme-grave"><div class="iw-mgv-stone"><span class="iw-mgv-rip">R.I.P.</span><b>${ce(m.title || m.top || '')}</b>${m.text ? `<small>${ce(m.text)}</small>` : ''}</div><div class="iw-mgv-grass" aria-hidden="true"></div></div>`;
     if (f === 'tearoff') return `<div class="iw-meme-tear"><div class="iw-mte-sheet"><b>${ce(m.title || 'ОБЪЯВЛЕНИЕ')}</b><p>${ce(m.text || '')}</p></div><div class="iw-mte-tabs">${L.slice(0, 6).map((l, i) => `<span class="${i === 1 ? 'iw-gone' : ''}">${esc(l.text)}</span>`).join('')}</div></div>`;
     if (f === 'homework') return `<div class="iw-meme-hw"><div class="iw-mhw-task"><b>${ce(m.title || 'Задача №1')}</b> ${ce(m.text || '')}</div>${m.bottom ? `<div class="iw-mhw-ans"><span>Решение:</span> ${ce(m.bottom)}</div>` : ''}${m.who ? `<span class="iw-mhw-mark">${esc(m.who)}</span>` : ''}</div>`;
-    if (f === 'mock') { const mk = String(m.text || m.top || '').split('').map((c, i) => (i % 2 ? c.toLocaleUpperCase('ru') : c.toLocaleLowerCase('ru'))).join(''); return `<div class="iw-meme-mock"><div class="iw-mmk-said"><b>${esc(m.who || 'Он')}:</b> ${ce(m.top || '')}</div><div class="iw-mmk-row">${doodle('smug')}<div class="iw-mmk-text">${esc(mk)}</div></div></div>`; }
-    if (f === 'isthis') return `<div class="iw-meme-isthis"><div class="iw-mis-pic"><span class="iw-mis-me">${doodle('point', 'iw-mis-guy')}${m.who ? `<span class="iw-mis-who">${ce(m.who)}</span>` : ''}</span><span class="iw-mis-obj">${ce(m.top || '')}</span></div><div class="iw-mis-q">${ce(m.text || 'Это что, мем?')}</div></div>`;
-    if (f === 'shrug') return `<div class="iw-meme-shrug">${m.top ? `<div class="iw-msh-top">${ce(m.top)}</div>` : ''}<div class="iw-msh-row">${doodle('shrug')}<div class="iw-msh-text">${ce(m.text || '')}<span aria-hidden="true">¯\\_(ツ)_/¯</span></div></div></div>`;
-    if (f === 'facepalm') return `<div class="iw-meme-facepalm">${doodle('facepalm')}<div class="iw-mfp-text"><span>${ce(m.top || m.text || '')}</span>${m.who ? `<small>— ${esc(m.who)}</small>` : ''}</div></div>`;
-    if (f === 'buff') return `<div class="iw-meme-buff"><div class="iw-mbf-c">${doodle('buff')}<b>${esc((L[0] && L[0].who) || 'Тогда')}</b><span>${ce(pick(0, ''))}</span></div><div class="iw-mbf-c">${doodle('weak')}<b>${esc((L[1] && L[1].who) || 'Сейчас')}</b><span>${ce(pick(1, ''))}</span></div></div>`;
+    if (f === 'mock') { const mk = String(m.text || m.top || '').split('').map((c, i) => (i % 2 ? c.toLocaleUpperCase('ru') : c.toLocaleLowerCase('ru'))).join(''); return `<div class="iw-mtpl-card iw-mtpl-mock">${m.top ? `<div class="iw-mtpl-head"><b>${esc(m.who || 'Он')}:</b> ${ce(m.top)}</div>` : ''}${tplArt('spongebob')}<div class="iw-mtpl-bar iw-mtpl-bot">${esc(mk)}</div></div>`; }
+    if (f === 'isthis') return `<div class="iw-mtpl-card iw-mtpl-pigeon"><div class="iw-mtpl-tags">${m.who ? `<span><b>Кто:</b> ${ce(m.who)}</span>` : ''}${m.top ? `<span><b>Бабочка:</b> ${ce(m.top)}</span>` : ''}</div>${tplArt('pigeon')}<div class="iw-mtpl-subyellow">${ce(m.text || 'Это что, мем?')}</div></div>`;
+    if (f === 'shrug') return `<div class="iw-mtpl-card iw-mtpl-shrug">${m.top ? `<div class="iw-mtpl-head">${ce(m.top)}</div>` : ''}${tplArt((Math.abs(Number(m.at) || 0) % 2) ? 'persian' : 'khaby-lame')}${m.text ? `<div class="iw-mtpl-bar iw-mtpl-bot">${ce(m.text)}</div>` : ''}</div>`;
+    if (f === 'facepalm') return `<div class="iw-mtpl-card iw-mtpl-facepalm">${m.top || m.text ? `<div class="iw-mtpl-head">${ce(m.top || m.text)}</div>` : ''}${tplArt('facepalm')}${m.who ? `<div class="iw-mtpl-foot">— ${esc(m.who)}</div>` : ''}</div>`;
+    if (f === 'buff') return `<div class="iw-mtpl-card iw-mtpl-buff">${tplArt('buff-doge')}${tplCapPair([{ lbl: (L[0] && L[0].who) || 'Тогда', text: pick(0, '') }, { lbl: (L[1] && L[1].who) || 'Сейчас', text: pick(1, '') }], 'iw-mtpl-caps2')}</div>`;
     if (f === 'map') return `<div class="iw-meme-map">${m.title ? `<div class="iw-mmp-title">${ce(m.title)}</div>` : ''}<div class="iw-mmp-land iw-mmp-n${Math.min(L.length, 6)}">${L.slice(0, 6).map((l, i) => `<span class="iw-mmp-r iw-mmp-r${i}">${ce(l.text)}</span>`).join('')}</div></div>`;
     if (f === 'week') return `<div class="iw-meme-week">${m.title ? `<div class="iw-mwk-title">${ce(m.title)}</div>` : ''}<ul>${L.slice(0, 7).map((l, i, a) => `<li class="${i === a.length - 1 ? 'iw-last' : ''}"><b>${esc(l.who || ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'][i])}</b><span>${ce(l.text)}</span></li>`).join('')}</ul></div>`;
-    if (f === 'wikihow') return `<div class="iw-meme-how"><div class="iw-mhow-title">${ce(m.title || 'Как сделать всё за 3 шага')}</div><div class="iw-mhow-steps">${L.slice(0, 3).map((l, i) => `<div class="iw-mhow-step"><div class="iw-mhow-pic">${doodle(l.pose || ['stand', 'think', 'happy'][i])}</div><b>${i + 1}</b><span>${ce(l.text)}</span></div>`).join('')}</div></div>`;
-    if (f === 'scroll') return `<div class="iw-meme-scroll"><div class="iw-msc-row">${doodle('read')}<div class="iw-msc-paper">${ce(m.text || '')}</div></div><div class="iw-msc-row iw-msc-2">${doodle('rage')}<span>${esc(m.who || '')}</span></div></div>`;
+    if (f === 'wikihow') return `<div class="iw-meme-how"><div class="iw-mhow-title">${ce(m.title || 'Как сделать всё за 3 шага')}</div><div class="iw-mhow-steps">${L.slice(0, 3).map((l, i) => `<div class="iw-mhow-step"><div class="iw-mhow-pic">${tplArt(poseTemplateOf(l.pose || ['stand', 'think', 'happy'][i], (Number(m.at) || 0) + i), 'iw-mtpl-cellart')}</div><b>${i + 1}</b><span>${ce(l.text)}</span></div>`).join('')}</div></div>`;
+    if (f === 'scroll') return `<div class="iw-mtpl-card iw-mtpl-scroll">${tplArt('scroll')}<div class="iw-mtpl-scrollnote"><b>Свиток истины:</b> «${ce(m.text || '')}»${m.who ? ` <small>— ${esc(m.who)}</small>` : ''}</div></div>`;
     if (f === 'dating') return `<div class="iw-meme-dating"><div class="iw-mdt-photo" aria-hidden="true">${esc(m.emoji || '🙂')}</div><div class="iw-mdt-info"><b>${esc(m.who || 'Кто-то, 27')}</b><span>${ce(m.text || '')}</span>${L.length ? `<div class="iw-mdt-tags">${L.slice(0, 4).map(l => `<i>${esc(l.text)}</i>`).join('')}</div>` : ''}</div><div class="iw-mdt-btns" aria-hidden="true"><span>✕</span><span>★</span><span>♥</span></div></div>`;
     if (f === 'sale') { const sc = Math.max(1, Math.min(5, Math.round(Number(m.score) || 4))); return `<div class="iw-meme-sale"><div class="iw-msl-pic" aria-hidden="true">${esc(m.emoji || '📦')}</div><div class="iw-msl-info"><b class="iw-msl-price">${esc(m.who || '999 ₽')}</b><span class="iw-msl-name">${ce(m.title || '')}</span><span class="iw-msl-stars">${'★'.repeat(sc)}${'☆'.repeat(5 - sc)} <small>${L.length || 12} ${plural(L.length || 12, 'отзыв', 'отзыва', 'отзывов')}</small></span>${m.text ? `<p>${ce(m.text)}</p>` : ''}${L.length ? L.slice(0, 2).map(l => `<q>${ce(l.text)}</q>`).join('') : ''}<span class="iw-msl-buy">В корзину</span></div></div>`; }
     if (f === 'playlist') return `<div class="iw-meme-playlist"><div class="iw-mpl-head"><span class="iw-mpl-cover" aria-hidden="true">${esc(m.emoji || '♫')}</span><div><small>ПЛЕЙЛИСТ</small><b>${ce(m.title || 'Без названия')}</b></div></div><ol>${L.slice(0, 6).map((l, i) => `<li><span>${ce(l.text)}</span><small>${esc(l.who || '')}</small><i>${2 + (i * 7) % 3}:${String(10 + (i * 23) % 49).padStart(2, '0')}</i></li>`).join('')}</ol></div>`;
@@ -825,8 +848,8 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'bebill') return `<div class="iw-meme-bebill"><span class="iw-mbb-fig" aria-hidden="true"><svg viewBox="0 0 40 80" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round"><circle cx="20" cy="12" r="8"/><path d="M20 20v30M20 28L8 40M20 28l12 12M20 50L10 74M20 50l10 24"/><path d="M14 4h12l-2-4h-8z" fill="#111"/></svg></span><div class="iw-mbb-text"><b>${ce(m.title || 'Это он.')}</b>${L.map(l => `<span>${ce(l.text)}</span>`).join('')}${m.bottom ? `<b>${ce(m.bottom)}</b>` : ''}</div></div>`;
     if (f === 'nothing' || f === 'likeif') return `<div class="iw-meme-vkpic iw-mvp-${f}"><div class="iw-mvp-cap">${ce(m.top || m.text || m.title || '')}</div>${memePic(m, drawing)}${m.bottom ? `<div class="iw-mvp-cap iw-mvp-bot">${ce(m.bottom)}</div>` : ''}${f === 'likeif' ? `<div class="iw-mvp-like" aria-hidden="true">♥ Мне нравится</div>` : ''}</div>`;
     if (f === 'meanwhile') {
-        const { g, mood, pose, decor } = memeSceneData(m);
-        return `<div class="iw-meme-meanwhile iw-meme-scene iw-ms-${mood}${drawing ? ' iw-meme-drawing' : ''}" style="--mg1:${g[0]};--mg2:${g[1]}"><span class="iw-ms-bg" aria-hidden="true"></span><span class="iw-ms-decor" aria-hidden="true">${decor}</span><div class="iw-mmw-top"><div class="iw-mmw-cap">${ce(m.top || m.title || 'Тем временем…')}</div></div><div class="iw-mm-stage"><span class="iw-ms-stage" aria-hidden="true">${doodle(pose, 'iw-meme-doodle')}<i class="iw-ms-shadow"></i></span></div>${m.bottom || m.text ? `<div class="iw-mmw-sub">${ce(m.bottom || m.text)}</div>` : ''}</div>`;
+        const { mood } = memeSceneOf(m);
+        return `<div class="iw-meme-meanwhile iw-mtpl-card${drawing ? ' iw-meme-drawing' : ''}">${m.top || m.title ? `<div class="iw-mmw-top iw-mtpl-head">${ce(m.top || m.title)}</div>` : ''}<div class="iw-mm-stage iw-mtpl-stage">${tplArt(pickReactionTemplate(m, mood))}</div>${m.bottom || m.text ? `<div class="iw-mmw-sub iw-mtpl-bar iw-mtpl-bot">${ce(m.bottom || m.text)}</div>` : ''}</div>`;
     }
     if (f === 'rarephoto') return `<div class="iw-meme-rare">${memePic(m, drawing)}<div class="iw-mra-cap">${ce(m.top || m.title || m.text || '')}</div>${m.bottom ? `<div class="iw-mra-sub">${ce(m.bottom)}</div>` : ''}</div>`;
     if (f === 'loveis') return `<div class="iw-meme-loveis"><div class="iw-mli-pic" aria-hidden="true">${esc(m.emoji || '👫')}</div><div class="iw-mli-text"><b>Love is…</b><span>${esc((t => t.charAt(0).toLowerCase() + t.slice(1))(String(m.text || m.top || m.title || '').replace(/^love is/i, '').replace(/^[\s….]+/, '')))}</span></div><span class="iw-mli-no" aria-hidden="true">№ ${String((Math.abs(Number(m.at) || 7) % 900) + 100)}</span></div>`;
@@ -918,7 +941,7 @@ export function memeBody(m, { drawing = false } = {}) {
     }
     if (f === 'subtitles') {
         const ccTxt = String(m.text || m.bottom || m.title || 'неловкое молчание').replace(/^\[|\]$/g, '');
-        return `<div class="iw-meme-subtitles"><div class="iw-msub-frame"><span class="iw-msub-badge" aria-hidden="true">CC</span>${m.top ? `<div class="iw-msub-top">${ce(m.top)}</div>` : ''}<div class="iw-msub-stage" aria-hidden="true">${doodle(memeSceneOf(m).pose, 'iw-msub-fig')}</div><div class="iw-msub-cc">[${esc(ccTxt)}]</div></div></div>`;
+        return `<div class="iw-meme-subtitles"><div class="iw-msub-frame"><span class="iw-msub-badge" aria-hidden="true">CC</span>${m.top ? `<div class="iw-msub-top">${ce(m.top)}</div>` : ''}<div class="iw-msub-stage iw-mtpl-substage">${tplArt(pickReactionTemplate(m, memeSceneOf(m).mood))}</div><div class="iw-msub-cc">[${esc(ccTxt)}]</div></div></div>`;
     }
     if (f === 'unlock') {
         const stars = Math.max(1, Math.min(5, Math.round(Number(m.score) || 1)));
@@ -1006,6 +1029,42 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'checkin') {
         return `<div class="iw-meme-checkin"><div class="iw-mchk-head"><svg viewBox="0 0 22 26" fill="none" aria-hidden="true"><path d="M11 24S3 16.5 3 10.2A8 8 0 1 1 19 10.2C19 16.5 11 24 11 24Z" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="11" cy="10" r="3" fill="currentColor"/></svg><b>ЧЕК-ИН · МЭР МЕСТА</b></div><div class="iw-mchk-where"><b>${esc(m.who || 'Герой')}</b> в локации <span>«${ce(m.title || 'Одни и те же грабли')}»</span></div><div class="iw-mchk-badge"><span aria-hidden="true">👑</span><span>${esc(m.top || '48-й визит за месяц')}</span></div>${m.text || m.bottom ? `<div class="iw-mchk-txt">${ce(m.text || m.bottom)}</div>` : ''}</div>`;
     }
+    // ----- 30 классических мем-шаблонов -----
+    if (f === 'thisisfine') return `<div class="iw-mtpl-card iw-mtpl-fine">${m.top ? `<div class="iw-mtpl-head">${ce(m.top)}</div>` : ''}${tplArt('fine')}<div class="iw-mtpl-bar iw-mtpl-bot">${ce(m.bottom || m.text || 'Всё нормально')}</div></div>`;
+    if (f === 'boyfriend') return `<div class="iw-mtpl-card iw-mtpl-bf">${tplArt('db')}${tplCapPair([{ lbl: '1 · Слева', text: pick(0, '') }, { lbl: '2 · Парень', text: pick(1, '') }, { lbl: '3 · Девушка', text: pick(2, '') }], 'iw-mtpl-caps3')}</div>`;
+    if (f === 'womancat') return `<div class="iw-mtpl-card iw-mtpl-wc">${tplArt('woman-cat')}${tplCapPair([{ lbl: (L[0] && L[0].who) || 'Кричит', text: pick(0, '') }, { lbl: (L[1] && L[1].who) || 'Кот', text: pick(1, '') }], 'iw-mtpl-caps2')}</div>`;
+    if (f === 'clown') return `<div class="iw-mtpl-split iw-mtpl-clown">${L.slice(0, 4).map((l, i) => `<div class="iw-mtpl-srow iw-mtpl-srev"><div class="iw-mtpl-stxt">${ce(l.text)}</div>${tplArt(`clown-${Math.min(i + 1, 4)}`, 'iw-mtpl-thumb')}</div>`).join('')}</div>`;
+    if (f === 'anakin') {
+        const lines4 = [m.top || pick(0, ''), m.text || pick(1, ''), '…', m.bottom || pick(2, m.text || '')];
+        return `<div class="iw-mtpl-grid2 iw-mtpl-anakin">${lines4.map((txt, i) => `<div class="iw-mtpl-gcell">${tplArt(`anakin-${i + 1}`)}<span>${ce(txt)}</span></div>`).join('')}</div>`;
+    }
+    if (f === 'gru') {
+        const g4 = [pick(0, ''), pick(1, ''), pick(2, ''), pick(2, pick(3, ''))];
+        return `<div class="iw-mtpl-grid2 iw-mtpl-gru">${g4.map((txt, i) => `<div class="iw-mtpl-gcell">${tplArt(`gru-${i + 1}`)}<span>${ce(txt)}</span></div>`).join('')}</div>`;
+    }
+    if (f === 'astronaut') return `<div class="iw-mtpl-card iw-mtpl-astro">${m.top ? `<div class="iw-mtpl-head">${ce(m.top)}</div>` : ''}${tplArt('astronaut')}<div class="iw-mtpl-bar iw-mtpl-bot">${ce(m.bottom || 'Всегда так было')}</div></div>`;
+    if (f === 'changemymind') return `<div class="iw-mtpl-card iw-mtpl-cmm">${m.who ? `<div class="iw-mtpl-head">${ce(m.who)}</div>` : ''}${tplArt('cmm')}<div class="iw-mtpl-sign"><b>${ce(m.text || m.top || '')}</b><small>Докажи, что я не прав</small></div></div>`;
+    if (f === 'pooh') return `<div class="iw-mtpl-split iw-mtpl-pooh">${L.slice(0, 2).map((l, i) => `<div class="iw-mtpl-srow">${tplArt(i ? 'pooh-2' : 'pooh-1', 'iw-mtpl-thumb')}<div class="iw-mtpl-stxt">${ce(l.text)}</div></div>`).join('')}</div>`;
+    if (f === 'panik') return `<div class="iw-mtpl-split iw-mtpl-panik">${L.slice(0, 3).map((l, i) => `<div class="iw-mtpl-srow iw-mtpl-srev"><div class="iw-mtpl-stxt">${ce(l.text)}</div>${tplArt(`panik-${Math.min(i + 1, 3)}`, 'iw-mtpl-thumb')}</div>`).join('')}</div>`;
+    if (f === 'bus') return `<div class="iw-mtpl-card iw-mtpl-bus">${tplArt('bus')}${tplCapPair([{ lbl: 'У скалы', text: pick(0, '') }, { lbl: 'У солнца', text: pick(1, '') }], 'iw-mtpl-caps2')}</div>`;
+    if (f === 'twopaths') return `<div class="iw-mtpl-card iw-mtpl-paths">${m.who ? `<div class="iw-mtpl-head">${ce(m.who)}</div>` : ''}${tplArt('two-paths')}${tplCapPair([{ lbl: 'Светлый путь', text: pick(0, '') }, { lbl: 'Грозовой замок', text: pick(1, '') }], 'iw-mtpl-caps2')}</div>`;
+    if (f === 'uno') return `<div class="iw-mtpl-card iw-mtpl-uno">${tplArt('uno')}<div class="iw-mtpl-sign"><b>${ce(m.text || m.top || '')}</b>${m.who ? `<small>— ${esc(m.who)} (берёт 25 карт)</small>` : '<small>или возьми 25 карт</small>'}</div></div>`;
+    if (f === 'spiderman') return `<div class="iw-mtpl-card iw-mtpl-spidey">${tplArt('spiderman')}${tplCapPair([{ lbl: 'Слева', text: pick(0, '') }, { lbl: 'Справа', text: pick(1, '') }], 'iw-mtpl-caps2')}</div>`;
+    if (f === 'handshake') return `<div class="iw-mtpl-card iw-mtpl-shake">${tplArt('handshake')}${tplCapPair([{ lbl: 'Сторона 1', text: pick(0, '') }, { lbl: 'Сторона 2', text: pick(1, '') }], 'iw-mtpl-caps2')}${m.text ? `<div class="iw-mtpl-foot"><b>В центре:</b> ${ce(m.text)}</div>` : ''}</div>`;
+    if (f === 'samepic') return `<div class="iw-mtpl-card iw-mtpl-same">${tplCapPair([{ lbl: 'Фото 1', text: pick(0, '') }, { lbl: 'Фото 2', text: pick(1, '') }], 'iw-mtpl-caps2')}${tplArt('same')}<div class="iw-mtpl-bar iw-mtpl-bot">${m.who ? `${esc(m.who)}: ` : ''}Это одна и та же картинка</div></div>`;
+    if (f === 'gus') return `<div class="iw-mtpl-card iw-mtpl-gus">${m.top ? `<div class="iw-mtpl-head">${ce(m.top)}</div>` : ''}${tplArt('gus')}<div class="iw-mtpl-bar iw-mtpl-bot">${m.text ? `${ce(m.text)} · ` : ''}${ce(m.bottom || 'Мы на разных уровнях')}</div></div>`;
+    if (f === 'boardroom') return `<div class="iw-mtpl-card iw-mtpl-board">${m.title ? `<div class="iw-mtpl-head">${ce(m.title)}</div>` : ''}${tplArt('boardroom')}${tplCapPair([{ lbl: '1', text: pick(0, '') }, { lbl: '2', text: pick(1, '') }, { lbl: '3 · В окно', text: pick(2, '') }], 'iw-mtpl-caps3')}</div>`;
+    if (f === 'batman') return `<div class="iw-mtpl-card iw-mtpl-bat">${tplArt('batman')}${tplCapPair([{ lbl: 'Робин', text: pick(0, '') }, { lbl: 'Бэтмен', text: pick(1, '') }], 'iw-mtpl-caps2')}</div>`;
+    if (f === 'dragon3') return `<div class="iw-mtpl-card iw-mtpl-dragon">${tplArt('3hd')}${tplCapPair([{ lbl: '1', text: pick(0, '') }, { lbl: '2', text: pick(1, '') }, { lbl: '3', text: pick(2, '') }], 'iw-mtpl-caps3')}</div>`;
+    if (f === 'pool') return `<div class="iw-mtpl-card iw-mtpl-pool">${tplArt('pool')}${tplCapPair([{ lbl: 'Любимчик', text: pick(0, '') }, { lbl: 'Тонет', text: pick(1, '') }, { lbl: 'На дне', text: pick(2, '') }], 'iw-mtpl-caps3')}</div>`;
+    if (f === 'tapsign') return `<div class="iw-mtpl-card iw-mtpl-tap">${m.who ? `<div class="iw-mtpl-head">${ce(m.who)}</div>` : ''}${tplArt('tap-sign')}<div class="iw-mtpl-sign"><b>${ce(m.text || m.top || '')}</b></div></div>`;
+    if (f === 'theydontknow') return `<div class="iw-mtpl-card iw-mtpl-tdk">${m.who ? `<div class="iw-mtpl-head">${ce(m.who)}</div>` : ''}${tplArt('tdk')}<div class="iw-mtpl-bar iw-mtpl-bot">Они даже не знают, что ${ce(m.text || m.top || '')}</div></div>`;
+    if (f === 'cinema') return `<div class="iw-mtpl-card iw-mtpl-cinema">${m.top ? `<div class="iw-mtpl-head">${ce(m.top)}</div>` : ''}${tplArt('cinema')}<div class="iw-mtpl-cinbot">${ce(m.bottom || 'АБСОЛЮТНОЕ КИНО')}</div></div>`;
+    if (f === 'bike') return `<div class="iw-mtpl-card iw-mtpl-bike">${tplArt('bike')}${tplCapPair([{ lbl: '1 · Еду', text: pick(0, '') }, { lbl: '2 · Сам', text: pick(1, '') }, { lbl: '3 · Итог', text: pick(2, '') }], 'iw-mtpl-caps3')}</div>`;
+    if (f === 'trophy') return `<div class="iw-mtpl-card iw-mtpl-trophy">${m.top ? `<div class="iw-mtpl-head">Вот сюда бы я поставил кубок «${ce(m.top)}»…</div>` : ''}${tplArt('trophy')}<div class="iw-mtpl-bar iw-mtpl-bot">${ce(m.bottom || 'ЕСЛИ БЫ ОН У МЕНЯ БЫЛ!')}</div></div>`;
+    if (f === 'reaper') return `<div class="iw-mtpl-card iw-mtpl-reaper">${tplArt('reaper')}<ol class="iw-mtpl-doors">${L.slice(0, 4).map((l, i) => `<li><b>${i + 1}</b><span>${ce(l.text)}</span></li>`).join('')}</ol></div>`;
+    if (f === 'disaster') return `<div class="iw-mtpl-card iw-mtpl-dis">${m.top ? `<div class="iw-mtpl-bar iw-mtpl-top">${ce(m.top)}</div>` : ''}${tplArt('disastergirl')}${m.bottom || m.text ? `<div class="iw-mtpl-bar iw-mtpl-bot">${ce(m.bottom || m.text)}</div>` : ''}</div>`;
+    if (f === 'pablo') return `<div class="iw-mtpl-card iw-mtpl-pablo">${m.top ? `<div class="iw-mtpl-head">${ce(m.top)}</div>` : ''}${tplArt('pablo')}${m.bottom || m.text ? `<div class="iw-mtpl-foot">${ce(m.bottom || m.text)}</div>` : ''}</div>`;
     if (L.length) return memeList(m, L, 'top', '•');
     return `<div class="iw-meme-lines">${ce([m.title, m.top, m.text, m.bottom].filter(Boolean).join(' — '))}</div>`;
 }
@@ -1022,13 +1081,29 @@ export function memePost(m, body) {
     const hue = (seed * 37) % 360;
     return `<div class="iw-mpost"><div class="iw-mpost-head"><span class="iw-mpost-ava" style="--h:${hue}" aria-hidden="true">${esc(String(name).replace(/[^\p{L}\d]/gu, '').charAt(0).toUpperCase() || 'М')}</span><span class="iw-mpost-names"><b>${esc(name)}</b><small>${esc(m.date ? 'запись к сцене' : 'только что')}</small></span><span class="iw-mpost-more" aria-hidden="true">⋯</span></div><div class="iw-mpost-body">${body}</div><div class="iw-mpost-foot" aria-hidden="true"><span>♥ ${shortNum(likes)}</span><span>💬 ${shortNum(Math.round(likes / 11))}</span><span>↪ ${shortNum(reposts)}</span></div></div>`;
 }
+function receiptTotalHtml(bottom, f) {
+    if (!bottom) return '';
+    if (f === 'priceless') return `<div class="iw-mr-total">${ce(noWidow(bottom))}</div>`;
+    const raw = String(bottom).trim();
+    const mTot = raw.match(/^(итого|всего|к\s+оплате|сумма|total)\s*:\s*(.+)$/i);
+    if (mTot) {
+        const head = mTot[1].toUpperCase();
+        const val = mTot[2].trim();
+        if (val.length <= 22 && val.split(/\s+/).length <= 3) {
+            return `<div class="iw-mr-total iw-mr-total-pair"><span>${esc(head)}:</span><b>${ce(noWidow(val))}</b></div>`;
+        }
+        return `<div class="iw-mr-total iw-mr-total-note"><b>${esc(head)}:</b> <span>${ce(noWidow(val))}</span></div>`;
+    }
+    if (raw.length > 26) return `<div class="iw-mr-total iw-mr-total-note">${ce(noWidow(raw))}</div>`;
+    return `<div class="iw-mr-total">${ce(noWidow(raw))}</div>`;
+}
 function memeCard(m, info) {
     const rerolling = (info.rerolling || []).includes(m.at);
     const again = `<button type="button" class="iw-meme-draw iw-meme-again${rerolling ? ' iw-spin' : ''}" data-iw-meme-again="${esc(String(m.at))}"${rerolling ? ' disabled' : ''} title="Придумать другой мем — по другому моменту истории">${icon('rotate')}<span>${rerolling ? 'Придумываю…' : 'Другой мем'}</span></button>`;
-    const del = `<button type="button" class="iw-del iw-hist-x iw-meme-del" data-iw-meme-del="${esc(String(m.at))}" title="Убрать этот мем" aria-label="Убрать мем">${icon('x')}</button>`;
+    const save = `<button type="button" class="iw-meme-draw iw-meme-save" data-iw-meme-save="${esc(String(m.at))}" title="Скачать мем картинкой PNG" aria-label="Скачать мем">${icon('download')}<span>Скачать</span></button>`;
     return `<li class="iw-meme iw-mf-${esc(m.format || 'macro')}">
         ${memePost(m, memeBody(m))}
-        <div class="iw-meme-meta">${again}${del}</div>
+        <div class="iw-meme-meta">${again}${save}</div>
       </li>`;
 }
 function renderMemes(info, L = {}) {
@@ -1666,7 +1741,8 @@ function renderPersona(c, L, opts = {}) {
           ${tmBusy ? '<p class="iw-persona-own iw-muted">Подбираю описание под персонажа…</p>' : (tm && c.temperNote ? spoilerWrap(spoilerId('temper_note', opts.key || c.name), `<p class="iw-persona-own">${ce(c.temperNote)}</p>`, { cls: 'iw-sp-note' }) : '')}
         </div>`);
     }
-    const z = ZODIAC[c.zodiac];
+    const zKey = c.zodiac || (c.born && c.born.d && c.born.m ? zodiacOn(CAL_NOW, c.born.d, c.born.m) : '');
+    const z = ZODIAC[zKey];
     // дату рождения можно вписать или поправить руками — она же попадает в календарь и на карточку
     const bornBtn = opts.key ? `<button type="button" class="iw-born-edit iw-pc-edit" data-iw-born="${esc(opts.key)}" title="${c.born ? 'Поправить дату рождения или знак зодиака' : 'Вписать дату рождения или выбрать знак зодиака'}" aria-label="${c.born ? 'Изменить' : 'Вписать'}">${icon('feather')}</button>` : '';
     {
@@ -1925,6 +2001,11 @@ function renderShowcase({ state, theme, got = [], sel = '', fold = {}, art = tru
         return `<span class="iw-case-provline">${howTxt ? `<span class="iw-case-prov">${esc(howTxt)}</span>` : ''}<span class="iw-case-owner">${esc(ownerTxt)}</span></span>`;
     };
     const itemDesc = x => (x.gift && x.desc ? x.desc.replace(/^Подарок от [^:]+:\s*/, '') : x.desc);
+    const tileSub = x => {
+        if (x.pending) return '<span class="iw-case-tile-sub iw-prov-pending">ждёт сцены</span>';
+        const txt = x.gift && !x.origin ? `от ${giftSenderText(x)}` : `у ${declineName(x.owner, 'gen', charGender(x.owner, x.key))}`;
+        return `<span class="iw-case-tile-sub">${esc(txt)}</span>`;
+    };
     // столбиком: компактные 2 строки — без повтора очков внутри карточки
     const achRow = a => {
         const tier = a.tier === 'gold' || a.tier === 'silver' || a.tier === 'bronze' ? a.tier : 'bronze';
@@ -1937,8 +2018,8 @@ function renderShowcase({ state, theme, got = [], sel = '', fold = {}, art = tru
     };
     const itemRow = (x, cls) => `
       <li class="iw-reward ${cls} iw-case-row iw-case-item${safeArt(x) ? ' iw-has-art' : ''}${x.pending ? ' iw-case-pending' : ''}">
-        ${pic(x)}
-        <span class="iw-rw-body"><span class="iw-case-titleline"><b class="iw-rw-title">${ce(x.title)}</b></span>${itemDesc(x) ? `<span class="iw-rw-desc">${ce(itemDesc(x))}</span>` : ''}${provLine(x)}${drawBtn(x, art, artBusy)}</span>
+        <span class="iw-case-item-media">${pic(x)}</span>
+        <span class="iw-rw-body"><span class="iw-case-titleline"><b class="iw-rw-title">${ce(x.title)}</b></span>${itemDesc(x) ? `<span class="iw-rw-desc">${ce(itemDesc(x))}</span>` : ''}<span class="iw-case-item-foot">${provLine(x)}${drawBtn(x, art, artBusy)}</span></span>
         ${itemDel(x)}
       </li>`;
     // сеткой: значок и название по единой линии; раскрытая плитка — компактно и без пустоты
@@ -1952,11 +2033,11 @@ function renderShowcase({ state, theme, got = [], sel = '', fold = {}, art = tru
       </details></li>`;
     };
     const itemTile = (x, cls) => `
-      <li class="iw-case-cell iw-case-item ${cls}${x.pending ? ' iw-case-pending' : ''}"><details class="iw-case-tile" data-iw-tile="i:${esc(x.key)}:${x.i ?? 'p'}:${esc(x.title)}"${sel === `i:${x.key}:${x.i ?? 'p'}:${x.title}` ? ' open' : ''}>
-        <summary class="iw-case-tile-sum">${pic(x)}<span class="iw-case-tile-head"><span class="iw-case-tile-name">${ce(x.title)}</span></span></summary>
-        <div class="iw-case-tile-more">${itemDesc(x) ? `<p class="iw-case-tile-desc">${ce(itemDesc(x))}</p>` : ''}<div class="iw-case-tile-meta">${provLine(x)}</div>${drawBtn(x, art, artBusy)}${itemDel(x)}</div>
+      <li class="iw-case-cell iw-case-item ${cls}${safeArt(x) ? ' iw-has-art' : ''}${x.pending ? ' iw-case-pending' : ''}"><details class="iw-case-tile" data-iw-tile="i:${esc(x.key)}:${x.i ?? 'p'}:${esc(x.title)}"${sel === `i:${x.key}:${x.i ?? 'p'}:${x.title}` ? ' open' : ''}>
+        <summary class="iw-case-tile-sum"><span class="iw-case-item-media">${pic(x)}</span><span class="iw-case-tile-head"><span class="iw-case-tile-name">${ce(x.title)}</span>${tileSub(x)}</span></summary>
+        <div class="iw-case-tile-more">${itemDesc(x) ? `<p class="iw-case-tile-desc">${ce(itemDesc(x))}</p>` : ''}<div class="iw-case-item-foot">${provLine(x)}${drawBtn(x, art, artBusy)}</div>${itemDel(x)}</div>
       </details></li>`;
-    const ul = (rows, f, cls = '') => `<ul class="iw-list iw-rewards${grid ? ' iw-case-grid' : ''}" lang="ru">${rows.map(x => f(x, cls)).join('')}</ul>`;
+    const ul = (rows, f, cls = '', listCls = '') => `<ul class="iw-list iw-rewards${grid ? ' iw-case-grid' : ''}${listCls ? ' ' + listCls : ''}" lang="ru">${rows.map(x => f(x, cls)).join('')}</ul>`;
     const tiers = ['gold', 'silver', 'bronze'].map(tier => {
         const rows = list.filter(a => (a.tier || 'bronze') === tier);
         if (!rows.length) return '';
@@ -1988,8 +2069,8 @@ function renderShowcase({ state, theme, got = [], sel = '', fold = {}, art = tru
   <div class="iw-muted">Памятные вещи, подарки и достижения истории. Достижения появляются сами и приносят ${esc(curName)}, а значимые предметы из сцен ложатся на полку памяти.</div>
   ${toolbar}
   ${sec('ach', 'iw-rg-ach', 'trophy', 'Достижения', list.length ? `получено: ${list.length}` : 'появятся по ходу истории', list.length ? tiers : '<p class="iw-case-empty-text">Пока пусто. Признание, спасение, предательство, большая победа — и здесь появится первая запись.</p>')}
-  ${sec('items', 'iw-rg-collect', 'gem', 'Памятные вещи', items.length ? `${items.length} ${plural(items.length, 'вещь', 'вещи', 'вещей')}` : 'из сцен ролеплея и из лавки', items.length ? drawAll('items', items) + ul(items, grid ? itemTile : itemRow, 'iw-rk-collect') : '<p class="iw-case-empty-text">Пока пусто. Сюда сами ложатся значимые вещи, которые герои передали, оставили или нашли в истории, и вещицы из лавки.</p>')}
-  ${sec('gifts', 'iw-rg-gift', 'gift', 'Подарки', gifts.length ? `${gifts.length} ${plural(gifts.length, 'подарок', 'подарка', 'подарков')}` : 'покупаются в лавке персонажа «в подарок»', gifts.length ? drawAll('gifts', gifts) + ul(gifts, grid ? itemTile : itemRow, 'iw-rk-gift') : '<p class="iw-case-empty-text">Пока пусто. В лавке персонажа можно купить подарок — он вручит его сам, и подарок ляжет сюда.</p>')}
+  ${sec('items', 'iw-rg-collect', 'gem', 'Памятные вещи', items.length ? `${items.length} ${plural(items.length, 'вещь', 'вещи', 'вещей')}` : 'из сцен ролеплея и из лавки', items.length ? drawAll('items', items) + ul(items, grid ? itemTile : itemRow, 'iw-rk-collect', 'iw-case-items') : '<p class="iw-case-empty-text">Пока пусто. Сюда сами ложатся значимые вещи, которые герои передали, оставили или нашли в истории, и вещицы из лавки.</p>')}
+  ${sec('gifts', 'iw-rg-gift', 'gift', 'Подарки', gifts.length ? `${gifts.length} ${plural(gifts.length, 'подарок', 'подарка', 'подарков')}` : 'покупаются в лавке персонажа «в подарок»', gifts.length ? drawAll('gifts', gifts) + ul(gifts, grid ? itemTile : itemRow, 'iw-rk-gift', 'iw-case-items') : '<p class="iw-case-empty-text">Пока пусто. В лавке персонажа можно купить подарок — он вручит его сам, и подарок ляжет сюда.</p>')}
   ${doodles}
 </section>`;
 }

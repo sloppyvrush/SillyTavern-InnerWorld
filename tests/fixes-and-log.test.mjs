@@ -226,10 +226,11 @@ test('cleanMeme: длинные подписи до 320 символов не о
     assert.ok(huge.top.endsWith('…') && huge.top.length <= 320);
 });
 
-test('memeBody: в мемах с картинкой рисуется HTML/CSS/SVG-сцена вместо голых эмодзи', () => {
+test('memeBody: в мемах с картинкой рисуется настоящий мем-шаблон вместо стикмена и голых эмодзи', () => {
     const html = memeBody({ format: 'when', top: 'Поставь лайк, если в 2007-м кипятил чайник', emoji: '🖤🔥🍵', at: 1 });
-    assert.ok(html.includes('iw-meme-scene'));
-    assert.ok(html.includes('iw-meme-doodle'));
+    assert.ok(html.includes('iw-mtpl-art') && html.includes('data-mtpl='));
+    assert.ok(!html.includes('iw-doodle') && !html.includes('iw-meme-doodle'));
+    assert.ok(!/<img\b/i.test(html));
     assert.ok(!html.includes('🖤🔥🍵'));
 });
 
@@ -2625,7 +2626,7 @@ test('Б-15: ложный 4-летний скачок времени в обыч
 });
 
 test('пятая волна CSS/SVG мемов: 7 форматов (bsod..checkin), 168 всего, алиасы, score и XSS', () => {
-    assert.equal(Object.keys(MEME_DEFS).length, 168, `Ожидалось 168 форматов, получено ${Object.keys(MEME_DEFS).length}`);
+    assert.equal(Object.keys(MEME_DEFS).length, 197, `Ожидалось 197 форматов, получено ${Object.keys(MEME_DEFS).length}`);
     const xss = '<img src=x onerror=alert(1)>';
     const cases = [
         { format: 'bsod', cls: 'iw-meme-bsod', input: { format: 'bluescreen', title: 'Перегрузка драмой', top: 'DRAMA_OVERFLOW', score: 150, text: 'Собираем оправдания.' } },
@@ -2950,7 +2951,8 @@ test('UI-полировка: тест звуков, защита лавки на
     assert.match(panelHtml, /<li class="iw-want[\s\S]*?<span class="iw-item-main"><span class="iw-row-tools">/, 'в желаниях должен быть .iw-item-main с обтекаемым .iw-row-tools');
     assert.match(panelHtml, /<li class="iw-fear[\s\S]*?<span class="iw-item-main"><span class="iw-row-tools">[\s\S]*?<\/span><span class="iw-fear-text">[\s\S]*?<\/span> <span class="iw-fear-power">В ужасе<\/span>/, 'в страхах .iw-fear-power должен идти инлайн после текста вне .iw-row-tools');
     assert.match(panelHtml, /<summary class="iw-trait-name"[^>]*>[\s\S]*?Смелость[\s\S]*?iw-trait-kept[\s\S]*?<\/summary>/, 'бейдж «Приобретена» должен быть инлайн в summary');
-    assert.match(panelHtml, /<div class="iw-meme-meta">[\s\S]*?data-iw-meme-del="42"[\s\S]*?<\/div>/, 'кнопка удаления мема должна находиться внутри .iw-meme-meta');
+    assert.match(panelHtml, /<div class="iw-meme-meta">[\s\S]*?data-iw-meme-save="42"[\s\S]*?<\/div>/, 'кнопка скачивания мема должна находиться внутри .iw-meme-meta');
+    assert.ok(!panelHtml.includes('data-iw-meme-del'), 'кнопка удаления мема должна быть убрана');
 
     const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
     assert.ok(!uiCss.includes('iw-sims-fear-pulse'), 'пульсация страхов в Sims должна быть удалена');
@@ -3370,6 +3372,187 @@ test('склонение имён, выравнивание счётчика р�
     assert.ok(uiCss.includes('.iw-b-showcase .iw-case-tier-head .iw-case-stars') && uiCss.includes('font-size: 13.5px;'), 'звёзды/название ранга должны иметь явный font-size: 13.5px');
     assert.ok(uiCss.includes('font-variant-numeric: lining-nums tabular-nums;') && uiCss.includes('display: inline-flex;'), 'счётчик ранга должен быть выровнен по одной линии с названием');
     assert.ok(uiCss.includes('text-decoration-skip-ink: none;') && uiCss.includes('text-underline-offset: 5px;'), 'волнистое подчёркивание не должно разрываться выносными элементами букв');
+});
+
+test('Регрессии 30.12: авто-зодиак, полнота эмоций/желаний/страхов, graph/receipt/скачать, витрина вещей и мобильные черты', () => {
+    // 1. Авто-зодиак при cleanCharacter, mergeCharacter и рендере без ручного ввода
+    const cleaned = cleanCharacter({ name: 'Ева', born: '19.05.1972' });
+    assert.equal(cleaned.zodiac, 'taurus', 'cleanCharacter должен вычислять знак зодиака из полной даты');
+    const cleanedWrongZ = cleanCharacter({ name: 'Ева', born: '19.05.1972', zodiac: 'Лев' });
+    assert.equal(cleanedWrongZ.zodiac, 'taurus', 'при известной дате знак зодиака должен считаться по дате');
+    const merged = mergeCharacter(
+        { name: 'Ева', born: { y: 1972 } },
+        { name: 'Ева', born: { d: 19, m: 5, y: 1972 } },
+        DEFAULT_SETTINGS.modules,
+    );
+    assert.equal(merged.zodiac, 'taurus', 'mergeCharacter должен подставлять знак зодиака при появлении дня и месяца');
+    const profileNoZodiacHtml = renderCharacter(
+        { name: 'Ева', g: 'f', born: { d: 19, m: 5, y: 1972 }, mood: 'спокойна', face: 'calm' },
+        { key: 'Ева', persona: false, theme: 'diary', modules: DEFAULT_SETTINGS.modules },
+    );
+    assert.ok(profileNoZodiacHtml.includes('Телец'), 'рендер досье должен подставлять знак зодиака из даты даже в старом сохранении без zodiac');
+
+    // 2. Промты и чек-лист для эмоций, желаний и страхов (чистое Sims-затухание без продления старых)
+    const sys = buildSystemPrompt(DEFAULT_SETTINGS, { botName: 'Олег', userName: 'Ева', mainNames: ['Олег'], trackPersona: true });
+    assert.ok(!sys.includes('продлить срок') && sys.includes('угасают сами'), 'buildSystemPrompt не должен продлевать старые эмоции — только чистая Sims-ротация');
+    const sparse = {
+        order: ['Олег'],
+        characters: {
+            'Олег': {
+                name: 'Олег', mood: 'насторожен', face: 'suspicious', ptype: 'ISTJ', temper: 'phlegmatic', ageSaid: 34, orient: 'hetero',
+                bornChecked: true, orientChecked: true, life: { marry: 'maybe', kids: 'neutral', own: 'maybe' },
+                traits: [{ name: 'сдержанный', kind: 'base', about: 'a' }, { name: 'резкий', kind: 'base', about: 'b' }, { name: 'верный', kind: 'base', about: 'c' }, { name: 'собранный', kind: 'base', about: 'd' }],
+                moodlets: [{ emotion: 'тревога', feel: 'сжато', why: 'шорох', weight: 'medium', left: 1 }],
+                wants: [{ text: 'проверить замок', status: 'active' }, { text: 'найти письмо', status: 'active' }],
+                fears: [{ text: 'подстава', status: 'active' }, { text: 'потеря контроля', status: 'active' }],
+                dream: { title: 'Покой', steps: [{ text: '1', done: false }, { text: '2', done: false }, { text: '3', done: false }] },
+                rel: { friend: 20, romance: 0 },
+            },
+        },
+    };
+    const up = buildUserPrompt({ botName: 'Олег', userName: 'Ева', mainNames: ['Олег'], kind: 'chat' }, sparse, DEFAULT_SETTINGS.modules);
+    assert.ok(up.includes('moodlets (1–2 новые эмоции текущей сцены'), 'чек-лист должен добирать свежие moodlets при < 2');
+    assert.ok(up.includes('wants (добрать до 3)'), 'чек-лист должен добирать wants до 3 при 2 активных');
+    assert.ok(up.includes('fears (добрать до 3)'), 'чек-лист должен добирать fears до 3 при 2 активных');
+
+    // 3. Мем graph: длинные/5 точек — нумерованная легенда, короткие 3 точки — обычные подписи оси
+    const gLong = memeBody({
+        format: 'graph',
+        title: 'Прогноз: масштаб аптечки',
+        lines: [
+            { text: 'До неё: один бинт', val: 10 },
+            { text: 'Январь: опасный конфликт с зеленью', val: 35 },
+            { text: 'Март: пластыри с балеринами оптом', val: 58 },
+            { text: 'Осень: жгут и перекись', val: 76 },
+            { text: 'Через год: личный хирург у плиты', val: 92 },
+        ],
+    });
+    assert.ok(gLong.includes('iw-mgr-legend') && !gLong.includes('iw-mgr-labels'), 'длинный график из 5 точек должен рендерить нумерованную легенду');
+    assert.ok(gLong.includes('<text x="') && gLong.includes('>5</text>'), 'длинный график должен рисовать номера точек на оси X');
+    const gShort = memeBody({
+        format: 'graph',
+        title: 'Настрой',
+        lines: [{ text: 'Пн', val: 20 }, { text: 'Вт', val: 50 }, { text: 'Ср', val: 85 }],
+    });
+    assert.ok(gShort.includes('iw-mgr-labels') && !gShort.includes('iw-mgr-legend'), 'короткий график из 3 точек должен оставлять подписи под осью');
+
+    // 4. Мем receipt: короткий итог парой и длинный итог отдельной заметкой
+    const rLong = memeBody({
+        format: 'receipt',
+        title: 'ОЖИДАНИЕ / РЕАЛЬНОСТЬ: ЯНВАРЬ',
+        lines: [{ text: 'Ожидание: рилс с ужином', who: '10к лайков' }, { text: 'Реальность: укроп и бинт', who: '-1 палец' }],
+        bottom: 'ИТОГО: 0 лайков в сети, а прежние зрители вдруг решили выспаться',
+    });
+    assert.ok(rLong.includes('iw-mr-total-note') && rLong.includes('<b>ИТОГО:</b>'), 'длинный ИТОГО должен выводиться блоком iw-mr-total-note');
+    const rShort = memeBody({
+        format: 'receipt',
+        title: 'Чек',
+        lines: [{ text: 'Чай', who: '120 ₽' }],
+        bottom: 'Итого: 120 ₽',
+    });
+    assert.ok(rShort.includes('iw-mr-total-pair'), 'короткий ИТОГО должен выводиться строкой iw-mr-total-pair');
+
+    // 5. Витрина: предметы в .iw-case-items с .iw-case-item-media/.iw-case-item-foot и .iw-case-tile-sub; ачивки не тронуты
+    const sampleState = {
+        order: ['Ева'],
+        characters: {
+            'Ева': {
+                name: 'Ева', g: 'f',
+                collection: [
+                    { title: 'Гранатовые серьги', desc: 'От бабушки', icon: 'gem', how: 'found' },
+                    { title: 'Тёплый шарф', desc: 'Подарок от Олега: мягкий кашемир', icon: 'gift', from: 'Олег', gift: true },
+                ],
+            },
+        },
+    };
+    const showcaseBase = {
+        state: sampleState,
+        settings: mergeSettings({ caseView: 'list' }),
+        theme: 'diary',
+        view: 'showcase',
+        busy: false,
+        mains: ['Ева'],
+        npcKeys: [],
+        showcase: { got: [{ id: 'a1', title: 'Первый шаг', desc: 'Начало пути', tier: 'gold', icon: 'trophy' }], view: 'list', art: true },
+    };
+    const scList = renderPanel(showcaseBase);
+    assert.ok(scList.includes('iw-case-items') && scList.includes('iw-case-item-media') && scList.includes('iw-case-item-foot'), 'список вещей должен использовать новую обёртку .iw-case-items');
+    assert.ok(scList.includes('iw-case-ach') && scList.includes('Первый шаг'), 'блок достижений должен оставаться на месте');
+    const scGrid = renderPanel({ ...showcaseBase, showcase: { ...showcaseBase.showcase, view: 'grid' } });
+    assert.ok(scGrid.includes('iw-case-grid iw-case-items') && scGrid.includes('iw-case-tile-sub'), 'сетка вещей должна включать подпись владельца .iw-case-tile-sub');
+
+    // 6. Мобильные черты характера: скрытие .iw-trait-tools на закрытых чипах под 600px
+    const uiCss = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    assert.match(uiCss, /@media \(max-width: 600px\)[\s\S]*?\.iw-trait:not\(:has\(\.iw-trait-det\[open\]\)\) \.iw-trait-tools\s*\{\s*display:\s*none\s*!important;/, 'на мобилке кнопки управления чертой должны скрываться на закрытых чипах');
+    assert.ok(uiCss.includes('iw-case-item-media') && uiCss.includes('iw-mgr-legend') && uiCss.includes('iw-mr-total-note'), 'ui.css должен содержать стили новых блоков');
+});
+
+test('Классический пак мем-шаблонов: 140+ WebP на диске, 30 новых форматов, 0 <img> и 0 палочных человечков', () => {
+    const imgDir = new URL('../img/memes/', import.meta.url);
+    const tplSrc = fs.readFileSync(new URL('../src/meme-templates.js', import.meta.url), 'utf8');
+    const match = tplSrc.match(/MEME_TPL_SIZE = (\{[\s\S]*?\});/);
+    assert.ok(match, 'должен существовать MEME_TPL_SIZE');
+    const sizes = JSON.parse(match[1]);
+    const keys = Object.keys(sizes);
+    assert.ok(keys.length >= 140, `ожидалось >= 140 шаблонов и нарезок, получено ${keys.length}`);
+    for (const k of keys) {
+        const fp = new URL(`${k}.webp`, imgDir);
+        assert.ok(fs.existsSync(fp), `нет файла img/memes/${k}.webp`);
+        assert.ok(fs.statSync(fp).size > 500, `слишком мелкий/битый файл img/memes/${k}.webp`);
+    }
+    const cases = [
+        { format: 'thisisfine', top: 'Дедлайн горит', bottom: 'Всё нормально' },
+        { format: 'boyfriend', lines: [{ text: 'Новый чат' }, { text: 'Я' }, { text: 'Сон' }] },
+        { format: 'womancat', lines: [{ text: 'Ложись спать' }, { text: 'Ещё один ход' }] },
+        { format: 'clown', lines: [{ text: '1' }, { text: '2' }, { text: '3' }, { text: '4' }] },
+        { format: 'anakin', top: 'Я пойду на 5 минут', text: 'И ляжешь спать, да?', bottom: 'И ляжешь спать?..' },
+        { format: 'gru', lines: [{ text: 'План' }, { text: 'Действие' }, { text: 'Сюрприз' }] },
+        { format: 'astronaut', top: 'Это всё драма?', bottom: 'Всегда так было' },
+        { format: 'changemymind', who: 'Олег', text: 'Чай лучше кофе' },
+        { format: 'pooh', lines: [{ text: 'Молчание' }, { text: 'Концептуальная пауза' }] },
+        { format: 'panik', lines: [{ text: 'Звонок' }, { text: 'Ошиблись' }, { text: 'Начальник' }] },
+        { format: 'bus', lines: [{ text: 'Скептик' }, { text: 'Оптимист' }] },
+        { format: 'twopaths', who: 'Герой', lines: [{ text: 'Уйти домой' }, { text: 'Устроить драму' }] },
+        { format: 'uno', text: 'Поговорить спокойно', who: 'Олег' },
+        { format: 'spiderman', lines: [{ text: 'Я' }, { text: 'Тоже я' }] },
+        { format: 'handshake', lines: [{ text: 'Герой' }, { text: 'Злодей' }], text: 'Не спать до утра' },
+        { format: 'samepic', who: 'Олег', lines: [{ text: 'Вчера' }, { text: 'Сегодня' }] },
+        { format: 'gus', top: 'Ты молчишь из гордости', text: 'Я молчу потому что уснул', bottom: 'Мы на разных уровнях' },
+        { format: 'boardroom', title: 'Что делаем?', lines: [{ text: 'Драму' }, { text: 'Пафос' }, { text: 'Поговорим' }] },
+        { format: 'batman', lines: [{ text: 'А может…' }, { text: 'Нет.' }] },
+        { format: 'dragon3', lines: [{ text: 'Логика' }, { text: 'Осторожность' }, { text: 'Я' }] },
+        { format: 'pool', lines: [{ text: 'Сцена' }, { text: 'Сон' }, { text: 'План' }] },
+        { format: 'tapsign', who: 'Дневник', text: 'Сначала кофе' },
+        { format: 'theydontknow', who: 'Герой', text: 'у него 200 вкладок открыто' },
+        { format: 'cinema', top: 'Ссора на кухне', bottom: 'АБСОЛЮТНОЕ КИНО' },
+        { format: 'bike', lines: [{ text: 'Еду' }, { text: 'Палка' }, { text: 'Ну вот' }] },
+        { format: 'trophy', top: 'За выдержку', bottom: 'ЕСЛИ БЫ ОН БЫЛ!' },
+        { format: 'reaper', lines: [{ text: 'Сон' }, { text: 'Планы' }, { text: 'Нервы' }] },
+        { format: 'disaster', top: 'План А', bottom: 'Красиво же' },
+        { format: 'pablo', top: 'Ждёт ответа', bottom: 'Прошло 5 минут' },
+        { format: 'compare', lines: [{ text: 'Нет' }, { text: 'Да' }] },
+        { format: 'brain', lines: [{ text: '1' }, { text: '2' }, { text: '3' }, { text: '4' }] },
+        { format: 'buttons', who: 'Олег', lines: [{ text: 'Чай' }, { text: 'Кофе' }] },
+        { format: 'isthis', who: 'Олег', top: 'Флирт', text: 'Это что, вежливость?' },
+        { format: 'mock', who: 'Он', top: 'Я не волнуюсь', text: 'я не волнуюсь' },
+        { format: 'facepalm', who: 'Герой', top: 'Опять' },
+        { format: 'shrug', top: 'Ну бывает', text: 'Пожали плечами' },
+        { format: 'buff', lines: [{ who: 'Тогда', text: 'Смело' }, { who: 'Сейчас', text: 'Ой' }] },
+        { format: 'bellcurve', lines: [{ who: '55', text: 'Просто' }, { who: '100', text: 'Сложно' }, { who: '145', text: 'Просто' }] },
+        { format: 'scroll', who: 'Герой', text: 'Надо лечь спать' },
+        { format: 'exit', who: 'Я', lines: [{ text: 'Дела' }, { text: 'Драма' }] },
+        { format: 'macro', top: 'Верх', bottom: 'Низ', img: 'harold' },
+        { format: 'subtitles', top: 'Герой', text: 'тяжёлый вздох' },
+        { format: 'meanwhile', top: 'Тем временем', bottom: 'На кухне' },
+    ];
+    for (const c of cases) {
+        const cleaned = cleanMeme(c);
+        assert.ok(cleaned, `cleanMeme вернул null для ${c.format}`);
+        const html = memeBody(cleaned);
+        assert.ok(html.includes('data-mtpl="'), `${c.format}: должен рендерить настоящий мем-шаблон data-mtpl`);
+        assert.ok(!/<img\b/i.test(html), `${c.format}: запрещён <img> (используется CSS --mtpl)`);
+        assert.ok(!html.includes('iw-doodle'), `${c.format}: палочных человечков быть не должно`);
+    }
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

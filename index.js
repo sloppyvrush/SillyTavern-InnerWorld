@@ -34,8 +34,8 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.26';
-const UPDATED = '29.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
+const VERSION = '1.0.27';
+const UPDATED = '30.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
 
@@ -2048,6 +2048,10 @@ function fillBornFromCards(state) {
                     }
                     if (!skip) {
                         ch.born = b.y || !(ch.born && ch.born.y) ? b : { ...b, y: ch.born.y };
+                        if (ch.born && ch.born.d && ch.born.m) {
+                            const z = zodiacOn(clk && clk.cal, ch.born.d, ch.born.m);
+                            if (z) ch.zodiac = z;
+                        }
                         delete ch.bornChecked;
                     }
                 }
@@ -2083,9 +2087,9 @@ function fixZodiacs(state) {
     try {
         const n = clockNow();
         const cal = n && n.cal;
-        if (!cal || cal.type !== 'custom') return;
         for (const ch of Object.values(state.characters || {})) {
             if (!ch || !ch.born || !ch.born.d || !ch.born.m) continue;
+            if (ch.born.approx && ch.zodiac && (!cal || cal.type !== 'custom')) continue;
             const z = zodiacOn(cal, ch.born.d, ch.born.m);
             if (z) ch.zodiac = z;
         }
@@ -2967,9 +2971,10 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
                 return gaps >= 2;
             };
             const ROLE_W = { key: 3, major: 2, minor: 1 };
+            const fillCap = kind === 'chat' ? 2 : Math.max(1, 4 - Math.min(3, (catchUp && catchUp.length) || 0));
             const fill = (base.order || []).filter(k => hollow(k) && !(present && present.includes(k)) && !(catchUp && catchUp.length))
                 .sort((a, b) => (ROLE_W[base.characters[b].role] || 1.5) - (ROLE_W[base.characters[a].role] || 1.5))
-                .slice(0, kind === 'chat' ? 2 : 6);
+                .slice(0, fillCap);
             const inSceneHollow = present ? present.filter(hollow) : [];
             if (fill.length || inSceneHollow.length) {
                 info.fillNpc = [...inSceneHollow, ...fill].map(k => base.characters[k].name);
@@ -2986,6 +2991,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
         const seenInChat = new Set(historySeen().seen.map(e => e.name));
         const acqEntries = [];
         if (!isFillGaps && s.showNpc !== false && !(selectiveLore && !loreScope.hasBooks)) {
+            const acqCap = plainChat ? 2 : Math.max(1, 4 - Math.min(3, (catchUp && catchUp.length) || 0));
             info.acquainted = [];
             for (const e of byWeight(ros.npc || [])) {
                 if (npcRoom <= 0) break;
@@ -2999,7 +3005,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
                 info.acquainted.push(`${e.name}${al.length ? ` (${al.join(', ')})` : ''}: ${e.who || ''}${e.rel ? `; для ${declineName(c.name2, 'gen')} — ${e.rel}` : ''}${e.relUser ? `; для ${declineName(c.name1, 'gen')} — ${e.relUser}` : ''}${e.dead ? '; нет в живых' : ''}${tr.length ? `; черты: ${tr.join(', ')}` : ''}`);
                 acqEntries.push(e);
                 npcRoom--;
-                if (info.acquainted.length >= 8) break;
+                if (info.acquainted.length >= acqCap) break;
             }
         }
         // НПС из лорбука, которые впервые пришли в сцену: даём модели их описание
@@ -4520,6 +4526,171 @@ function setMeme(meta, rec) {
     if (Number.isInteger(rec.mes)) meta.memeLast = Math.max(Number.isInteger(meta.memeLast) ? meta.memeLast : -1, rec.mes);
 }
 const memeRerolling = new Set();
+const memeImgDataCache = new Map();
+async function getMemeTplDataUrl(id) {
+    const safe = String(id || '').trim();
+    if (!/^[a-z0-9-]+$/i.test(safe)) return '';
+    if (memeImgDataCache.has(safe)) return memeImgDataCache.get(safe);
+    const url = new URL(`./img/memes/${safe}.webp`, import.meta.url).href;
+    const res = await fetch(url);
+    if (!res.ok) return '';
+    const blob = await res.blob();
+    const dataUrl = await new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(typeof fr.result === 'string' ? fr.result : '');
+        fr.onerror = () => reject(fr.error || new Error('FileReader failed'));
+        fr.readAsDataURL(blob);
+    });
+    if (dataUrl) memeImgDataCache.set(safe, dataUrl);
+    return dataUrl;
+}
+let cachedMemeCss = '';
+async function getSafeMemeCss() {
+    if (cachedMemeCss) return cachedMemeCss;
+    const res = await fetch(`${UI_CSS}?v=${VERSION}`);
+    if (!res.ok) throw new Error('Не удалось загрузить стили для экспорта мема');
+    let css = await res.text();
+    // убираем внешние шрифты и любые не-data url(), чтобы SVG foreignObject не блокировал canvas
+    css = css.replace(/@font-face\s*\{[\s\S]*?\}/gi, '');
+    css = css.replace(/@import\s+[^;]+;/gi, '');
+    css = css.replace(/url\(\s*(?!['"]?data:)[^)]+\)/gi, 'none');
+    cachedMemeCss = css;
+    return css;
+}
+function collectIwVars(el) {
+    const cs = getComputedStyle(el);
+    const out = [];
+    for (let i = 0; i < cs.length; i++) {
+        const prop = cs[i];
+        if (!prop.startsWith('--iw-') && !prop.startsWith('--pb-') && !prop.startsWith('--ach-')) continue;
+        const val = cs.getPropertyValue(prop).trim();
+        if (val) out.push(`${prop}:${val}`);
+    }
+    return { vars: out.join(';'), bg: cs.backgroundColor, color: cs.color, font: cs.fontFamily };
+}
+async function downloadMemePng(memeEl, at, btn) {
+    if (!memeEl || memeEl.dataset.iwSaving === '1') return;
+    const card = Array.from(memeEl.children).find(el => !el.classList.contains('iw-meme-meta')) || memeEl.firstElementChild;
+    if (!card) return;
+    memeEl.dataset.iwSaving = '1';
+    const prevHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.classList.add('iw-spin');
+        const sp = btn.querySelector('span');
+        if (sp) sp.textContent = 'Сохраняю…';
+    }
+    try {
+        const rect = card.getBoundingClientRect();
+        const w = Math.max(180, Math.ceil(rect.width));
+        const h = Math.max(60, Math.ceil(rect.height));
+        const pad = 12;
+        const outW = w + pad * 2;
+        const outH = h + pad * 2;
+        const safeCss = await getSafeMemeCss();
+        const panel = panelEl();
+        const { vars, color, font } = collectIwVars(panel);
+        const memeCs = getComputedStyle(memeEl);
+        const panelCs = getComputedStyle(panel);
+        const cardBg = (memeCs.backgroundColor && memeCs.backgroundColor !== 'rgba(0, 0, 0, 0)' && memeCs.backgroundColor !== 'transparent')
+            ? memeCs.backgroundColor
+            : (panel.classList.contains('iw-dark') ? '#1c1e28' : '#f4f4f8');
+        const outerBg = (panelCs.backgroundColor && panelCs.backgroundColor !== 'rgba(0, 0, 0, 0)' && panelCs.backgroundColor !== 'transparent')
+            ? panelCs.backgroundColor
+            : (panel.classList.contains('iw-dark') ? '#14161e' : '#ffffff');
+
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const xhtmlNS = 'http://www.w3.org/1999/xhtml';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('xmlns', svgNS);
+        svg.setAttribute('width', String(outW));
+        svg.setAttribute('height', String(outH));
+        svg.setAttribute('viewBox', `0 0 ${outW} ${outH}`);
+
+        const style = document.createElementNS(svgNS, 'style');
+        style.textContent = safeCss;
+        svg.appendChild(style);
+
+        const fo = document.createElementNS(svgNS, 'foreignObject');
+        fo.setAttribute('x', '0');
+        fo.setAttribute('y', '0');
+        fo.setAttribute('width', String(outW));
+        fo.setAttribute('height', String(outH));
+
+        const wrap = document.createElementNS(xhtmlNS, 'div');
+        wrap.setAttribute('xmlns', xhtmlNS);
+        wrap.setAttribute('class', panel.className);
+        wrap.setAttribute('style', `${vars};position:static;display:block;width:${outW}px;height:${outH}px;min-height:0;max-width:none;max-height:none;margin:0;padding:${pad}px;box-sizing:border-box;overflow:hidden;border:0;border-radius:0;box-shadow:none;transform:none;animation:none;background:${outerBg};color:${color};font-family:${font};`);
+
+        const ul = document.createElementNS(xhtmlNS, 'ul');
+        ul.setAttribute('class', 'iw-memes iw-hist-list');
+        ul.setAttribute('style', 'margin:0;padding:0;list-style:none;width:100%;max-width:none;display:block;');
+
+        const li = document.createElementNS(xhtmlNS, 'li');
+        li.setAttribute('class', memeEl.className);
+        li.setAttribute('style', `margin:0;padding:0;list-style:none;width:${w}px;max-width:100%;box-sizing:border-box;background:${cardBg};border-radius:${memeCs.borderRadius || '12px'};animation:none;transform:none;overflow:hidden;`);
+
+        const clone = card.cloneNode(true);
+        clone.classList?.remove?.('iw-meme-drawing');
+        clone.querySelectorAll?.('.iw-meme-drawing').forEach(n => n.classList.remove('iw-meme-drawing'));
+        const mtplNodes = Array.from(clone.querySelectorAll?.('[data-mtpl]') || []);
+        await Promise.all(mtplNodes.map(async node => {
+            const id = node.getAttribute('data-mtpl') || '';
+            const dataUrl = await getMemeTplDataUrl(id);
+            if (dataUrl) node.style.setProperty('--mtpl', `url("${dataUrl}")`);
+        }));
+        clone.querySelectorAll?.('img').forEach(img => {
+            const src = img.getAttribute('src') || '';
+            if (src && !src.startsWith('data:')) img.remove();
+        });
+        li.appendChild(clone);
+        ul.appendChild(li);
+        wrap.appendChild(ul);
+        fo.appendChild(wrap);
+        svg.appendChild(fo);
+
+        const xml = new XMLSerializer().serializeToString(svg);
+        const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
+        const img = new Image();
+        img.decoding = 'sync';
+        await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = () => reject(new Error('Не удалось отрисовать мем в изображение'));
+            img.src = dataUrl;
+        });
+        const scale = Math.min(3, Math.max(2, Math.ceil(window.devicePixelRatio || 2)));
+        const canvas = document.createElement('canvas');
+        canvas.width = outW * scale;
+        canvas.height = outH * scale;
+        const g = canvas.getContext('2d');
+        if (!g) throw new Error('Не удалось создать холст');
+        g.scale(scale, scale);
+        g.fillStyle = outerBg;
+        g.fillRect(0, 0, outW, outH);
+        g.drawImage(img, 0, 0, outW, outH);
+        const blob = await new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Пустой PNG'))), 'image/png'));
+        const objUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objUrl;
+        a.download = `inner-world-meme-${String(at || Date.now()).replace(/[^0-9a-z_-]/gi, '')}.png`;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+        notice('Мем сохранён в PNG');
+    } catch (e) {
+        console.warn('[Внутренний мир] экспорт мема PNG', e);
+        notice('Не получилось сохранить мем в PNG');
+    } finally {
+        delete memeEl.dataset.iwSaving;
+        if (btn) {
+            btn.disabled = false;
+            btn.classList.remove('iw-spin');
+            if (prevHtml) btn.innerHTML = prevHtml;
+        }
+    }
+}
 // «Другой мем»: отдельная короткая просьба к модели дневника — новый мем к той же сцене на месте старого
 // «Другой мем» (at — какой заменить) и «Сгенерировать мем» (at = 'new' — новый по последней сцене):
 // отдельная короткая просьба к модели дневника
@@ -5695,15 +5866,7 @@ async function onPanelClick(e) {
         return renderPanelNow();
     }
     if (t.dataset.iwArtAll) return drawAllArt(t.dataset.iwArtAll);
-    if (t.dataset.iwMemeDel) {
-        const at = Number(t.dataset.iwMemeDel);
-        const meta = chatMeta();
-        const m = (meta.memes || []).find(x => x.at === at);
-        if (!m || !(await confirmDelete(memePlain(m) || 'мем'))) return;
-        meta.memes = (meta.memes || []).filter(x => x !== m);
-        ctx().saveMetadataDebounced?.();
-        return renderAll();
-    }
+    if (t.dataset.iwMemeSave) return downloadMemePng(t.closest('.iw-meme'), t.dataset.iwMemeSave, t);
     if (t.dataset.iwMemeAgain) return rerollMeme(t.dataset.iwMemeAgain === 'new' ? 'new' : Number(t.dataset.iwMemeAgain));
     if (t.dataset.iwRumorDel) {
         const id = decodeURIComponent(t.dataset.iwRumorDel);
