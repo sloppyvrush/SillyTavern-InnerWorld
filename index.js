@@ -34,7 +34,7 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.29';
+const VERSION = '1.0.30';
 const UPDATED = '30.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
@@ -4263,9 +4263,7 @@ async function drawItemArt(key, i, { quiet = false } = {}) {
     try {
         const story = (ctx().chat || []).filter(m => !isIgnoredChatMessage(m)).slice(-4).map(m => `${m.name}: ${cleanMessageText(m.mes || '', 500)}`).join('\n');
         const { system, user } = buildArtPrompt(item0, ch0.name, story, settings().language);
-        const curThink = settings().thinking;
-        const artAsk = Object.assign({}, withBudget('art'), { thinking: (curThink === 'medium' || curThink === 'chat') ? 'low' : curThink });
-        const raw = await callModel(system, user, artAsk);
+        const raw = await callModel(system, user, withBudget('art'));
         if (artChatId && ctx().getCurrentChatId?.() !== artChatId) return;
         const svg = cleanArt(raw, `${Date.now().toString(36)}${i}`);
         if (!svg) throw new Error('модель не прислала картинку');
@@ -4942,35 +4940,19 @@ async function downloadMemePng(memeEl, at, btn) {
             || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '')
             || (/Macintosh/i.test(navigator.userAgent || '') && (navigator.maxTouchPoints || 0) > 1);
 
-        if (onTouchMobile) {
-            if (window.isSecureContext && typeof File === 'function' && typeof navigator.canShare === 'function' && typeof navigator.share === 'function') {
-                const file = new File([blob], fileName, { type: 'image/jpeg' });
-                if (navigator.canShare({ files: [file] })) {
-                    try {
-                        await navigator.share({ files: [file] });
-                        return;
-                    } catch (shareErr) {
-                        if (shareErr && shareErr.name === 'AbortError') return;
-                    }
+        if (onTouchMobile && window.isSecureContext && typeof File === 'function' && typeof navigator.canShare === 'function' && typeof navigator.share === 'function') {
+            const file = new File([blob], fileName, { type: 'image/jpeg' });
+            if (navigator.canShare({ files: [file] })) {
+                try {
+                    await navigator.share({ files: [file] });
+                    return;
+                } catch (shareErr) {
+                    if (shareErr && shareErr.name === 'AbortError') return;
                 }
             }
-            const jpgDataUrl = canvas.toDataURL('image/jpeg', 0.95);
-            const res = await iwDialog({
-                title: 'Сохранить мем в галерею',
-                html: `<div class="iw-meme-save-sheet"><img class="iw-meme-save-preview" src="${jpgDataUrl}" alt="Мем"><p class="iw-meme-save-hint">Зажми картинку пальцем и выбери <b>«Сохранить в Фото»</b> — так мем сразу попадёт в галерею, а не в «Файлы».</p></div>`,
-                buttons: [
-                    { text: 'Готово', value: 'ok', kind: 'main' },
-                    { text: 'Скачать файлом (.jpg)', value: 'file' },
-                ],
-            });
-            if (res === 'file') {
-                triggerBlobDownload(blob, fileName);
-                notice('Мем скачан в JPG');
-            }
-            return;
         }
         triggerBlobDownload(blob, fileName);
-        notice('Мем сохранён в JPG');
+        notice(onTouchMobile ? 'Мем скачан в JPG' : 'Мем сохранён в JPG');
     } catch (e) {
         console.warn('[Внутренний мир] экспорт мема JPG', e);
         notice('Не получилось сохранить мем в JPG');

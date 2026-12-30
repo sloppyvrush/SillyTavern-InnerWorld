@@ -1,7 +1,8 @@
 // Чистая логика «Внутреннего мира»: состояние, разбор ответа модели, сравнение, тексты.
 // Здесь нет обращений к таверне, поэтому файл можно проверять тестами в node.
 
-import { ACH_ICON_MEANING } from './showcase.js';
+import { ACH_ICON_MEANING, cleanKeepsakeDesc } from './showcase.js';
+export { cleanKeepsakeDesc };
 import { MEME_TPL_SIZE } from './meme-templates.js';
 
 export const MODULES = ['mood', 'wants', 'fears', 'dream', 'traits', 'ptype', 'impression', 'attraction', 'life', 'chronicle'];
@@ -689,7 +690,7 @@ export function responseBudget(s, { kind = 'chat', mains = 1, npcs = 0, model = 
     let need;
     if (kind === 'roster') need = 3000;
     else if (kind === 'dream') need = 1000;
-    else if (kind === 'art') need = 2200;
+    else if (kind === 'art') need = 2500;
     else if (kind === 'wishes') need = 1400;
     else if (kind === 'rewards') need = 1600;
     else if (kind === 'meme') need = 1400;
@@ -704,9 +705,9 @@ export function responseBudget(s, { kind = 'chat', mains = 1, npcs = 0, model = 
     // Думающие модели и подключения через «Профиль» (где таверна сама задаёт reasoning) тратят много токенов на размышления
     if (isThinking && !thinkOff) {
         const heavy = isProfile || s.thinking === 'chat';
-        need += kind === 'test' ? 1500 : (kind === 'meme' ? (isProfile ? 4500 : 3500) : (kind === 'art' ? (isProfile ? 4000 : 3000) : (kind === 'chat' ? (heavy ? 10000 : 6000) : (heavy ? 12000 : 8000))));
+        need += kind === 'test' ? 1500 : (kind === 'meme' ? (isProfile ? 4500 : 3500) : (kind === 'art' ? (heavy ? 9500 : 7500) : (kind === 'chat' ? (heavy ? 10000 : 6000) : (heavy ? 12000 : 8000))));
     } else if (isProfile && kind !== 'test') {
-        need += (kind === 'meme' || kind === 'art') ? 4500 : 4000;
+        need += kind === 'meme' ? 4500 : (kind === 'art' ? 7500 : 4000);
     }
     // Если пользователь сам поднял потолок выше 16 000 — отдаём полный потолок только для профилей и реально долго думающих режимов
     // (для thinking: low/off и коротких запросов мема/картинки не раздуваем max_tokens до 32–48k на каждый ход).
@@ -3863,7 +3864,7 @@ export function buildSystemPrompt(settings, ctx) {
     if (settings.rumors !== false && !ctx.firstRun && ctx.rumorDue !== 'no') rules.push(`rumor — слух: на верхнем уровне JSON {"form":"talk|whisper|dialog|report|news|herald|post|note","era":"medieval|retro|steam|modern|cyber","who":"кто разносит","about":"кого касается (имя героя или героев в именительном падеже, например «Никита» или «Никита и Фаина», либо «город», если это общее событие)","text":"суть слуха","truth":"true|half|false"} и поля по форме. era — эпоха и стиль мира, от неё зависит оформление: medieval — средневековье, фэнтези, древность, восток; retro — XIX — середина XX века, нуар; steam — стимпанк; modern — наши дни; cyber — киберпанк, будущее, космос.${ctx.rumorEra ? ` В этом чате эпоха уже определена: ${ctx.rumorEra} — держись её, если мир не сменился.` : ''} Формы: talk — сплетня одной живой фразой, можно "place":"где болтают"; whisper — перешёптывание на людях о заметных персонах (знатные дамы на балу, придворные в галерее, торговки на рынке, гости на приёме, пассажиры в вагоне), "place":"где именно","lines":[{"who":"кто","text":"реплика шёпотом"}] 2–4 реплики, text — суть в двух словах; dialog — переписка или подслушанный по связи разговор, только для modern и cyber, "lines" как у whisper; report — кто-то докладывает или доносит кому-то (служанка госпоже, шпион хозяину, охранник начальнику, сосед участковому, агент заказчику), "who":"кто докладывает","to":"кому", text — сам доклад его голосом, коротко; news — заметка, "source":"название газеты/канала","title":"заголовок", text — пара фраз в газетном стиле; herald — глашатай, указ, объявление на площади, по радио или на экранах, "source":"кто объявляет", text — как зачитывают; post — пост в сети, только modern и cyber, "source":"автор или @ник","via":"где (X, Instagram, Telegram, форум, чат дома, нейросеть города…)", text — сам пост с хэштегами или эмодзи, если к месту, можно "likes" и "reposts" числами; note — записка, листовка, надпись на стене, анонимное письмо, объявление на доске в таверне, "source":"где нашли". ФОРМА ДОЛЖНА БЫТЬ ВОЗМОЖНОЙ В ЭТОМ МИРЕ: в средневековье и фэнтези — шёпот на балу и в коридорах, интриги, сплетни слуг и в таверне, донесения, глашатай, записка, никаких соцсетей и переписок; в retro и steam — газета, телеграмма, письмо, разговоры в салоне; в modern — посты, сторис, чаты, бабки на лавке у подъезда, новостные каналы; в cyber — ленты, форумы, перехваченные сообщения, экраны на улицах. Если герои — важные персоны (правители, звёзды, главы домов), о них чаще шепчутся на людях. Чередуй формы: не повторяй форму прошлого слуха${ctx.rumorForms && ctx.rumorForms.length ? ` (прошлые: ${ctx.rumorForms.join(', ')})` : ''}. Не начинай с «Говорят» и «Ходят слухи» — пиши голосом того, кто разносит. Слух бывает о героях (о ком-то из них лично) или «по городу» ("scope":"town", "about":"город"): если герой своим поступком задел многих — спас, поджёг, устроил скандал на площади, отменил праздник, издал указ — об этом говорит весь город, и такой слух идёт шире: глашатай, газета, толпа на площади, все каналы. Повод: что-то заметное — героев видели вместе, ссора или скандал на людях, подвиг, странный поступок, новость о важной персоне; или событие, которое касается всех вокруг (пожар, свадьба наследника, приезд гостей, налог, эпидемия, война, ограбление). Слух бывает правдой, полуправдой или выдумкой. ${ctx.rumorDue === 'now' ? 'Слухов давно не было: сейчас напиши один, если в истории или вокруг героев есть хоть что-то, о чём могли бы болтать.' : 'Пиши, только если повод правда есть; если нет — не пиши.'}${ctx.rumorTexts && ctx.rumorTexts.length ? ` Уже ходят (не повторяй): ${ctx.rumorTexts.join('; ')}.` : ''}`);
     if (settings.memes !== false && ctx.memeDue) rules.push(memeRule(Object.assign({}, ctx, { forced: !!(ctx.memeFirst || (ctx.memeEvery && ctx.memeEvery <= 2)) })));
     if (ctx.hasGifts) rules.push(`gift_given — если у персонажа есть gift_pending и в последних сообщениях он уже вручил этот подарок ${user}, верни на верхнем уровне JSON, рядом с characters: "gift_given":[{"who":"кто подарил","title":"название подарка дословно","how":"как прошёл момент, одной фразой","meaning":"1–2 предложения: что эта вещь теперь значит для получателя и какое чувство или воспоминание вызывает"}]. Если подарок ещё не вручён — не пиши. Когда подарок вручён, обязательно выдай и achievement про этот момент — в тон подарку и тому, как его вручили и приняли (романтично, мило, забавно, неловко, холодно).`);
-    if (ctx.messages && ctx.messages.length && !ctx.fillGaps) rules.push(`keepsakes — памятные вещи из сцены (0–2 шт., рядом с characters). Верни "keepsakes":[...], ТОЛЬКО если в последних сообщениях конкретный осязаемый предмет действительно подарили, передали, доверили, оставили или нашли персонаж или ${user} (ключ, шарф, записка, кольцо, кулон, кассета, зажигалка, платок, кинжал, цветок, книга, улика, трофей и т. п.). Обычная еда/напитки, съеденные сразу, и случайный быт без значения не считаются — если такого момента нет, keepsakes не пиши. Формат: {"owner":"у кого осталась вещь (имя героя или ${user})","from":"от кого досталась или пусто","how":"given|gifted|found|left|kept","title":"предмет, 2–4 слова","origin":"коротко откуда, до 7 слов («Передал Виктор на набережной», «Найдена в тайнике под половицей»)","desc":"2–3 живых предложения со смыслом (до 230 знаков): откуда эта вещь и почему оказалась у героя, что она значит именно для него/неё по характеру и какое чувство, воспоминание или тихую привычку вызывает","icon":"значок из списка достижений"}.${ctx.keptTitles && ctx.keptTitles.length ? ` Уже есть на витрине (не повторяй): ${ctx.keptTitles.join('; ')}.` : ''}`);
+    if (ctx.messages && ctx.messages.length && !ctx.fillGaps) rules.push(`keepsakes — памятные вещи из сцены (0–2 шт., рядом с characters). Верни "keepsakes":[...], ТОЛЬКО если в последних сообщениях конкретный осязаемый предмет действительно подарили, передали, доверили, оставили или нашли персонаж или ${user} (ключ, шарф, записка, кольцо, кулон, кассета, зажигалка, платок, кинжал, цветок, книга, улика, трофей и т. п.). Обычная еда/напитки, съеденные сразу, и случайный быт без значения не считаются — если такого момента нет, keepsakes не пиши. Формат: {"owner":"у кого осталась вещь (имя героя или ${user})","from":"от кого досталась или пусто","how":"given|gifted|found|left|kept","title":"предмет, 2–4 слова","origin":"коротко откуда, до 7 слов («Передал Виктор на набережной», «Найдена в тайнике под половицей»)","desc":"2–3 живых предложения со смыслом (до 230 знаков): откуда эта вещь и почему оказалась у героя, что она значит именно для него/неё по характеру и какое чувство, воспоминание или тихую привычку вызывает (без мета-фраз вроде «на сюжет не влияет» и «памятная вещица в коллекцию»)","icon":"значок из списка достижений"}.${ctx.keptTitles && ctx.keptTitles.length ? ` Уже есть на витрине (не повторяй): ${ctx.keptTitles.join('; ')}.` : ''}`);
     if (ctx.hasProphecies) rules.push(`prophecy_fulfilled — если у персонажа есть prophecy_pending и это предзнаменование (или его узнаваемый смысл) уже сбылось в последних сообщениях, верни на верхнем уровне JSON, рядом с characters: "prophecy_fulfilled":[{"who":"чей сон","omen":"текст предзнаменования","how":"как именно оно сбылось, одной фразой"}]. Если ещё не сбылось (только намёк или разговор о сне) — НЕ возвращай.`);
     if (ctx.love) rules.push(`[Love Score] — счёт отношения к ${user} из другого расширения, ему доверяй: не противоречь ему. Для этих персонажей impression.now_score и chem_now.score держи по нему: от −100 до 0 ≈ от −3 до 0, от 0 до максимума ≈ от 0 до +3. Тип отношений (романтика, дружба, семья, соперничество, одержимость, ненависть) учитывай в now и в желаниях: например, при дружбе не пиши влюблённость.`);
     if (ctx.ignored && ctx.ignored.length) rules.push(`Этих персонажей игрок попросил не вести: ${ctx.ignored.join(', ')}. Не возвращай их в characters, даже если они есть в сцене.`);
@@ -5058,7 +5059,7 @@ export function buildRewardsPrompt(info, c, lang = 'русском') {
         const system = [
             `Ты придумываешь памятные вещи для персоны игрока (${c.name}) в ролевой истории, как коллекцию в симуляторе жизни: игрок покупает их за очки, и они ложатся в личную коллекцию ${c.name}.`,
             `Отвечай ТОЛЬКО JSON, без пояснений. Тексты — на ${lang} языке, тепло, образно и без штампов.`,
-            `Придумай 8 осязаемых вещиц строго под ${c.name}: её характер, вкусы, привычки, прошлое, вещи из кармана/комнаты, памятные находки и эпоху мира` + (info.style ? `, в стиле «${info.style}»` : '') + '. title — понятный предмет из 2–4 слов («Потёртый блокнот», «Брошь с совой», «Билет с ночного поезда»). desc — 2–3 живых предложения (до 220 знаков): откуда эта вещь взялась или как могла попасть к ' + c.name + ', что она значит именно для неё и какое чувство, воспоминание или тихую привычку вызывает, когда её берёшь в руки. Не пиши «просто милая вещица на память». Все с kind "collect". cost — от 10 до 120. icon — одно из: ' + keepIcons + '.',
+            `Придумай 8 осязаемых вещиц строго под ${c.name}: её характер, вкусы, привычки, прошлое, вещи из кармана/комнаты, памятные находки и эпоху мира` + (info.style ? `, в стиле «${info.style}»` : '') + '. title — понятный предмет из 2–4 слов («Потёртый блокнот», «Брошь с совой», «Билет с ночного поезда»). desc — 2–3 живых предложения (до 220 знаков): откуда эта вещь взялась или как могла попасть к ' + c.name + ', что она значит именно для неё и какое чувство, воспоминание или тихую привычку вызывает, когда её берёшь в руки. ЗАПРЕЩЕНО писать в desc мета-фразы и заглушки вроде «на сюжет не влияет», «на поведение не влияет», «памятная вещица в коллекцию…», «милая вещица для…», «просто на память» — сразу описывай саму вещь и её смысл для ' + c.name + '. Все с kind "collect". cost — от 10 до 120. icon — одно из: ' + keepIcons + '.',
             'В описаниях desc всегда правильно склоняй имена персонажей и персоны игрока по русским падежам (без технических приписок вроде «90е»).',
             'Формат: {"rewards":[{"title":"","desc":"","kind":"collect","cost":30,"icon":"gift"}]}',
         ].join('\n');
@@ -5076,10 +5077,10 @@ export function buildRewardsPrompt(info, c, lang = 'русском') {
         `Отвечай ТОЛЬКО JSON, без пояснений. Тексты — на ${lang} языке, живо и точно.`,
         `Придумай 10 наград строго под ${charName}, его характер, мир и историю. Награда — это ВЕЩЬ или СЛУЧАЙ: зелье, амулет, талисман, письмо, подарок, книга, угощение, билет на событие, памятный предмет и т. п. — в духе мира истории` + (info.style ? ` и в стиле «${info.style}»` : '') + '. Никогда не называй награду просто чувством или состоянием («Щемящая нежность», «Надёжный щит» — нельзя): title — понятный предмет или случай из 2–4 слов («Зелье нежности», «Амулет спокойствия», «Письмо от сестры», «Билет: тихий вечер вдвоём»).',
         isOtherChar ? `Это лавка строго для отдельного персонажа ${charName} (НЕ для владельца карточки и НЕ для других героев). Все 10 наград (buff, event, gift, collect) ДОЛЖНЫ подходить именно характеру, положению, возрасту, вещам и миру ${charName} из [Досье] и [Персонаж]. Игнорируй чужие детали других героев из [Последние сообщения].` : '',
-        `Четыре вида: buff — предмет, который действует несколько ответов (turns 3–10) и меняет поведение персонажа; event — случай, который рассказчик вплетёт в ближайший ответ; gift — подарок, который САМ персонаж в силу своего характера, вкусов и возможностей мог бы подарить ${user} (2–3 таких: от трогательных и романтичных до забавных, практичных или неловких — как он умеет; у сурового человека подарок может быть грубоватым и полезным, у циника — с подколкой); collect — памятная осязаемая вещь в коллекцию (2–3 таких: то, что персонаж или ${user} хранит из прошлого, носит при себе, мог бы найти, сохранить после сцены или получить в память о важном моменте), на поведение не влияет.`,
-        `desc — для игрока: для buff и event — коротко и конкретно, одной фразой, что изменится в истории («Ещё 5 ответов Роберт мягче и ласковее с тобой», «В следующем ответе Еве приходит письмо от сестры»); для gift — 2 живые фразы (до 220 знаков): чем этот подарок личный для ${charName} и что он несёт, когда ${charName} отдаёт его ${user}; для collect — 2–3 живых предложения со смыслом (до 220 знаков): откуда эта вещь и как попала к герою (или в их общую историю), что она значит именно для него/неё и какое чувство, воспоминание или привычку вызывает. Никогда не пиши «просто милая вещица на память».`,
+        `Четыре вида: buff — предмет, который действует несколько ответов (turns 3–10) и меняет поведение персонажа; event — случай, который рассказчик вплетёт в ближайший ответ; gift — подарок, который САМ персонаж в силу своего характера, вкусов и возможностей мог бы подарить ${user} (2–3 таких: от трогательных и романтичных до забавных, практичных или неловких — как он умеет; у сурового человека подарок может быть грубоватым и полезным, у циника — с подколкой); collect — памятная осязаемая вещь в коллекцию (2–3 таких: то, что персонаж или ${user} хранит из прошлого, носит при себе, мог бы найти, сохранить после сцены или получить в память о важном моменте).`,
+        `desc — для игрока: для buff и event — коротко и конкретно, одной фразой, что изменится в истории («Ещё 5 ответов Роберт мягче и ласковее с тобой», «В следующем ответе Еве приходит письмо от сестры»); для gift — 2 живые фразы (до 220 знаков): чем этот подарок личный для ${charName} и что он несёт, когда ${charName} отдаёт его ${user}; для collect — 2–3 живых предложения со смыслом (до 220 знаков): откуда эта вещь и как попала к герою (или в их общую историю), что она значит именно для него/неё и какое чувство, воспоминание или привычку вызывает. ЗАПРЕЩЕНО писать в desc мета-фразы и заглушки вроде «на сюжет не влияет», «на поведение не влияет», «памятная вещица в коллекцию…», «милая вещица для…», «просто на память» — сразу пиши живую историю самой вещи.`,
         'В описаниях desc и effect всегда правильно склоняй имена персонажей и персоны игрока по русским падежам (без технических приписок вроде «90е»).',
-        'effect — для buff, event и gift: что именно передать рассказчику, одной фразой (для gift — что за вещь и откуда она у персонажа). tone — только для gift: romantic, cute, funny, practical, awkward или dark. cost — от 10 до 150, сильнее и редкое — дороже. icon — одно из: ' + keepIcons + '.',
+        'effect — для buff, event и gift: что именно передать рассказчику, одной фразой (для gift — что за вещь и откуда она у персонажа; для collect оставь ""). tone — только для gift: romantic, cute, funny, practical, awkward или dark. cost — от 10 до 150, сильнее и редкое — дороже. icon — одно из: ' + keepIcons + '.',
         `Лавка одна на чат. buff, event и gift — всегда о ${charName}. Среди collect можно одну-две вещицы для персоны игрока (${user}) — под её характер, привычки и вкусы; у таких поставь "for":"user". Остальные collect — для персонажа, без for.`,
         'Формат: {"rewards":[{"title":"название","desc":"описание для игрока","kind":"buff|event|gift|collect","effect":"для рассказчика","turns":5,"cost":40,"icon":"gift","tone":"romantic","for":""}]}',
     ].filter(Boolean).join('\n');
@@ -5097,11 +5098,13 @@ export function parseRewards(text) {
     const list = Array.isArray(data) ? data : (data.rewards || []);
     return list.map((r, i) => {
         const rawIc = String(r && r.icon || '').trim();
+        const kind = oneOf(r && r.kind, REWARD_KINDS, 'buff');
+        const rawDesc = str(r && r.desc, 280);
         return {
             id: `r${Date.now().toString(36)}${i}`,
             title: str(r && r.title, 60),
-            desc: str(r && r.desc, 280),
-            kind: oneOf(r && r.kind, REWARD_KINDS, 'buff'),
+            desc: kind === 'collect' ? cleanKeepsakeDesc(rawDesc) : rawDesc,
+            kind,
             effect: str(r && r.effect, 220),
             turns: num(r && r.turns, 1, 20, 5),
             cost: num(r && r.cost, 5, 500, 30),
@@ -5265,12 +5268,20 @@ export function achGate(a) { return !!a; }
 // фигуры, линии, градиенты — без скриптов, ссылок, картинок и стилей.
 const ART_TAGS = new Set(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'defs', 'lineargradient', 'radialgradient', 'stop']);
 const ART_ATTRS = new Set(['viewbox', 'xmlns', 'd', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'fx', 'fy', 'points', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'opacity', 'fill-opacity', 'stroke-opacity', 'transform', 'id', 'offset', 'stop-color', 'stop-opacity', 'gradientunits', 'gradienttransform', 'width', 'height', 'fill-rule']);
+const ART_STYLE_ATTRS = new Set(['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'opacity', 'fill-opacity', 'stroke-opacity', 'stop-color', 'stop-opacity', 'fill-rule']);
 const ART_CASE = { viewbox: 'viewBox', lineargradient: 'linearGradient', radialgradient: 'radialGradient', gradientunits: 'gradientUnits', gradienttransform: 'gradientTransform' };
 export function cleanArt(raw, uid = 'x') {
     let src = String(raw || '');
     const m = src.match(/<svg[\s\S]*?<\/svg>/i);
     if (!m) return '';
     src = m[0].slice(0, 12000);
+    // Вычищаем неподдерживаемые теги-контейнеры целиком вместе с содержимым, чтобы внутренние <rect>/<path> не вылезали на холст
+    let prev;
+    do {
+        prev = src;
+        src = src.replace(/<(clippath|mask|pattern|filter|symbol|marker|style|script|foreignobject|text|tspan|title|desc|metadata)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
+    } while (src !== prev);
+    src = src.replace(/<(clippath|mask|pattern|filter|symbol|marker|style|script|foreignobject|text|tspan|image|use)\b[^>]*\/\s*>/gi, '');
     const cleanUid = String(uid).replace(/[^a-z0-9]/gi, '').slice(0, 12);
     let pre;
     if (cleanUid) {
@@ -5281,6 +5292,21 @@ export function cleanArt(raw, uid = 'x') {
         for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
         pre = 'iwah' + Math.abs(h).toString(36) + '-';
     }
+    const cleanVal = (key, v) => {
+        let val = String(v || '').trim();
+        if (/javascript|data:|expression|@import|<|>/i.test(val)) return null;
+        if (/url\(/i.test(val)) {
+            const u = val.match(/^url\(\s*['"]?#([\w-]+)['"]?\s*\)$/i);
+            if (!u) return null;
+            const bare = u[1].replace(/^(?:iwa[a-z0-9]+-)+/i, '') || 'g';
+            val = `url(#${pre}${bare})`;
+        }
+        if (key === 'id') {
+            const bare = val.replace(/[^\w-]/g, '').replace(/^(?:iwa[a-z0-9]+-)+/i, '') || 'g';
+            val = pre + bare;
+        }
+        return val.replace(/"/g, '');
+    };
     let depth = 0, out = '', ok = true;
     src.replace(/<\/?([a-zA-Z][\w:-]*)([^>]*?)(\/?)>|([^<]+)/g, (all, tag, attrs, selfClose, text) => {
         if (!ok) return '';
@@ -5290,26 +5316,37 @@ export function cleanArt(raw, uid = 'x') {
         const isClose = all.startsWith('</');
         const nm = ART_CASE[name] || name;
         if (isClose) { out += `</${nm}>`; depth--; return ''; }
+        const seen = new Set();
+        const styleExtra = [];
         let a = '';
         String(attrs).replace(/([a-zA-Z:-]+)\s*=\s*("([^"]*)"|'([^']*)')/g, (x, k, _q, v1, v2) => {
             const key = k.toLowerCase();
-            let v = v1 !== undefined ? v1 : v2;
+            const rawV = v1 !== undefined ? v1 : v2;
+            if (key === 'style') {
+                String(rawV).split(';').forEach(decl => {
+                    const ci = decl.indexOf(':');
+                    if (ci < 0) return;
+                    const sk = decl.slice(0, ci).trim().toLowerCase();
+                    const sv = decl.slice(ci + 1).trim();
+                    if (ART_STYLE_ATTRS.has(sk) && sv) styleExtra.push([sk, sv]);
+                });
+                return '';
+            }
             if (!ART_ATTRS.has(key)) return '';
-            if (/javascript|data:|expression|@import|<|>/i.test(v)) return '';
-            if (/url\(/i.test(v)) {
-                const u = v.match(/^url\(#([\w-]+)\)$/);
-                if (!u) return '';
-                const bare = u[1].replace(/^(?:iwa[a-z0-9]+-)+/i, '') || 'g';
-                v = `url(#${pre}${bare})`;
-            }
-            if (key === 'id') {
-                const bare = v.replace(/[^\w-]/g, '').replace(/^(?:iwa[a-z0-9]+-)+/i, '') || 'g';
-                v = pre + bare;
-            }
+            const val = cleanVal(key, rawV);
+            if (val === null) return '';
             if (key === 'width' || key === 'height') { if (name === 'svg') return ''; }
-            a += ` ${ART_CASE[key] || key}="${v.replace(/"/g, '')}"`;
+            seen.add(key);
+            a += ` ${ART_CASE[key] || key}="${val}"`;
             return '';
         });
+        for (const [sk, sv] of styleExtra) {
+            if (seen.has(sk)) continue;
+            const val = cleanVal(sk, sv);
+            if (val === null) continue;
+            seen.add(sk);
+            a += ` ${sk}="${val}"`;
+        }
         if (name === 'svg') {
             if (!/viewBox=/.test(a)) a += ' viewBox="0 0 64 64"';
             a += ' width="64" height="64"';
@@ -5328,6 +5365,7 @@ export function buildArtPrompt(item, owner, story, lang = 'ru') {
 - Только один элемент <svg viewBox="0 0 64 64">…</svg>, ничего кроме SVG в ответе.
 - Разрешены: path, circle, ellipse, rect, line, polyline, polygon, g, defs, linearGradient, radialGradient, stop. Никаких text, image, style, script, foreignObject, ссылок.
 - Стиль: тёплый скетч, как рисунок тушью с мягкой акварельной заливкой: контуры stroke-width 1.6–2.2, stroke-linecap round, мягкие полупрозрачные заливки (fill-opacity .35–.8), 3–5 цветов, подходящих вещи и сеттингу.
+- Не используй clipPath, mask и filter; цвета и градиенты пиши обычными SVG-атрибутами fill и stroke (не в CSS style).
 - Вещь узнаётся с первого взгляда, целиком влезает с полями 4px, без фона и рамки. Можно 1–2 маленькие детали из истории (лепесток, лента, сургуч, искорка), если они в тему.
 - Не больше 40 фигур.`;
     const user = `Вещь: «${String(item.title || '').slice(0, 80)}»${item.desc ? ` — ${String(item.desc).slice(0, 200)}` : ''}.
@@ -5494,11 +5532,16 @@ export function sanitizeLoadedState(state) {
                     const tv = Number(r.turns);
                     r.turns = Math.max(0, Math.round(Number.isFinite(tv) ? tv : 0));
                 }
+                if (r.kind === 'collect' && typeof r.desc === 'string') {
+                    r.desc = cleanKeepsakeDesc(r.desc);
+                }
             }
         }
         if (Array.isArray(c.collection)) {
             for (const it of c.collection) {
-                if (it && typeof it === 'object' && it.art) it.art = cleanArt(it.art, it.id || it.title || 'c');
+                if (!it || typeof it !== 'object') continue;
+                if (it.art) it.art = cleanArt(it.art, it.id || it.title || 'c');
+                if (typeof it.desc === 'string') it.desc = cleanKeepsakeDesc(it.desc);
             }
         }
         if (c.chemNow && typeof c.chemNow === 'object' && c.chemNow.score !== undefined) {

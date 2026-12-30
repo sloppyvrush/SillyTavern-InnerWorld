@@ -17187,6 +17187,7 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 .iw-case-art {
     flex: none; width: 64px; height: 64px; display: grid; place-items: center;
     color: var(--iw-ink);
+    background: var(--art, none) center / contain no-repeat;
     filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .18));
 }
 .iw-case-art svg { width: 100%; height: 100%; display: block; overflow: visible; }
@@ -27047,7 +27048,9 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 /* Плавная прокрутка на телефонах и сенсорных экранах: отключаем тяжёлые SVG-фильтры, тройные тени и размытие */
 @media (max-width: 760px), (pointer: coarse) {
     .iw-panel .iw-npc-ico,
-    .iw-panel .iw-arrow-long {
+    .iw-panel .iw-arrow-long,
+    .iw-panel .iw-case-art,
+    .iw-panel.iw-dark .iw-b-showcase .iw-case-item-media .iw-case-art {
         filter: none !important;
     }
 
@@ -30722,7 +30725,11 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
     max-width: none !important;
     max-height: none !important;
     flex: 1 1 auto !important;
-    background: none !important;
+    background-color: transparent !important;
+    background-image: var(--art, none) !important;
+    background-position: center !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
     box-shadow: none !important;
     border: 0 !important;
     border-radius: 0 !important;
@@ -31419,33 +31426,6 @@ details[open] > summary .iw-case-pm .iw-ico + .iw-ico { display: inline-block; }
 }
 .iw-dark .iw-mtpl-sign small {
     color: #a6b0c7;
-}
-
-/* Шторка сохранения мема в галерею на iPhone / телефоне (JPG) */
-.iw-meme-save-sheet {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-}
-.iw-meme-save-preview {
-    display: block;
-    width: 100%;
-    max-height: 60vh;
-    object-fit: contain;
-    border-radius: 10px;
-    margin: 4px auto 8px;
-    -webkit-touch-callout: default !important;
-    user-select: auto !important;
-    -webkit-user-select: auto !important;
-    pointer-events: auto !important;
-}
-.iw-meme-save-hint {
-    font-size: 13px;
-    line-height: 1.38;
-    text-align: center;
-    margin: 0 0 4px;
-    opacity: .9;
 }
 
 /* Мобильное ускорение открытия: откладываем рендер нижних блоков вне первого экрана */

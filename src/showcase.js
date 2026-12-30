@@ -111,6 +111,22 @@ export function addAchievement(list, a, { mes, scene = '', who = '', persona = '
     return { list: out.slice(-60), added: item };
 }
 
+// Убираем из описаний памятных вещей мета-подписи («на сюжет не влияет», «памятная вещица в коллекцию…»)
+export function cleanKeepsakeDesc(raw) {
+    let s = String(raw || '').trim();
+    if (!s) return '';
+    const hadDot = /[.!?…]\s*$/.test(s);
+    // 1) Убираем мета-хвосты и вставки «на сюжет/поведение/игру/историю/ответы (бота) не влияет», «просто на память»
+    s = s.replace(/[,;—–:\s]*(?:(?:это\s+)?на\s+(?:сюжет|игру|историю|поведение|ход\s+истории|ответы(?:\s+бота)?|ролеплей)\s+не\s+влияет|не\s+влияет\s+на\s+(?:сюжет|игру|историю|поведение|ход\s+истории|ответы(?:\s+бота)?|ролеплей)|просто\s+на\s+память)(?=[,;—–.!?]|$)/gi, '');
+    // 2) Убираем чисто шаблонное пустое предложение «(Милая/Простая/Небольшая) памятная вещица (в коллекцию X / для X / на память)» в начале или целиком
+    s = s.replace(/^(?:просто\s+)?(?:милая\s+|простая\s+|небольшая\s+|красивая\s+|личная\s+)?(?:памятная\s+вещ(?:ица|ь)|вещ(?:ица|ь)\s+(?:на\s+память|в\s+коллекцию))(?:\s+(?:в\s+коллекцию|для|у)\s+[^.!?;,]+)?\s*(?:[.!?;—–]+\s*|$)/i, '');
+    s = s.replace(/^[,;—–:\s]+|[,;—–:\s]+$/g, '').trim();
+    if (!s) return '';
+    s = s[0].toUpperCase() + s.slice(1);
+    if (hadDot && !/[.!?…»")]\s*$/.test(s)) s += '.';
+    return s;
+}
+
 // Сюжетные памятные вещи из ответа модели (0–2 шт.): переданные, подаренные, найденные, оставленные или сохранённые на память
 export function cleanKeepsakes(raw) {
     const arr = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? [raw] : []);
@@ -119,7 +135,7 @@ export function cleanKeepsakes(raw) {
         if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
         const title = clean(x.title || x.name, 56);
         const owner = clean(x.owner || x.who || x.to, 60);
-        const desc = clean(x.desc || x.meaning || x.about, 260);
+        const desc = cleanKeepsakeDesc(clean(x.desc || x.meaning || x.about, 260));
         if (!title || !owner || !desc) continue;
         const from = clean(x.from, 60);
         const how = Object.hasOwn(KEEPSAKE_HOW, x.how) ? x.how : (from ? 'given' : 'found');

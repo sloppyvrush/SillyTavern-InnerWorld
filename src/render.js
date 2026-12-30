@@ -1,7 +1,7 @@
 // Разметка дневника и всплывашек. Только строки — без обращений к таверне.
-import { buyBlock, dedupeSteps, settleMood, cleanKnown, purseOf, isHearsay, isDead, npcWeight, loveFor, loveToAttitude, moodletLeftLabel, WEIGHT_NAMES, WEIGHT_TURNS, eventTitle, eventText, signed, shownAliases, SHOWN_MOODLETS, FACE_NAMES, guessFace, moodFaces, plural, genderOf, gw, declineName, prepO, prepS, PTYPES, PTYPE_GROUPS, ptypeGroup, TEMPERS, ZODIAC, zodiacOn, bornText, CHEM_NAMES, ATTRACT_CATALOG, CHEM_SCORE, CHEM_NOW_NAMES, chemLevelOf, CONTEXT_OPTIONS, CATCHUP_OPTIONS, catchUpTokens, BUDGET_CAP_OPTIONS, RESPONSE_LENGTH_OPTIONS, MODULES, MODULE_NAMES, LIFE_FIELDS, COUNT_WORDS, relStatus, friendLevel, romanceLevel, seedRel, ORIENTS, orientName, MEME_PIC, rumorPlain as rumorPlainIb, EXTRA_MODULES, cleanArt, safeFace, shouldSkipLife, isKinPlatonically } from './core.js';
+import { buyBlock, dedupeSteps, settleMood, cleanKnown, purseOf, isHearsay, isDead, npcWeight, loveFor, loveToAttitude, moodletLeftLabel, WEIGHT_NAMES, WEIGHT_TURNS, eventTitle, eventText, signed, shownAliases, SHOWN_MOODLETS, FACE_NAMES, guessFace, moodFaces, plural, genderOf, gw, declineName, prepO, prepS, PTYPES, PTYPE_GROUPS, ptypeGroup, TEMPERS, ZODIAC, zodiacOn, bornText, CHEM_NAMES, ATTRACT_CATALOG, CHEM_SCORE, CHEM_NOW_NAMES, chemLevelOf, CONTEXT_OPTIONS, CATCHUP_OPTIONS, catchUpTokens, BUDGET_CAP_OPTIONS, RESPONSE_LENGTH_OPTIONS, MODULES, MODULE_NAMES, LIFE_FIELDS, COUNT_WORDS, relStatus, friendLevel, romanceLevel, seedRel, ORIENTS, orientName, MEME_PIC, rumorPlain as rumorPlainIb, EXTRA_MODULES, cleanArt, cleanKeepsakeDesc, safeFace, shouldSkipLife, isKinPlatonically } from './core.js';
 import { ageNow, annivText } from './clock.js';
-import { themeLabels, themeFamily, EVENT_ICONS, BLOCK_ICONS, toastKicker, errorKicker, icon, pictIcon, smileHtml, faceIcon, currencyIcon, currencyWord, bimboNicks, setIconTheme, iconStyle, simsPlumbobSvg, icqThinkSvg } from './themes.js';
+import { themeLabels, themeFamily, themeParts, EVENT_ICONS, BLOCK_ICONS, toastKicker, errorKicker, icon, pictIcon, smileHtml, faceIcon, currencyIcon, currencyWord, bimboNicks, setIconTheme, iconStyle, simsPlumbobSvg, icqThinkSvg } from './themes.js';
 import { npcBadge } from './npc-icons.js';
 import { tokenPick } from './settings-ui.js';
 import { REL_THEMED } from './rel-themes.js';
@@ -1885,10 +1885,11 @@ export function renderShop(c, theme, key, { shopBusy = false, purse = null, pers
         const rCost = Math.max(0, Math.round(safeNum(r.cost, 0)));
         const rTurns = Math.max(0, Math.round(safeNum(r.turns, 0)));
         const rKind = safeCls(r.kind, 'buff');
+        const rDesc = r.kind === 'collect' ? cleanKeepsakeDesc(r.desc || '') : (r.desc || r.effect || '');
         return `
       <li class="iw-reward iw-rk-${rKind}${pts < rCost || buyBlock(c, r.kind, buyOne) ? ' locked' : ''}${r.pinned ? ' pinned' : ''}">
         <span class="iw-rw-ico iw-rw-big">${icon(r.icon || 'gift')}</span>
-        <span class="iw-rw-body"><b class="iw-rw-title">${ce(r.title)}</b>${r.forUser ? `<span class="iw-rw-for">для ${esc(pGen || 'тебя')}</span>` : ''}<span class="iw-rw-desc">${ce(r.desc || r.effect || '')}</span>${r.kind === 'buff' ? `<span class="iw-rw-kind">действует ${rTurns} ${plural(rTurns, 'ответ', 'ответа', 'ответов')}</span>` : ''}</span>
+        <span class="iw-rw-body"><b class="iw-rw-title">${ce(r.title)}</b>${r.forUser ? `<span class="iw-rw-for">для ${esc(pGen || 'тебя')}</span>` : ''}${rDesc ? `<span class="iw-rw-desc">${ce(rDesc)}</span>` : ''}${r.kind === 'buff' ? `<span class="iw-rw-kind">действует ${rTurns} ${plural(rTurns, 'ответ', 'ответа', 'ответов')}</span>` : ''}</span>
         <button type="button" class="iw-mini iw-shop-pin${r.pinned ? ' on' : ''}" data-iw-shop-pin="${esc(r.id)}" title="${r.pinned ? 'Закреплено: останется в лавке при «Подобрать заново» и после разборов — можно купить позже. Нажми, чтобы открепить' : 'Закрепить: награда не пропадёт при «Подобрать заново», можно купить позже'}" aria-pressed="${!!r.pinned}">${icon(r.pinned ? 'pin' : 'unpin')}</button>
         <button type="button" class="iw-buy" data-iw-buy="${esc(r.id)}"${pts < rCost || buyBlock(c, r.kind, buyOne) ? ' disabled' : ''} title="${esc(buyBlock(c, r.kind, buyOne) || (pts < rCost ? 'Не хватает очков' : 'Купить'))}">${icon(currencyIcon(theme))}<span>${rCost}</span></button>
       </li>`;
@@ -1992,9 +1993,17 @@ function renderShowcase({ state, theme, got = [], sel = '', fold = {}, art = tru
         if (x._cleanSvg === undefined) x._cleanSvg = cleanArt(x.art, x._artUid || 'art');
         return x._cleanSvg;
     };
+    const darkCase = themeParts(theme).dark || ['dark', 'cyber', 'china', 'herbal', 'arcana', 'nav', 'seance', 'logbook', 'noir'].includes(theme);
+    const artCssUrl = svg => {
+        const resolved = svg.replace(/\bcurrentColor\b/gi, darkCase ? '#ebe7f5' : '#2b2638');
+        const enc = encodeURIComponent(resolved).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29');
+        return `data:image/svg+xml;charset=utf-8,${enc}`;
+    };
     const pic = x => {
         const svg = safeArt(x);
-        return svg ? `<span class="iw-case-art" aria-hidden="true">${svg}</span>` : `<span class="iw-case-ico">${simsPict(x.icon || 'gift') || pictIcon(x.icon || 'gift')}</span>`;
+        return svg
+            ? `<span class="iw-case-art" style="--art:url('${artCssUrl(svg)}')" aria-hidden="true"></span>`
+            : `<span class="iw-case-ico">${simsPict(x.icon || 'gift') || pictIcon(x.icon || 'gift')}</span>`;
     };
     const achDel = a => `<button type="button" class="iw-mini iw-case-x" data-iw-achdel="${esc(a.id)}" title="Убрать с витрины" aria-label="Убрать с витрины">${icon('x')}</button>`;
     const itemDel = x => (!x.pending && x.i !== undefined ? `<button type="button" class="iw-mini iw-case-x" data-iw-itemdel="${esc(x.key)}:${x.i}" title="Убрать с витрины" aria-label="Убрать с витрины">${icon('x')}</button>` : '');
@@ -2025,7 +2034,7 @@ function renderShowcase({ state, theme, got = [], sel = '', fold = {}, art = tru
         const ownerTxt = x.gift && !x.origin ? `подарок · от ${giftSenderText(x)}` : `у ${declineName(x.owner, 'gen', charGender(x.owner, x.key))}`;
         return `<span class="iw-case-provline">${howTxt ? `<span class="iw-case-prov">${esc(howTxt)}</span>` : ''}<span class="iw-case-owner">${esc(ownerTxt)}</span></span>`;
     };
-    const itemDesc = x => (x.gift && x.desc ? x.desc.replace(/^Подарок от [^:]+:\s*/, '') : x.desc);
+    const itemDesc = x => cleanKeepsakeDesc(x.gift && x.desc ? x.desc.replace(/^Подарок от [^:]+:\s*/, '') : x.desc);
     const tileSub = x => {
         if (x.pending) return '<span class="iw-case-tile-sub iw-prov-pending">ждёт сцены</span>';
         const txt = x.gift && !x.origin ? `от ${giftSenderText(x)}` : `у ${declineName(x.owner, 'gen', charGender(x.owner, x.key))}`;
