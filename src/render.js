@@ -1,5 +1,5 @@
 // Разметка дневника и всплывашек. Только строки — без обращений к таверне.
-import { buyBlock, dedupeSteps, settleMood, cleanKnown, purseOf, isHearsay, isDead, npcWeight, loveFor, loveToAttitude, moodletLeftLabel, WEIGHT_NAMES, WEIGHT_TURNS, eventTitle, eventText, signed, shownAliases, SHOWN_MOODLETS, FACE_NAMES, guessFace, moodFaces, plural, genderOf, gw, declineName, prepO, prepS, PTYPES, PTYPE_GROUPS, ptypeGroup, TEMPERS, ZODIAC, zodiacOn, bornText, CHEM_NAMES, ATTRACT_CATALOG, CHEM_SCORE, CHEM_NOW_NAMES, chemLevelOf, CONTEXT_OPTIONS, CATCHUP_OPTIONS, catchUpTokens, BUDGET_CAP_OPTIONS, RESPONSE_LENGTH_OPTIONS, MODULES, MODULE_NAMES, LIFE_FIELDS, COUNT_WORDS, relStatus, friendLevel, romanceLevel, seedRel, ORIENTS, orientName, MEME_PIC, rumorPlain as rumorPlainIb, EXTRA_MODULES, cleanArt, cleanKeepsakeDesc, safeFace, shouldSkipLife, isKinPlatonically } from './core.js';
+import { buyBlock, dedupeSteps, settleMood, cleanKnown, purseOf, isHearsay, isDead, npcWeight, loveFor, loveToAttitude, moodletLeftLabel, WEIGHT_NAMES, WEIGHT_TURNS, eventTitle, eventText, signed, shownAliases, SHOWN_MOODLETS, FACE_NAMES, guessFace, moodFaces, plural, genderOf, gw, declineName, prepO, prepS, PTYPES, PTYPE_GROUPS, ptypeGroup, TEMPERS, ZODIAC, zodiacOn, bornText, CHEM_NAMES, ATTRACT_CATALOG, CHEM_SCORE, CHEM_NOW_NAMES, chemLevelOf, CONTEXT_OPTIONS, CATCHUP_OPTIONS, catchUpTokens, BUDGET_CAP_OPTIONS, RESPONSE_LENGTH_OPTIONS, MODULES, MODULE_NAMES, LIFE_FIELDS, COUNT_WORDS, relStatus, friendLevel, romanceLevel, seedRel, ORIENTS, orientName, MEME_PIC, rumorPlain as rumorPlainIb, EXTRA_MODULES, cleanArt, cleanKeepsakeDesc, safeFace, shouldSkipLife, isKinPlatonically, samePerson, sameName, namesMatch, rosterFind } from './core.js';
 import { ageNow, annivText } from './clock.js';
 import { themeLabels, themeFamily, themeParts, EVENT_ICONS, BLOCK_ICONS, toastKicker, errorKicker, icon, pictIcon, smileHtml, faceIcon, currencyIcon, currencyWord, bimboNicks, setIconTheme, iconStyle, simsPlumbobSvg, icqThinkSvg } from './themes.js';
 import { npcBadge } from './npc-icons.js';
@@ -16,10 +16,99 @@ const MEME_IMG_BASE = (() => {
 function tplArt(id, cls = '') {
     const safeId = Object.hasOwn(MEME_TPL_SIZE, id) ? id : 'harold';
     const [w, h] = MEME_TPL_SIZE[safeId] || [4, 3];
-    return `<span class="iw-mtpl-art${cls ? ' ' + cls : ''}" data-mtpl="${safeId}" style="--mtpl:url('${MEME_IMG_BASE}${safeId}.webp?v=2');--mtpl-ar:${w} / ${h}" aria-hidden="true"></span>`;
+    return `<span class="iw-mtpl-art${cls ? ' ' + cls : ''}" data-mtpl="${safeId}" style="--mtpl:url('${MEME_IMG_BASE}${safeId}.webp?v=3');--mtpl-ar:${w} / ${h}" aria-hidden="true"></span>`;
 }
 function tplCapPair(items, cls = '') {
     return `<div class="iw-mtpl-caps${cls ? ' ' + cls : ''}">${items.map(it => `<div class="iw-mtpl-cap">${it.lbl ? `<small>${esc(it.lbl)}</small>` : ''}<span>${ce(it.text || '')}</span></div>`).join('')}</div>`;
+}
+// Контекст аватарок для мемов (выставляется в renderPanel и может быть задан в тестах)
+let MEME_CTX = null;
+export function setMemeContext(ctxObj) {
+    MEME_CTX = ctxObj || null;
+}
+const MEME_AVA_STOP = /^(я|мы|ты|вы|он|она|оно|они|кто|кто-то|никто|все|автор|босс|шеф|начальник|друг|подруга|герой|героиня|персонаж|игрок|кот|пёс|пес|собака|мама|папа|бабушка|учитель|врач|робин|бэтмен|пэм|грю|тимми|здравый смысл|совесть|проблемы|судьба|карма|жизнь|работа|сон|драма|пафос|хаос|любовь|план|реальность|ожидание|вчера|сегодня|тогда|сейчас|лево|право|слева|справа|любимчик|тонет|на дне|сторона \d|фото \d|кричит|неизв\p{L}*|аноним|покупатель|продавец)$/iu;
+export function resolveMemeAvatar(rawWho) {
+    if (!MEME_CTX || !rawWho) return '';
+    let q = String(rawWho).replace(/^@/, '').replace(/[«»"'()[\]]/g, '').trim();
+    q = q.split(/\s*[:—–]\s*/)[0].trim();
+    if ([...q].length < 2 || MEME_AVA_STOP.test(q)) return '';
+    const { state, persona, avatarFor, roster } = MEME_CTX;
+    if (persona && persona.name && persona.avatar) {
+        const pFirst = String(persona.name).trim().split(/\s+/)[0] || '';
+        const pHit = samePerson(q, persona.name) || (pFirst.length >= 3 && sameName(q, pFirst));
+        if (pHit) {
+            const pUrl = safeBgUrl(persona.avatar);
+            if (pUrl) return pUrl;
+        }
+    }
+    if (!avatarFor) return '';
+    const chars = Object.values((state && state.characters) || {}).filter(Boolean);
+    let target = '';
+    const exact = chars.find(c => sameName(c.name, q) || namesMatch(c.name, q));
+    if (exact) target = exact.name;
+    else if (roster && roster.npc) {
+        const rHit = rosterFind(roster, q);
+        if (rHit && rHit.name) target = rHit.name;
+    }
+    if (!target) {
+        const firstHits = chars.filter(c => {
+            const f = String(c.name || '').trim().split(/\s+/)[0] || '';
+            return f.length >= 3 && sameName(f, q);
+        });
+        if (firstHits.length === 1) target = firstHits[0].name;
+    }
+    if (!target && roster && Array.isArray(roster.npc)) {
+        const rHits = roster.npc.filter(e => {
+            const f = String((e && e.name) || '').trim().split(/\s+/)[0] || '';
+            return f.length >= 3 && sameName(f, q);
+        });
+        if (rHits.length === 1) target = rHits[0].name;
+    }
+    return target ? safeBgUrl(avatarFor(target) || '') : '';
+}
+function memeAvaHtml(who, cls = '', { x = null, y = null, size = null, rot = 0 } = {}) {
+    const url = resolveMemeAvatar(who);
+    if (!url) return '';
+    const pos = x !== null && y !== null && size !== null
+        ? `left:${x}%;top:${y}%;width:${size}%;aspect-ratio:1/1;transform:translate(-50%,-50%) rotate(${rot}deg);`
+        : '';
+    return `<span class="iw-mava${cls ? ' ' + cls : ''}" data-mava="${esc(url)}" style="${pos}--mava:url('${esc(url)}')" aria-hidden="true"></span>`;
+}
+function avaChip(who) {
+    return memeAvaHtml(who, 'iw-mava-chip');
+}
+// Автоподбор размера шрифта под площадь облачка/таблички/плаката (в cqi с учётом пропорций картинки + px-фолбэк для экспорта)
+function slotFontSizes(text, w, hCqi, maxCqi = 4.4, minCqi = 2.1) {
+    const s = String(text ?? '').trim();
+    const len = Math.max(1, [...s].length);
+    const longest = Math.max(1, ...s.split(/\s+/).map(p => [...p].length));
+    const area = Math.max(28, w * hCqi);
+    let cqi = Math.sqrt(area / (len * 1.05)) * 1.0;
+    const wordCap = (w / Math.max(2.6, longest * 0.57)) * 0.96;
+    cqi = Math.min(cqi, wordCap, maxCqi);
+    cqi = Math.max(minCqi, cqi);
+    const f = Number(cqi.toFixed(2));
+    const px = Number((f * 3.4).toFixed(1));
+    return { cqi: f, px };
+}
+// Универсальная сцена-картинка с текстом прямо в облачках, на наклонных плакатах и на героях
+function tplStage(tplId, slots = [], { cls = '', head = '', foot = '', heads = [] } = {}) {
+    const safeId = Object.hasOwn(MEME_TPL_SIZE, tplId) ? tplId : 'harold';
+    const [tw, th] = MEME_TPL_SIZE[safeId] || [4, 3];
+    const ar = th / Math.max(1, tw);
+    const items = slots.map(sl => {
+        const txt = String(sl.text ?? '').trim();
+        const chip = sl.showAva && sl.who ? avaChip(sl.who) : '';
+        if (!txt && !chip) return '';
+        const kind = sl.kind || 'ink';
+        const { cqi, px } = slotFontSizes(txt || (sl.who || ''), sl.w, sl.h * ar, sl.maxCqi ?? (kind === 'bubble' ? 3.7 : kind === 'hwy' ? 3.7 : 4.4), sl.minCqi ?? 2.0);
+        const rot = Number(sl.rot) || 0;
+        const align = sl.align || 'center';
+        const st = `left:${sl.x}%;top:${sl.y}%;width:${sl.w}%;height:${sl.h}%;--rot:${rot}deg;--fs-cqi:${cqi}cqi;--fs-px:${px}px;text-align:${align};`;
+        return `<div class="iw-mslot iw-mslot-${kind}" style="${st}"><span class="iw-mslot-in">${chip}${txt ? ce(txt) : ''}</span></div>`;
+    }).join('');
+    const stickers = heads.map(hd => memeAvaHtml(hd.who, 'iw-mava-head', hd)).join('');
+    return `<div class="iw-mtpl-card iw-mtpl-staged${cls ? ' ' + cls : ''}">${head ? `<div class="iw-mtpl-head">${head}</div>` : ''}<div class="iw-mtpl-stagebox" style="--mtpl-ar:${tw} / ${th}">${tplArt(safeId, 'iw-mtpl-full')}<div class="iw-mtpl-ov">${items}${stickers}</div></div>${foot ? `<div class="iw-mtpl-foot">${foot}</div>` : ''}</div>`;
 }
 
 // Всё, что стоит отдельной строкой или плашкой, — с заглавной буквы (модель пишет со строчной).
@@ -730,6 +819,7 @@ function memeFree(m) {
 export function memeBody(m, { drawing = false } = {}) {
     const f = m.format || 'macro';
     const L = m.lines || [];
+    const pick = (i, d) => (L[i] && L[i].text) || d;
     if (f === 'demotivator') return `<div class="iw-meme-demo">${memePic(m, drawing)}<div class="iw-md-title">${ce(m.title || m.top || '')}</div>${m.text || m.bottom ? `<div class="iw-md-sub">${ce(m.text || m.bottom)}</div>` : ''}</div>`;
     if (f === 'macro' || f === 'pov') {
         const { mood } = memeSceneOf(m);
@@ -796,10 +886,13 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'dictionary') return `<div class="iw-meme-dict"><b>${esc(m.title || m.top || '')}</b>${m.who ? ` <i>${esc(m.who)}</i>` : ''}<p>${ce(m.text || '')}</p>${m.bottom ? `<p class="iw-mdc-ex">${ce(m.bottom)}</p>` : ''}</div>`;
     if (f === 'formula') return `<div class="iw-meme-formula">${L.map(l => `<span>${ce(l.text)}</span>`).join('<i>+</i>')}<i>=</i><b>${ce(m.bottom || m.text || '?')}</b></div>`;
     if (f === 'brain') return `<div class="iw-mtpl-split iw-mtpl-brain">${L.slice(0, 4).map((l, i) => `<div class="iw-mtpl-srow iw-mtpl-srev"><div class="iw-mtpl-stxt">${ce(l.text)}</div>${tplArt(`gb-${Math.min(i + 1, 4)}`, 'iw-mtpl-thumb')}</div>`).join('')}</div>`;
-    if (f === 'buttons') return `<div class="iw-mtpl-card iw-mtpl-buttons"><div class="iw-mbt-row">${L.slice(0, 2).map(l => `<span class="iw-mbt">${ce(l.text)}</span>`).join('')}</div>${tplArt('ds')}${m.who ? `<div class="iw-mtpl-foot">${ce(m.who)}</div>` : ''}</div>`;
+    if (f === 'buttons') return tplStage('ds', [
+        { x: 8.5, y: 10.2, w: 30, h: 11.8, rot: -13, kind: 'ink', text: pick(0, ''), maxCqi: 4.1, minCqi: 2.2 },
+        { x: 43.5, y: 6.8, w: 26.5, h: 10.8, rot: -13, kind: 'ink', text: pick(1, ''), maxCqi: 4.0, minCqi: 2.1 },
+        ...(m.who ? [{ x: 8, y: 85, w: 84, h: 12, kind: 'stroke', text: m.who, who: m.who, showAva: true, maxCqi: 4.4, minCqi: 2.5 }] : []),
+    ], { cls: 'iw-mtpl-buttons' });
     if (f === 'tweet') return `<div class="iw-rumor-post iw-meme-tweet"><div class="iw-rp-head"><span class="iw-rp-ava" aria-hidden="true">${esc(String(m.who || m.source || '?').replace(/^@/, '').charAt(0).toUpperCase())}</span><span class="iw-rp-names"><b>${esc(m.who || m.source || 'аноним')}</b>${m.source && m.source !== m.who ? `<span>${esc(m.source)}</span>` : ''}</span></div><div class="iw-rp-text">${tagged(m.text || '')}</div>${m.likes || m.reposts ? `<div class="iw-rp-foot">${m.reposts ? `<span>${icon('rotate')}${shortNum(m.reposts)}</span>` : ''}${m.likes ? `<span>${icon('heart')}${shortNum(m.likes)}</span>` : ''}</div>` : ''}</div>`;
     // ----- нарисованные форматы -----
-    const pick = (i, d) => (L[i] && L[i].text) || d;
     if (f === 'stick') {
         const sLines = L.slice(0, 2);
         return `<div class="iw-meme-stick">${m.title ? `<div class="iw-mst-title">${ce(m.title)}</div>` : ''}<div class="iw-mst-row iw-mst-n${sLines.length}">${sLines.map((l, i) => {
@@ -807,9 +900,17 @@ export function memeBody(m, { drawing = false } = {}) {
             return `<div class="iw-mst-cell"><div class="iw-mst-say">${ce(l.text)}</div>${tplArt(tplId, 'iw-mtpl-cellart')}${l.who ? `<small>${esc(l.who)}</small>` : ''}</div>`;
         }).join('')}</div></div>`;
     }
-    if (f === 'bellcurve') return `<div class="iw-mtpl-card iw-mtpl-midwit">${m.title ? `<div class="iw-mtpl-head">${ce(m.title)}</div>` : ''}${tplArt('midwit')}${tplCapPair([0, 1, 2].map(i => ({ lbl: (L[i] && L[i].who) || ['IQ 55', 'IQ 100', 'IQ 145'][i], text: pick(i, '') })), 'iw-mtpl-caps3')}</div>`;
+    if (f === 'bellcurve') return tplStage('midwit', [
+        { x: 2, y: 31, w: 28, h: 25, kind: 'ink', text: pick(0, ''), maxCqi: 3.6, minCqi: 1.9 },
+        { x: 29, y: 1.5, w: 42, h: 17, kind: 'ink', text: pick(1, ''), maxCqi: 3.6, minCqi: 1.9 },
+        { x: 70, y: 26, w: 28, h: 25, kind: 'ink', text: pick(2, ''), maxCqi: 3.6, minCqi: 1.9 },
+    ], { cls: 'iw-mtpl-midwit', head: m.title ? ce(m.title) : '' });
     if (f === 'trolley') return `<div class="iw-meme-trolley">${m.title ? `<div class="iw-mtr-title">${ce(m.title)}</div>` : ''}<div class="iw-mtr-fork"><svg viewBox="0 0 170 110" aria-hidden="true"><path d="M8 55H88L164 20M88 55L164 90" stroke="#555" stroke-width="5" fill="none"/><path d="M8 61H86M92 61L164 96M92 49L164 14" stroke="#999" stroke-width="2" fill="none"/><rect x="16" y="39" width="34" height="18" rx="3" fill="#c0392b"/><circle cx="24" cy="59" r="4" fill="#333"/><circle cx="42" cy="59" r="4" fill="#333"/><path d="M82 35l12 20" stroke="#333" stroke-width="3"/><circle cx="82" cy="33" r="4" fill="#e74c3c"/></svg><div class="iw-mtr-tracks"><div class="iw-mtr-up">${ce(pick(0, ''))}</div><div class="iw-mtr-down">${ce(pick(1, ''))}</div></div></div>${m.who ? `<div class="iw-mtr-who"><span><b>У рычага:</b> ${ce(m.who)}</span></div>` : ''}</div>`;
-    if (f === 'exit') return `<div class="iw-mtpl-card iw-mtpl-exit"><div class="iw-mex-sign"><span class="iw-mex-l">${ce(pick(0, 'прямо'))}<i>↑</i></span><span class="iw-mex-r">${ce(pick(1, 'съезд'))}<i>↗</i></span></div>${tplArt('exit')}${m.who ? `<div class="iw-mex-car">${ce(m.who)}</div>` : ''}</div>`;
+    if (f === 'exit') return tplStage('exit', [
+        { x: 23, y: 16, w: 17, h: 22, kind: 'hwy', text: `${pick(0, 'прямо')}`, maxCqi: 3.4, minCqi: 1.8 },
+        { x: 51.5, y: 16, w: 23.5, h: 22, kind: 'hwy', text: `${pick(1, 'съезд')}`, maxCqi: 3.4, minCqi: 1.8 },
+        ...(m.who ? [{ x: 24, y: 62, w: 52, h: 13, kind: 'stroke', text: m.who, who: m.who, showAva: true, maxCqi: 4.0, minCqi: 2.2 }] : []),
+    ], { cls: 'iw-mtpl-exit' });
     if (f === 'pie') {
         const valOf = l => (Number.isFinite(l && l.val) ? l.val : Math.round(100 / L.length));
         const tot = L.slice(0, 5).reduce((a, l) => a + valOf(l), 0) || 100;
@@ -818,7 +919,7 @@ export function memeBody(m, { drawing = false } = {}) {
         const stops = L.slice(0, 5).map((l, i) => { const a0 = acc; acc += valOf(l) / tot * 100; return `${cols[i]} ${a0}% ${acc}%`; }).join(', ');
         return `<div class="iw-meme-pie">${m.title ? `<div class="iw-mpi-title">${ce(m.title)}</div>` : ''}<div class="iw-mpi-body"><span class="iw-mpi-disc" style="background:conic-gradient(${stops})" aria-hidden="true"></span><ul>${L.slice(0, 5).map((l, i) => `<li><i style="background:${cols[i]}"></i><span>${ce(l.text)}</span>${Number.isFinite(l.val) ? `<b>${l.val}%</b>` : ''}</li>`).join('')}</ul></div></div>`;
     }
-    if (f === 'venn') return `<div class="iw-meme-venn"><div class="iw-mvn-pair"><div class="iw-mvn-a"><span>${ce(pick(0, ''))}</span></div><div class="iw-mvn-b"><span>${ce(pick(1, ''))}</span></div></div>${m.text ? `<div class="iw-mvn-mid"><i aria-hidden="true">∩</i><b>${ce(m.text)}</b></div>` : ''}</div>`;
+    if (f === 'venn') return `<div class="iw-meme-venn">${m.title ? `<div class="iw-mvn-title">${ce(m.title)}</div>` : ''}<div class="iw-mvn-stage"><svg class="iw-mvn-svg" viewBox="0 0 320 156" aria-hidden="true"><circle cx="110" cy="74" r="66" fill="rgba(255,107,107,.22)" stroke="#f06565" stroke-width="2.2"/><circle cx="210" cy="74" r="66" fill="rgba(92,124,250,.22)" stroke="#5c7cfa" stroke-width="2.2"/><path d="M 160 30.8 A 66 66 0 0 1 160 117.2 A 66 66 0 0 1 160 30.8 Z" fill="rgba(132,94,247,.36)" stroke="#7950f2" stroke-width="2.2"/>${m.text ? '<circle cx="160" cy="74" r="3.4" fill="#5f3dc4"/><line x1="160" y1="78" x2="160" y2="148" stroke="#7950f2" stroke-width="2" stroke-linecap="round"/><path d="M155 142l5 6 5-6" fill="none" stroke="#7950f2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' : ''}</svg><div class="iw-mvn-a"><span>${ce(pick(0, ''))}</span></div><div class="iw-mvn-b"><span>${ce(pick(1, ''))}</span></div></div>${m.text ? `<div class="iw-mvn-mid"><small>На пересечении</small><b>${ce(m.text)}</b></div>` : ''}</div>`;
     if (f === 'graph') {
         const pts = L.slice(0, 5); const n = pts.length;
         const xy = pts.map((l, i) => [20 + i * (260 / Math.max(1, n - 1)), 100 - (Number.isFinite(l.val) ? l.val : 50) * 0.85]);
@@ -842,10 +943,17 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'tearoff') return `<div class="iw-meme-tear"><div class="iw-mte-sheet"><b>${ce(m.title || 'ОБЪЯВЛЕНИЕ')}</b><p>${ce(m.text || '')}</p></div><div class="iw-mte-tabs">${L.slice(0, 6).map((l, i) => `<span class="${i === 1 ? 'iw-gone' : ''}">${esc(l.text)}</span>`).join('')}</div></div>`;
     if (f === 'homework') return `<div class="iw-meme-hw"><div class="iw-mhw-task"><b>${ce(m.title || 'Задача №1')}</b> ${ce(m.text || '')}</div>${m.bottom ? `<div class="iw-mhw-ans"><span>Решение:</span> ${ce(m.bottom)}</div>` : ''}${m.who ? `<span class="iw-mhw-mark">${esc(m.who)}</span>` : ''}</div>`;
     if (f === 'mock') { const mk = String(m.text || m.top || '').split('').map((c, i) => (i % 2 ? c.toLocaleUpperCase('ru') : c.toLocaleLowerCase('ru'))).join(''); return `<div class="iw-mtpl-card iw-mtpl-mock">${m.top ? `<div class="iw-mtpl-head"><b>${esc(m.who || 'Он')}:</b> ${ce(m.top)}</div>` : ''}${tplArt('spongebob')}<div class="iw-mtpl-bar iw-mtpl-bot">${esc(mk)}</div></div>`; }
-    if (f === 'isthis') return `<div class="iw-mtpl-card iw-mtpl-pigeon"><div class="iw-mtpl-tags">${m.who ? `<span><b>Кто:</b> ${ce(m.who)}</span>` : ''}${m.top ? `<span><b>Бабочка:</b> ${ce(m.top)}</span>` : ''}</div>${tplArt('pigeon')}<div class="iw-mtpl-subyellow">${ce(m.text || 'Это что, мем?')}</div></div>`;
+    if (f === 'isthis') return tplStage('pigeon', [
+        ...(m.who ? [{ x: 10, y: 12, w: 36, h: 12, kind: 'stroke', text: m.who, who: m.who, showAva: true, maxCqi: 3.9, minCqi: 2.1 }] : []),
+        ...(m.top ? [{ x: 64, y: 3, w: 33, h: 12, kind: 'stroke', text: m.top, maxCqi: 3.8, minCqi: 2.0 }] : []),
+        { x: 5, y: 78, w: 90, h: 18, kind: 'yellow', text: m.text || 'Это что, мем?', maxCqi: 4.6, minCqi: 2.5 },
+    ], { cls: 'iw-mtpl-pigeon' });
     if (f === 'shrug') return `<div class="iw-mtpl-card iw-mtpl-shrug">${m.top ? `<div class="iw-mtpl-head">${ce(m.top)}</div>` : ''}${tplArt((Math.abs(Number(m.at) || 0) % 2) ? 'persian' : 'khaby-lame')}${m.text ? `<div class="iw-mtpl-bar iw-mtpl-bot">${ce(m.text)}</div>` : ''}</div>`;
     if (f === 'facepalm') return `<div class="iw-mtpl-card iw-mtpl-facepalm">${m.top || m.text ? `<div class="iw-mtpl-head">${ce(m.top || m.text)}</div>` : ''}${tplArt('facepalm')}${m.who ? `<div class="iw-mtpl-foot">— ${esc(m.who)}</div>` : ''}</div>`;
-    if (f === 'buff') return `<div class="iw-mtpl-card iw-mtpl-buff">${tplArt('buff-doge')}${tplCapPair([{ lbl: (L[0] && L[0].who) || 'Тогда', text: pick(0, '') }, { lbl: (L[1] && L[1].who) || 'Сейчас', text: pick(1, '') }], 'iw-mtpl-caps2')}</div>`;
+    if (f === 'buff') return tplStage('buff-doge', [
+        { x: 2, y: 73, w: 46, h: 24, kind: 'ink', text: `${(L[0] && L[0].who) ? `${L[0].who}: ` : ''}${pick(0, '')}`, maxCqi: 4.0, minCqi: 2.1 },
+        { x: 52, y: 73, w: 46, h: 24, kind: 'ink', text: `${(L[1] && L[1].who) ? `${L[1].who}: ` : ''}${pick(1, '')}`, maxCqi: 4.0, minCqi: 2.1 },
+    ], { cls: 'iw-mtpl-buff' });
     if (f === 'map') return `<div class="iw-meme-map">${m.title ? `<div class="iw-mmp-title">${ce(m.title)}</div>` : ''}<div class="iw-mmp-land iw-mmp-n${Math.min(L.length, 6)}">${L.slice(0, 6).map((l, i) => `<span class="iw-mmp-r iw-mmp-r${i}">${ce(l.text)}</span>`).join('')}</div></div>`;
     if (f === 'week') return `<div class="iw-meme-week">${m.title ? `<div class="iw-mwk-title">${ce(m.title)}</div>` : ''}<ul>${L.slice(0, 7).map((l, i, a) => `<li class="${i === a.length - 1 ? 'iw-last' : ''}"><b>${esc(l.who || ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'][i])}</b><span>${ce(l.text)}</span></li>`).join('')}</ul></div>`;
     if (f === 'wikihow') {
@@ -854,7 +962,10 @@ export function memeBody(m, { drawing = false } = {}) {
             || (L[2] && L[2].pose ? poseTemplateOf(L[2].pose, Number(m.at) || 7) : pickReactionTemplate(m, memeSceneOf(m).mood));
         return `<div class="iw-meme-how"><div class="iw-mhow-title">${ce(m.title || 'Как сделать всё за 3 шага')}</div><div class="iw-mhow-hero"><div class="iw-mhow-pic">${tplArt(howImg, 'iw-mtpl-cellart')}</div></div><div class="iw-mhow-steps">${L.slice(0, 3).map((l, i) => `<div class="iw-mhow-step"><b>${i + 1}</b><span>${ce(l.text)}</span></div>`).join('')}</div></div>`;
     }
-    if (f === 'scroll') return `<div class="iw-mtpl-card iw-mtpl-scroll">${tplArt('scroll')}<div class="iw-mtpl-scrollnote"><b>Свиток истины:</b> «${ce(m.text || '')}»${m.who ? ` <small>— ${esc(m.who)}</small>` : ''}</div></div>`;
+    if (f === 'scroll') return tplStage('scroll', [
+        { x: 18.2, y: 56.8, w: 18.6, h: 25, kind: 'ink', text: m.text || '', maxCqi: 3.9, minCqi: 2.1 },
+        ...(m.who ? [{ x: 51, y: 84, w: 46, h: 12, kind: 'tag', text: m.who, who: m.who, showAva: true, maxCqi: 3.6 }] : []),
+    ], { cls: 'iw-mtpl-scroll' });
     if (f === 'dating') return `<div class="iw-meme-dating"><div class="iw-mdt-photo" aria-hidden="true">${esc(m.emoji || '🙂')}</div><div class="iw-mdt-info"><b>${esc(m.who || 'Кто-то, 27')}</b><span>${ce(m.text || '')}</span>${L.length ? `<div class="iw-mdt-tags">${L.slice(0, 4).map(l => `<i>${esc(l.text)}</i>`).join('')}</div>` : ''}</div><div class="iw-mdt-btns" aria-hidden="true"><span>✕</span><span>★</span><span>♥</span></div></div>`;
     if (f === 'sale') { const sc = Math.max(1, Math.min(5, Math.round(Number(m.score) || 4))); return `<div class="iw-meme-sale"><div class="iw-msl-pic" aria-hidden="true">${esc(m.emoji || '📦')}</div><div class="iw-msl-info"><b class="iw-msl-price">${esc(m.who || '999 ₽')}</b><span class="iw-msl-name">${ce(m.title || '')}</span><span class="iw-msl-stars">${'★'.repeat(sc)}${'☆'.repeat(5 - sc)} <small>${L.length || 12} ${plural(L.length || 12, 'отзыв', 'отзыва', 'отзывов')}</small></span>${m.text ? `<p>${ce(m.text)}</p>` : ''}${L.length ? L.slice(0, 2).map(l => `<q>${ce(l.text)}</q>`).join('') : ''}<span class="iw-msl-buy">В корзину</span></div></div>`; }
     if (f === 'playlist') return `<div class="iw-meme-playlist"><div class="iw-mpl-head"><span class="iw-mpl-cover" aria-hidden="true">${esc(m.emoji || '♫')}</span><div><small>ПЛЕЙЛИСТ</small><b>${ce(m.title || 'Без названия')}</b></div></div><ol>${L.slice(0, 6).map((l, i) => `<li><span>${ce(l.text)}</span><small>${esc(l.who || '')}</small><i>${2 + (i * 7) % 3}:${String(10 + (i * 23) % 49).padStart(2, '0')}</i></li>`).join('')}</ol></div>`;
@@ -880,7 +991,10 @@ export function memeBody(m, { drawing = false } = {}) {
         }).join('');
         return `<div class="iw-meme-voice"><div class="iw-mvc-head"><b>${esc(m.who || 'Голосовое сообщение')}</b><i class="iw-mvc-spd" aria-hidden="true">2×</i></div><div class="iw-mvc-play"><span class="iw-mvc-btn" aria-hidden="true">▶</span><div class="iw-mvc-wave" aria-hidden="true">${bars}</div><span class="iw-mvc-dur">${esc(m.top || '04:38')}</span><span class="iw-mvc-aa" aria-hidden="true">Аа</span></div><div class="iw-mvc-tr"><small>Расшифровка</small><p>${ce(m.text || m.title || (L[0] && L[0].text) || '')}</p></div><div class="iw-mvc-foot">${esc(m.bottom || '03:54 ✓✓')}</div></div>`;
     }
-    if (f === 'call') return `<div class="iw-meme-call"><small class="iw-mcl-sub">${esc(m.top || 'Входящий вызов…')}</small><div class="iw-mcl-ava" aria-hidden="true">${esc(m.emoji || '📞')}</div><b class="iw-mcl-who">${ce(m.who || m.title || 'Неизвестный')}</b>${m.text ? `<span class="iw-mcl-note">${ce(m.text)}</span>` : ''}<div class="iw-mcl-btns"><span class="iw-mcl-btn iw-mcl-no"><i aria-hidden="true">✕</i><span>${ce((L[0] && L[0].text) || 'Сбросить')}</span></span><span class="iw-mcl-btn iw-mcl-yes"><i aria-hidden="true">✆</i><span>${ce((L[1] && L[1].text) || m.bottom || 'Ответить')}</span></span></div></div>`;
+    if (f === 'call') {
+        const callAva = memeAvaHtml(m.who, 'iw-mava-fill');
+        return `<div class="iw-meme-call"><small class="iw-mcl-sub">${esc(m.top || 'Входящий вызов…')}</small><div class="iw-mcl-ava-ring"><div class="iw-mcl-ava" aria-hidden="true">${callAva || esc(m.emoji || '📞')}</div></div><b class="iw-mcl-who">${ce(m.who || m.title || 'Неизвестный')}</b>${m.text ? `<span class="iw-mcl-note">${ce(m.text)}</span>` : ''}<div class="iw-mcl-btns"><span class="iw-mcl-btn iw-mcl-no"><i aria-hidden="true">✕</i><span>${ce((L[0] && L[0].text) || 'Сбросить')}</span></span><span class="iw-mcl-btn iw-mcl-yes"><i aria-hidden="true">✆</i><span>${ce((L[1] && L[1].text) || m.bottom || 'Ответить')}</span></span></div></div>`;
+    }
     if (f === 'mailru') return `<div class="iw-meme-mailru"><div class="iw-mmr-bar"><b>Ответы</b><span>@mail</span><small>Голосование</small></div><div class="iw-mmr-q"><div class="iw-mmr-meta"><span class="iw-mmr-ava" aria-hidden="true">?</span><b>${esc(m.who || 'Ученик (98)')}</b></div><div class="iw-mmr-title">${ce(m.title || m.top || '')}</div></div><div class="iw-mmr-best"><div class="iw-mmr-badge">★ Лучший ответ</div><div class="iw-mmr-src"><b>${esc(m.source || 'Мудрец (14 820)')}</b></div><div class="iw-mmr-ans">${ce(m.text || m.bottom || (L[0] && L[0].text) || '')}</div></div></div>`;
     if (f === 'wiki') return `<div class="iw-meme-wiki"><div class="iw-mwk2-title">${ce(m.title || m.who || 'Википедия')}</div><div class="iw-mwk2-sub">Материал из свободной энциклопедии</div>${m.top ? `<div class="iw-mwk2-hat"><i aria-hidden="true">ⓘ</i><span>${ce(m.top)}</span></div>` : ''}<div class="iw-mwk2-body">${L.length ? `<div class="iw-mwk2-box"><div class="iw-mwk2-bhead">${ce(m.title || m.who || 'Справка')}</div>${L.slice(0, 4).map(l => `<div class="iw-mwk2-row"><small>${esc(l.who || 'Поле')}</small><span>${ce(l.text)}</span></div>`).join('')}</div>` : ''}<p class="iw-mwk2-txt">${ce(m.text || m.bottom || '')} <sup class="iw-mwk2-cite">[источник не указан]</sup></p></div></div>`;
     if (f === 'notes') return `<div class="iw-meme-notes"><div class="iw-mnt-bar"><span>‹ Заметки</span><i aria-hidden="true">⋯</i></div><div class="iw-mnt-time">${esc(m.top || 'Сегодня, 04:12')}</div>${m.title ? `<div class="iw-mnt-title">${ce(m.title)}</div>` : ''}${m.text ? `<div class="iw-mnt-text">${ce(m.text)}</div>` : ''}${L.length ? `<ul class="iw-mnt-list">${L.slice(0, 5).map(l => `<li><i aria-hidden="true">${l.val ? '☑' : '○'}</i><span>${ce(l.text)}</span></li>`).join('')}</ul>` : ''}</div>`;
@@ -1005,7 +1119,9 @@ export function memeBody(m, { drawing = false } = {}) {
         const v = pct(m.score ?? 99);
         const a = L[0] || { who: 'Герой', text: 'держится из последних сил' };
         const b = L[1] || { who: 'Проблемы', text: 'уже у двери' };
-        return `<div class="iw-meme-match"><div class="iw-mmtc-head"><b>IT&rsquo;S A MATCH!</b><span>${v}% совпадение</span></div><div class="iw-mmtc-pair"><div class="iw-mmtc-card"><b>${esc(a.who || 'Герой')}</b><span>${ce(a.text)}</span></div><span class="iw-mmtc-heart" aria-hidden="true">♥</span><div class="iw-mmtc-card"><b>${esc(b.who || 'Проблемы')}</b><span>${ce(b.text)}</span></div></div><div class="iw-mmtc-btn">${ce(m.bottom || m.text || 'Написать первым и пожалеть')}</div></div>`;
+        const avA = memeAvaHtml(a.who, 'iw-mava-card');
+        const avB = memeAvaHtml(b.who, 'iw-mava-card');
+        return `<div class="iw-meme-match"><div class="iw-mmtc-head"><b>IT&rsquo;S A MATCH!</b><span>${v}% совпадение</span></div><div class="iw-mmtc-pair"><div class="iw-mmtc-card">${avA}<b>${esc(a.who || 'Герой')}</b><span>${ce(a.text)}</span></div><span class="iw-mmtc-heart" aria-hidden="true">♥</span><div class="iw-mmtc-card">${avB}<b>${esc(b.who || 'Проблемы')}</b><span>${ce(b.text)}</span></div></div><div class="iw-mmtc-btn">${ce(m.bottom || m.text || 'Написать первым и пожалеть')}</div></div>`;
     }
     if (f === 'verdict') {
         return `<div class="iw-meme-verdict"><div class="iw-mvrd-head"><svg viewBox="0 0 28 24" fill="none" aria-hidden="true"><path d="M14 3v18M8 21h12M4 8h20M6 8l-3 7h6L6 8ZM22 8l-3 7h6l-3-7Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>ПРИГОВОР</b><small>${esc(m.source || 'Верховный суд Здравого Смысла')}</small></div></div><div class="iw-mvrd-meta"><div><small>Подсудимый:</small> <b>${esc(m.who || '—')}</b></div>${m.top ? `<div><small>По делу:</small> <span>${ce(m.top)}</span></div>` : ''}</div><div class="iw-mvrd-title">${esc(m.title || 'ПРИЗНАТЬ ВИНОВНЫМ')}</div><div class="iw-mvrd-txt">${ce(m.text || m.bottom || '')}</div><div class="iw-mvrd-seal"><span>ОБЖАЛОВАНИЮ НЕ ПОДЛЕЖИТ</span></div></div>`;
@@ -1045,47 +1161,214 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'checkin') {
         return `<div class="iw-meme-checkin"><div class="iw-mchk-head"><svg viewBox="0 0 22 26" fill="none" aria-hidden="true"><path d="M11 24S3 16.5 3 10.2A8 8 0 1 1 19 10.2C19 16.5 11 24 11 24Z" fill="currentColor" opacity=".2" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="11" cy="10" r="3" fill="currentColor"/></svg><b>ЧЕК-ИН · МЭР МЕСТА</b></div><div class="iw-mchk-where"><b>${esc(m.who || 'Герой')}</b> в локации <span>«${ce(m.title || 'Одни и те же грабли')}»</span></div><div class="iw-mchk-badge"><span aria-hidden="true">👑</span><span>${esc(m.top || '48-й визит за месяц')}</span></div>${m.text || m.bottom ? `<div class="iw-mchk-txt">${ce(m.text || m.bottom)}</div>` : ''}</div>`;
     }
-    // ----- 30 классических мем-шаблонов -----
-    if (f === 'thisisfine') return `<div class="iw-mtpl-card iw-mtpl-fine">${m.top ? `<div class="iw-mtpl-head">${ce(m.top)}</div>` : ''}${tplArt('fine')}<div class="iw-mtpl-bar iw-mtpl-bot">${ce(m.bottom || m.text || 'Всё нормально')}</div></div>`;
-    if (f === 'boyfriend') return `<div class="iw-mtpl-card iw-mtpl-bf">${tplArt('db')}${tplCapPair([{ lbl: '1 · Слева', text: pick(0, '') }, { lbl: '2 · Парень', text: pick(1, '') }, { lbl: '3 · Девушка', text: pick(2, '') }], 'iw-mtpl-caps3')}</div>`;
-    if (f === 'womancat') return `<div class="iw-mtpl-card iw-mtpl-wc">${tplArt('woman-cat')}${tplCapPair([{ lbl: (L[0] && L[0].who) || 'Кричит', text: pick(0, '') }, { lbl: (L[1] && L[1].who) || 'Кот', text: pick(1, '') }], 'iw-mtpl-caps2')}</div>`;
+    // ----- классические и новые мем-шаблоны с текстом прямо на картинке -----
+    if (f === 'thisisfine') return tplStage('fine', [
+        ...(m.top ? [{ x: 4, y: 3, w: 92, h: 18, kind: 'stroke', text: m.top, maxCqi: 4.6, minCqi: 2.5 }] : []),
+        { x: 5, y: 79, w: 90, h: 18, kind: 'stroke', text: m.bottom || m.text || 'Всё нормально', maxCqi: 4.9, minCqi: 2.7 },
+    ], { cls: 'iw-mtpl-fine' });
+    if (f === 'boyfriend') return tplStage('db', [
+        { x: 3, y: 65, w: 36, h: 26, kind: 'stroke', text: pick(0, ''), who: (L[0] && L[0].who) || '', showAva: true, maxCqi: 4.1, minCqi: 2.2 },
+        { x: 39, y: 53, w: 30, h: 21, kind: 'stroke', text: pick(1, ''), who: (L[1] && L[1].who) || '', showAva: true, maxCqi: 4.0, minCqi: 2.1 },
+        { x: 69, y: 59, w: 29, h: 25, kind: 'stroke', text: pick(2, ''), who: (L[2] && L[2].who) || '', showAva: true, maxCqi: 4.0, minCqi: 2.1 },
+    ], { cls: 'iw-mtpl-bf' });
+    if (f === 'womancat') return tplStage('woman-cat', [
+        { x: 2, y: 68.5, w: 46, h: 29, kind: 'stroke', text: pick(0, ''), who: (L[0] && L[0].who) || '', showAva: true, maxCqi: 3.25, minCqi: 1.85 },
+        { x: 52, y: 68.5, w: 46, h: 29, kind: 'stroke', text: pick(1, ''), who: (L[1] && L[1].who) || '', showAva: true, maxCqi: 3.25, minCqi: 1.85 },
+    ], { cls: 'iw-mtpl-wc' });
     if (f === 'clown') return `<div class="iw-mtpl-split iw-mtpl-clown">${L.slice(0, 4).map((l, i) => `<div class="iw-mtpl-srow iw-mtpl-srev"><div class="iw-mtpl-stxt">${ce(l.text)}</div>${tplArt(`clown-${Math.min(i + 1, 4)}`, 'iw-mtpl-thumb')}</div>`).join('')}</div>`;
-    if (f === 'anakin') {
-        const lines4 = [m.top || pick(0, ''), m.text || pick(1, ''), '…', m.bottom || pick(2, m.text || '')];
-        return `<div class="iw-mtpl-grid2 iw-mtpl-anakin">${lines4.map((txt, i) => `<div class="iw-mtpl-gcell">${tplArt(`anakin-${i + 1}`)}<span>${ce(txt)}</span></div>`).join('')}</div>`;
-    }
-    if (f === 'gru') {
-        const g4 = [pick(0, ''), pick(1, ''), pick(2, ''), pick(2, pick(3, ''))];
-        return `<div class="iw-mtpl-grid2 iw-mtpl-gru">${g4.map((txt, i) => `<div class="iw-mtpl-gcell">${tplArt(`gru-${i + 1}`)}<span>${ce(txt)}</span></div>`).join('')}</div>`;
-    }
-    if (f === 'astronaut') return `<div class="iw-mtpl-card iw-mtpl-astro">${m.top ? `<div class="iw-mtpl-head">${ce(m.top)}</div>` : ''}${tplArt('astronaut')}<div class="iw-mtpl-bar iw-mtpl-bot">${ce(m.bottom || 'Всегда так было')}</div></div>`;
-    if (f === 'changemymind') return `<div class="iw-mtpl-card iw-mtpl-cmm">${m.who ? `<div class="iw-mtpl-head">${ce(m.who)}</div>` : ''}${tplArt('cmm')}<div class="iw-mtpl-sign"><b>${ce(m.text || m.top || '')}</b><small>Докажи, что я не прав</small></div></div>`;
+    if (f === 'anakin') return tplStage('right', [
+        { x: 2, y: 33.5, w: 46, h: 15, kind: 'sub', text: m.top || pick(0, ''), maxCqi: 3.5, minCqi: 1.9 },
+        { x: 52, y: 33.5, w: 46, h: 15, kind: 'sub', text: m.text || pick(1, ''), maxCqi: 3.5, minCqi: 1.9 },
+        { x: 52, y: 83.5, w: 46, h: 15, kind: 'sub', text: m.bottom || pick(2, m.text || ''), maxCqi: 3.5, minCqi: 1.9 },
+    ], { cls: 'iw-mtpl-anakin' });
+    if (f === 'gru') return tplStage('gru', [
+        { x: 28.2, y: 10, w: 18.8, h: 36, rot: -3, kind: 'ink', text: pick(0, ''), maxCqi: 3.4, minCqi: 1.85 },
+        { x: 78.2, y: 11, w: 18.8, h: 35, rot: -3, kind: 'ink', text: pick(1, ''), maxCqi: 3.4, minCqi: 1.85 },
+        { x: 28.2, y: 61, w: 18.8, h: 35, rot: -3, kind: 'ink', text: pick(2, ''), maxCqi: 3.4, minCqi: 1.85 },
+        { x: 78.2, y: 61, w: 18.8, h: 35, rot: -3, kind: 'ink', text: pick(2, pick(3, '')), maxCqi: 3.4, minCqi: 1.85 },
+    ], { cls: 'iw-mtpl-gru' });
+    if (f === 'astronaut') return tplStage('astronaut', [
+        ...(m.top ? [{ x: 4, y: 4, w: 62, h: 20, kind: 'stroke', text: m.top, maxCqi: 4.3, minCqi: 2.3 }] : []),
+        { x: 54, y: 73, w: 43, h: 20, kind: 'stroke', text: m.bottom || 'Всегда так было', maxCqi: 4.3, minCqi: 2.3 },
+    ], {
+        cls: 'iw-mtpl-astro',
+        heads: [
+            { who: (L[0] && L[0].who) || '', x: 47.5, y: 50, size: 12.5 },
+            { who: (L[1] && L[1].who) || m.who || '', x: 81, y: 27, size: 16.5 },
+        ],
+    });
+    if (f === 'changemymind') return tplStage('cmm', [
+        ...(m.who ? [{ x: 3, y: 3, w: 50, h: 12, kind: 'tag', text: m.who, who: m.who, showAva: true, align: 'left', maxCqi: 3.6 }] : []),
+        { x: 36.5, y: 42.5, w: 40, h: 23, rot: -19, kind: 'ink', text: m.text || m.top || '', maxCqi: 4.3, minCqi: 2.2 },
+    ], { cls: 'iw-mtpl-cmm' });
     if (f === 'pooh') return `<div class="iw-mtpl-split iw-mtpl-pooh">${L.slice(0, 2).map((l, i) => `<div class="iw-mtpl-srow">${tplArt(i ? 'pooh-2' : 'pooh-1', 'iw-mtpl-thumb')}<div class="iw-mtpl-stxt">${ce(l.text)}</div></div>`).join('')}</div>`;
     if (f === 'panik') return `<div class="iw-mtpl-split iw-mtpl-panik">${L.slice(0, 3).map((l, i) => `<div class="iw-mtpl-srow iw-mtpl-srev"><div class="iw-mtpl-stxt">${ce(l.text)}</div>${tplArt(`panik-${Math.min(i + 1, 3)}`, 'iw-mtpl-thumb')}</div>`).join('')}</div>`;
-    if (f === 'bus') return `<div class="iw-mtpl-card iw-mtpl-bus">${tplArt('bus')}${tplCapPair([{ lbl: 'У скалы', text: pick(0, '') }, { lbl: 'У солнца', text: pick(1, '') }], 'iw-mtpl-caps2')}</div>`;
-    if (f === 'twopaths') return `<div class="iw-mtpl-card iw-mtpl-paths">${m.who ? `<div class="iw-mtpl-head">${ce(m.who)}</div>` : ''}${tplArt('two-paths')}${tplCapPair([{ lbl: 'Светлый путь', text: pick(0, '') }, { lbl: 'Грозовой замок', text: pick(1, '') }], 'iw-mtpl-caps2')}</div>`;
-    if (f === 'uno') return `<div class="iw-mtpl-card iw-mtpl-uno">${tplArt('uno')}<div class="iw-mtpl-sign"><b>${ce(m.text || m.top || '')}</b>${m.who ? `<small>— ${esc(m.who)} (берёт 25 карт)</small>` : '<small>или возьми 25 карт</small>'}</div></div>`;
-    if (f === 'spiderman') return `<div class="iw-mtpl-card iw-mtpl-spidey">${tplArt('spiderman')}${tplCapPair([{ lbl: 'Слева', text: pick(0, '') }, { lbl: 'Справа', text: pick(1, '') }], 'iw-mtpl-caps2')}</div>`;
-    if (f === 'handshake') return `<div class="iw-mtpl-card iw-mtpl-shake">${tplArt('handshake')}${tplCapPair([{ lbl: 'Сторона 1', text: pick(0, '') }, { lbl: 'Сторона 2', text: pick(1, '') }], 'iw-mtpl-caps2')}${m.text ? `<div class="iw-mtpl-foot"><b>В центре:</b> ${ce(m.text)}</div>` : ''}</div>`;
-    if (f === 'samepic') return `<div class="iw-mtpl-card iw-mtpl-same">${tplCapPair([{ lbl: 'Фото 1', text: pick(0, '') }, { lbl: 'Фото 2', text: pick(1, '') }], 'iw-mtpl-caps2')}${tplArt('same')}<div class="iw-mtpl-bar iw-mtpl-bot">${m.who ? `${esc(m.who)}: ` : ''}Это одна и та же картинка</div></div>`;
-    if (f === 'gus') return `<div class="iw-mtpl-card iw-mtpl-gus">${m.top ? `<div class="iw-mtpl-head">${ce(m.top)}</div>` : ''}${tplArt('gus')}<div class="iw-mtpl-bar iw-mtpl-bot">${m.text ? `${ce(m.text)} · ` : ''}${ce(m.bottom || 'Мы на разных уровнях')}</div></div>`;
-    if (f === 'boardroom') return `<div class="iw-mtpl-card iw-mtpl-board">${m.title ? `<div class="iw-mtpl-head">${ce(m.title)}</div>` : ''}${tplArt('boardroom')}${tplCapPair([{ lbl: '1', text: pick(0, '') }, { lbl: '2', text: pick(1, '') }, { lbl: '3 · В окно', text: pick(2, '') }], 'iw-mtpl-caps3')}</div>`;
-    if (f === 'batman') return `<div class="iw-mtpl-card iw-mtpl-bat">${tplArt('batman')}${tplCapPair([{ lbl: 'Робин', text: pick(0, '') }, { lbl: 'Бэтмен', text: pick(1, '') }], 'iw-mtpl-caps2')}</div>`;
-    if (f === 'dragon3') return `<div class="iw-mtpl-card iw-mtpl-dragon">${tplArt('3hd')}${tplCapPair([{ lbl: '1', text: pick(0, '') }, { lbl: '2', text: pick(1, '') }, { lbl: '3', text: pick(2, '') }], 'iw-mtpl-caps3')}</div>`;
-    if (f === 'pool') return `<div class="iw-mtpl-card iw-mtpl-pool">${tplArt('pool')}${tplCapPair([{ lbl: 'Любимчик', text: pick(0, '') }, { lbl: 'Тонет', text: pick(1, '') }, { lbl: 'На дне', text: pick(2, '') }], 'iw-mtpl-caps3')}</div>`;
-    if (f === 'tapsign') return `<div class="iw-mtpl-card iw-mtpl-tap">${m.who ? `<div class="iw-mtpl-head">${ce(m.who)}</div>` : ''}${tplArt('tap-sign')}<div class="iw-mtpl-sign"><b>${ce(m.text || m.top || '')}</b></div></div>`;
-    if (f === 'theydontknow') return `<div class="iw-mtpl-card iw-mtpl-tdk">${m.who ? `<div class="iw-mtpl-head">${ce(m.who)}</div>` : ''}${tplArt('tdk')}<div class="iw-mtpl-bar iw-mtpl-bot">Они даже не знают, что ${ce(m.text || m.top || '')}</div></div>`;
-    if (f === 'cinema') return `<div class="iw-mtpl-card iw-mtpl-cinema">${m.top ? `<div class="iw-mtpl-head">${ce(m.top)}</div>` : ''}${tplArt('cinema')}<div class="iw-mtpl-cinbot">${ce(m.bottom || 'АБСОЛЮТНОЕ КИНО')}</div></div>`;
-    if (f === 'bike') return `<div class="iw-mtpl-card iw-mtpl-bike">${tplArt('bike')}${tplCapPair([{ lbl: '1 · Еду', text: pick(0, '') }, { lbl: '2 · Сам', text: pick(1, '') }, { lbl: '3 · Итог', text: pick(2, '') }], 'iw-mtpl-caps3')}</div>`;
-    if (f === 'trophy') return `<div class="iw-mtpl-card iw-mtpl-trophy">${m.top ? `<div class="iw-mtpl-head">Вот сюда бы я поставил кубок «${ce(m.top)}»…</div>` : ''}${tplArt('trophy')}<div class="iw-mtpl-bar iw-mtpl-bot">${ce(m.bottom || 'ЕСЛИ БЫ ОН У МЕНЯ БЫЛ!')}</div></div>`;
-    if (f === 'reaper') return `<div class="iw-mtpl-card iw-mtpl-reaper">${tplArt('reaper')}<ol class="iw-mtpl-doors">${L.slice(0, 4).map((l, i) => `<li><b>${i + 1}</b><span>${ce(l.text)}</span></li>`).join('')}</ol></div>`;
-    if (f === 'disaster') return `<div class="iw-mtpl-card iw-mtpl-dis">${m.top ? `<div class="iw-mtpl-bar iw-mtpl-top">${ce(m.top)}</div>` : ''}${tplArt('disastergirl')}${m.bottom || m.text ? `<div class="iw-mtpl-bar iw-mtpl-bot">${ce(m.bottom || m.text)}</div>` : ''}</div>`;
-    if (f === 'pablo') return `<div class="iw-mtpl-card iw-mtpl-pablo">${m.top ? `<div class="iw-mtpl-head">${ce(m.top)}</div>` : ''}${tplArt('pablo')}${m.bottom || m.text ? `<div class="iw-mtpl-foot">${ce(m.bottom || m.text)}</div>` : ''}</div>`;
+    if (f === 'bus') return tplStage('bus', [
+        { x: 2, y: 72, w: 45, h: 24, kind: 'stroke', text: pick(0, ''), who: (L[0] && L[0].who) || '', showAva: true, maxCqi: 4.2, minCqi: 2.3 },
+        { x: 53, y: 72, w: 45, h: 24, kind: 'stroke', text: pick(1, ''), who: (L[1] && L[1].who) || '', showAva: true, maxCqi: 4.2, minCqi: 2.3 },
+    ], { cls: 'iw-mtpl-bus' });
+    if (f === 'twopaths') return tplStage('two-paths', [
+        { x: 2, y: 39, w: 41, h: 23, kind: 'stroke', text: pick(0, ''), maxCqi: 4.0, minCqi: 2.2 },
+        { x: 57, y: 39, w: 41, h: 23, kind: 'stroke', text: pick(1, ''), maxCqi: 4.0, minCqi: 2.2 },
+        ...(m.who ? [{ x: 26, y: 87, w: 48, h: 11, kind: 'tag', text: m.who, maxCqi: 3.6 }] : []),
+    ], { cls: 'iw-mtpl-paths', heads: [{ who: m.who || '', x: 49.5, y: 78.5, size: 11.5 }] });
+    if (f === 'uno') {
+        const unoTxt = String(m.text || m.top || '').replace(/\s*(?:или|or)\s*(?:возьми|бери|draw)\s*25.*$/i, '').trim() || (m.text || m.top || '');
+        return tplStage('uno', [
+            { x: 13.5, y: 31.5, w: 28, h: 20.5, rot: -19, kind: 'ink', text: unoTxt, maxCqi: 4.2, minCqi: 2.2 },
+            ...(m.who ? [{ x: 52, y: 3, w: 45, h: 13, kind: 'tag', text: m.who, who: m.who, showAva: true, maxCqi: 3.6 }] : []),
+        ], { cls: 'iw-mtpl-uno' });
+    }
+    if (f === 'spiderman') return tplStage('spiderman', [
+        { x: 4, y: 1.5, w: 42, h: 11.5, kind: 'stroke', text: pick(0, ''), maxCqi: 3.9, minCqi: 2.1 },
+        { x: 54, y: 1.5, w: 42, h: 11.5, kind: 'stroke', text: pick(1, ''), maxCqi: 3.9, minCqi: 2.1 },
+    ], {
+        cls: 'iw-mtpl-spidey',
+        heads: [
+            { who: (L[0] && L[0].who) || pick(0, ''), x: 27.5, y: 22, size: 13 },
+            { who: (L[1] && L[1].who) || pick(1, ''), x: 73.5, y: 23.5, size: 13 },
+        ],
+    });
+    if (f === 'handshake') return tplStage('handshake', [
+        { x: 2, y: 71, w: 36, h: 24, kind: 'stroke', text: pick(0, ''), who: (L[0] && L[0].who) || '', showAva: true, maxCqi: 4.2, minCqi: 2.3 },
+        { x: 62, y: 71, w: 36, h: 24, kind: 'stroke', text: pick(1, ''), who: (L[1] && L[1].who) || '', showAva: true, maxCqi: 4.2, minCqi: 2.3 },
+        ...(m.text ? [{ x: 24, y: 3, w: 52, h: 19, kind: 'stroke', text: m.text, maxCqi: 4.4, minCqi: 2.4 }] : []),
+    ], { cls: 'iw-mtpl-shake' });
+    if (f === 'samepic') return tplStage('same', [
+        { x: 7, y: 8.5, w: 35.5, h: 21.5, rot: 10, kind: 'ink', text: pick(0, ''), maxCqi: 4.6, minCqi: 2.4 },
+        { x: 56, y: 14, w: 36.5, h: 21.5, rot: 10, kind: 'ink', text: pick(1, ''), maxCqi: 4.6, minCqi: 2.4 },
+        ...(m.who ? [{ x: 4, y: 52.5, w: 48, h: 11, kind: 'tag', text: m.who, who: m.who, showAva: true, align: 'left', maxCqi: 3.6 }] : []),
+    ], { cls: 'iw-mtpl-same' });
+    if (f === 'gus') return tplStage('gus', [
+        ...(m.top ? [{ x: 5, y: 3, w: 90, h: 18, kind: 'stroke', text: m.top, maxCqi: 4.4, minCqi: 2.4 }] : []),
+        { x: 5, y: 71, w: 90, h: 25, kind: 'stroke', text: [m.text, m.bottom || 'Мы на разных уровнях'].filter(Boolean).join('\n'), maxCqi: 4.2, minCqi: 2.3 },
+    ], { cls: 'iw-mtpl-gus' });
+    if (f === 'boardroom') return tplStage('boardroom', [
+        { x: 31.5, y: 1.5, w: 57.5, h: 9.2, kind: 'bubble', text: m.title || '', maxCqi: 3.3, minCqi: 1.8 },
+        { x: 5.5, y: 36.8, w: 19, h: 6.8, kind: 'bubble', text: pick(0, ''), maxCqi: 2.4, minCqi: 1.45 },
+        { x: 32.3, y: 38.0, w: 16.2, h: 6.8, kind: 'bubble', text: pick(1, ''), maxCqi: 2.4, minCqi: 1.45 },
+        { x: 61.5, y: 38.8, w: 26, h: 9.8, kind: 'bubble', text: pick(2, ''), maxCqi: 2.65, minCqi: 1.55 },
+    ], { cls: 'iw-mtpl-board' });
+    if (f === 'batman') return tplStage('batman', [
+        { x: 4.5, y: 2.5, w: 42.5, h: 18.5, kind: 'bubble', text: pick(0, ''), maxCqi: 3.8, minCqi: 2.0 },
+        { x: 53.5, y: 2.5, w: 42, h: 17.5, kind: 'bubble', text: pick(1, ''), maxCqi: 3.8, minCqi: 2.0 },
+    ], { cls: 'iw-mtpl-bat' });
+    if (f === 'dragon3') return tplStage('3hd', [
+        { x: 2, y: 65, w: 31, h: 26, kind: 'stroke', text: pick(0, ''), maxCqi: 4.1, minCqi: 2.2 },
+        { x: 34.5, y: 65, w: 31, h: 26, kind: 'stroke', text: pick(1, ''), maxCqi: 4.1, minCqi: 2.2 },
+        { x: 67, y: 65, w: 31, h: 26, kind: 'stroke', text: pick(2, ''), maxCqi: 4.1, minCqi: 2.2 },
+    ], { cls: 'iw-mtpl-dragon' });
+    if (f === 'pool') return tplStage('pool', [
+        { x: 35, y: 3.5, w: 44, h: 15, kind: 'stroke', text: pick(0, ''), maxCqi: 4.1, minCqi: 2.2 },
+        { x: 3, y: 37.5, w: 42, h: 14, kind: 'stroke', text: pick(1, ''), maxCqi: 4.1, minCqi: 2.2 },
+        { x: 40, y: 82.5, w: 49, h: 14.5, kind: 'stroke', text: pick(2, ''), maxCqi: 4.2, minCqi: 2.3 },
+    ], { cls: 'iw-mtpl-pool' });
+    if (f === 'tapsign') return tplStage('tap-sign', [
+        ...(m.who ? [{ x: 4, y: 3, w: 56, h: 11, kind: 'tag', text: m.who, who: m.who, showAva: true, align: 'left', maxCqi: 3.6 }] : []),
+        { x: 26, y: 60.5, w: 60, h: 23, kind: 'ink', text: m.text || m.top || '', maxCqi: 4.8, minCqi: 2.5 },
+    ], { cls: 'iw-mtpl-tap' });
+    if (f === 'theydontknow') return tplStage('tdk', [
+        { x: 39, y: 6, w: 57, h: 22, kind: 'ink', text: `Они даже не знают, что ${m.text || m.top || ''}`, maxCqi: 4.2, minCqi: 2.2 },
+    ], { cls: 'iw-mtpl-tdk', heads: [{ who: m.who || '', x: 23.2, y: 15.2, size: 12 }] });
+    if (f === 'cinema') return tplStage('cinema', [
+        ...(m.top ? [{ x: 5, y: 4, w: 90, h: 18, kind: 'stroke', text: m.top, maxCqi: 4.5, minCqi: 2.4 }] : []),
+    ], { cls: 'iw-mtpl-cinema', foot: `<div class="iw-mtpl-cinbot">${ce(m.bottom || 'АБСОЛЮТНОЕ КИНО')}</div>` });
+    if (f === 'bike') return tplStage('bike', [
+        { x: 47, y: 5, w: 48, h: 19, kind: 'bubble', text: pick(0, ''), maxCqi: 3.5, minCqi: 1.9 },
+        { x: 3, y: 36, w: 38, h: 18, kind: 'bubble', text: pick(1, ''), maxCqi: 3.4, minCqi: 1.85 },
+        { x: 47, y: 69, w: 49, h: 17, kind: 'bubble', text: pick(2, ''), maxCqi: 3.5, minCqi: 1.85 },
+    ], { cls: 'iw-mtpl-bike' });
+    if (f === 'trophy') return tplStage('trophy', [
+        ...(m.top ? [{ x: 29, y: 2, w: 69, h: 17, kind: 'stroke', text: `Вот сюда бы я поставил кубок «${m.top}»…`, maxCqi: 4.1, minCqi: 2.2 }] : []),
+        ...(m.who ? [{ x: 4, y: 53.5, w: 54, h: 10.5, kind: 'tag', text: m.who, who: m.who, showAva: true, align: 'left', maxCqi: 3.6 }] : []),
+        { x: 5, y: 81.5, w: 90, h: 16, kind: 'stroke', text: m.bottom || 'ЕСЛИ БЫ ОН У МЕНЯ БЫЛ!', maxCqi: 4.4, minCqi: 2.4 },
+    ], { cls: 'iw-mtpl-trophy' });
+    if (f === 'reaper') return tplStage('reaper', [
+        { x: 1.5, y: 22, w: 20, h: 22, kind: 'stroke', text: pick(0, ''), maxCqi: 3.9, minCqi: 2.1 },
+        { x: 26.5, y: 19, w: 22, h: 24, kind: 'stroke', text: pick(1, ''), maxCqi: 3.9, minCqi: 2.1 },
+        { x: 68.5, y: 16, w: 24, h: 26, kind: 'stroke', text: pick(2, ''), maxCqi: 4.0, minCqi: 2.2 },
+    ], { cls: 'iw-mtpl-reaper' });
+    if (f === 'disaster') return tplStage('disastergirl', [
+        ...(m.top ? [{ x: 4, y: 3, w: 92, h: 19, kind: 'stroke', text: m.top, maxCqi: 4.7, minCqi: 2.6 }] : []),
+        ...(m.bottom || m.text ? [{ x: 4, y: 76.5, w: 92, h: 20, kind: 'stroke', text: m.bottom || m.text, maxCqi: 4.7, minCqi: 2.6 }] : []),
+    ], { cls: 'iw-mtpl-dis' });
+    if (f === 'pablo') return tplStage('pablo', [
+        ...(m.top ? [{ x: 4, y: 3, w: 92, h: 18, kind: 'stroke', text: m.top, maxCqi: 4.6, minCqi: 2.5 }] : []),
+        ...(m.bottom || m.text ? [{ x: 4, y: 78, w: 92, h: 18, kind: 'stroke', text: m.bottom || m.text, maxCqi: 4.6, minCqi: 2.5 }] : []),
+    ], { cls: 'iw-mtpl-pablo' });
+    // ----- новые актуальные мемы 2024–2026 и классика с подписями прямо на картинке -----
+    if (f === 'sobachka') {
+        const sobBot = String(m.bottom || m.text || 'Вот такая вот хуйня, собачка').replace(/вот\s+такая\s+вот\s+фигня,\s*собачка/i, 'Вот такая вот хуйня, собачка');
+        return tplStage('sobachka', [
+            ...(m.top ? [{ x: 4, y: 3, w: 92, h: 20, kind: 'stroke', text: m.top, maxCqi: 4.7, minCqi: 2.7 }] : []),
+            { x: 4, y: 76.5, w: 92, h: 20, kind: 'stroke', text: sobBot, maxCqi: 4.9, minCqi: 2.8 },
+        ], { cls: 'iw-mtpl-sobachka' });
+    }
+    if (f === 'okak') return tplStage('okak', [
+        ...(m.top ? [{ x: 4, y: 3, w: 92, h: 19, kind: 'stroke', text: m.top, maxCqi: 4.6, minCqi: 2.6 }] : []),
+        { x: 6, y: 76.5, w: 88, h: 20, kind: 'stroke', text: m.bottom || m.text || 'ОКАК', maxCqi: 7.4, minCqi: 3.8 },
+    ], { cls: 'iw-mtpl-okak' });
+    if (f === 'chillguy') {
+        let chillBot = String(m.bottom || m.text || 'А я просто чилловый парень').trim();
+        if (/^просто\s+чиллов/i.test(chillBot)) chillBot = 'А я ' + chillBot.charAt(0).toLowerCase() + chillBot.slice(1);
+        return tplStage('chillguy', [
+            ...(m.top ? [{ x: 4, y: 1.5, w: 92, h: 12.5, kind: 'ink', text: m.top, maxCqi: 4.4, minCqi: 2.5 }] : []),
+            { x: 4, y: 86.5, w: 92, h: 12.5, kind: 'ink', text: chillBot, maxCqi: 4.2, minCqi: 2.4 },
+        ], { cls: 'iw-mtpl-chill', heads: [{ who: m.who || '', x: 49.6, y: 26.2, size: 17.5 }] });
+    }
+    if (f === 'sadlion') return tplStage('sadlion', [
+        ...(m.top ? [{ x: 4, y: 3, w: 92, h: 19, kind: 'stroke', text: m.top, maxCqi: 4.6, minCqi: 2.6 }] : []),
+        { x: 4, y: 76.5, w: 92, h: 20, kind: 'stroke', text: m.bottom || m.text || '…но без суеты и без удовольствия', maxCqi: 4.6, minCqi: 2.6 },
+    ], { cls: 'iw-mtpl-lion' });
+    if (f === 'sadhamster') return tplStage('sadhamster', [
+        ...(m.top ? [{ x: 4, y: 3, w: 92, h: 19, kind: 'stroke', text: m.top, maxCqi: 4.6, minCqi: 2.6 }] : []),
+        ...(m.bottom || m.text ? [{ x: 4, y: 76.5, w: 92, h: 20, kind: 'stroke', text: m.bottom || m.text, maxCqi: 4.7, minCqi: 2.6 }] : []),
+    ], { cls: 'iw-mtpl-hamster' });
+    if (f === 'boofriend') return tplStage('boofriend', [
+        { x: 4, y: 3, w: 92, h: 19, kind: 'stroke', text: m.top || 'Бу! Испугался? Не бойся, я друг…', maxCqi: 4.6, minCqi: 2.6 },
+        ...(m.bottom || m.text ? [{ x: 4, y: 76.5, w: 92, h: 20, kind: 'stroke', text: m.bottom || m.text, maxCqi: 4.7, minCqi: 2.6 }] : []),
+    ], { cls: 'iw-mtpl-boo' });
+    if (f === 'trade') return tplStage('trade', [
+        ...(m.who ? [{ x: 4, y: 85, w: 92, h: 12, kind: 'tag', text: m.who, who: m.who, showAva: true, maxCqi: 3.8 }] : []),
+        { x: 2, y: 18.5, w: 46, h: 20, kind: 'stroke', text: pick(0, ''), maxCqi: 4.2, minCqi: 2.3 },
+        { x: 52, y: 18.5, w: 46, h: 20, kind: 'stroke', text: pick(1, ''), maxCqi: 4.2, minCqi: 2.3 },
+    ], { cls: 'iw-mtpl-trade' });
+    if (f === 'burnpaper') return tplStage('burning-paper', [
+        { x: 9.5, y: 11, w: 27.5, h: 29, kind: 'ink', text: m.text || m.top || '', maxCqi: 4.1, minCqi: 2.1 },
+        ...(m.who ? [{ x: 51, y: 39.5, w: 46, h: 11, kind: 'tag', text: m.who, who: m.who, showAva: true, maxCqi: 3.4 }] : []),
+    ], { cls: 'iw-mtpl-burn' });
+    if (f === 'dayswithout') return tplStage('days-without', [
+        { x: 9.5, y: 18.5, w: 13.5, h: 22, rot: -8, kind: 'ink', text: String(m.score ?? 0), maxCqi: 8.2, minCqi: 4.5 },
+        { x: 54.5, y: 28, w: 40, h: 23.5, rot: -2, kind: 'ink', text: m.text || m.top || '', maxCqi: 4.2, minCqi: 2.2 },
+    ], { cls: 'iw-mtpl-days' });
+    if (f === 'peacegrave') return tplStage('grave', [
+        { x: 13.5, y: 23.5, w: 21.5, h: 23.5, rot: -1.5, kind: 'ink', text: m.text || m.title || m.top || '', maxCqi: 3.7, minCqi: 2.0 },
+        ...(m.who ? [{ x: 44, y: 74, w: 53, h: 19, kind: 'stroke', text: m.who, who: m.who, showAva: true, maxCqi: 4.2, minCqi: 2.3 }] : []),
+    ], { cls: 'iw-mtpl-grave' });
+    if (f === 'headaches') return tplStage('headaches', [
+        { x: 53, y: 58.5, w: 44, h: 10.5, kind: 'headache', text: m.text || m.title || m.top || '', maxCqi: 4.8, minCqi: 2.4 },
+    ], { cls: 'iw-mtpl-head' });
+    if (f === 'maskreveal') return tplStage('reveal', [
+        { x: 4, y: 4, w: 44, h: 15, kind: 'stroke', text: pick(0, ''), maxCqi: 4.2, minCqi: 2.3 },
+        { x: 4, y: 54, w: 44, h: 15, kind: 'stroke', text: pick(1, ''), maxCqi: 4.2, minCqi: 2.3 },
+        ...(m.who ? [{ x: 56, y: 3, w: 41, h: 12, kind: 'tag', text: m.who, who: m.who, showAva: true, maxCqi: 3.6 }] : []),
+    ], { cls: 'iw-mtpl-reveal' });
+    if (f === 'gosrasstrel') {
+        return `<div class="iw-meme-gosrasstrel"><div class="iw-mgrs-head"><b>ГОС<span>УВЕДОМЛЕНИЕ</span></b><small>${esc(m.source || 'Канцелярия последствий')}</small></div><div class="iw-mgrs-date"><span>С 1 ЯНВАРЯ</span><b>${esc(m.top || 'Талон № 001 · без льгот')}</b></div><div class="iw-mgrs-title">${ce(m.title || 'Обязательный разбор всех решений декабря')}</div><div class="iw-mgrs-body">${ce(m.text || m.bottom || 'При себе иметь: СНИЛС, сменку, свои оправдания и справку от здравого смысла.')}</div></div>`;
+    }
+    if (f === 'sixseven') {
+        return `<div class="iw-meme-sixseven">${m.top ? `<div class="iw-m67-top">${ce(m.top)}</div>` : ''}<div class="iw-m67-boom"><b>6 — 7</b><small>SIX SEVEN</small></div>${m.text || m.bottom ? `<div class="iw-m67-txt">${ce(m.text || m.bottom)}</div>` : ''}</div>`;
+    }
+    if (f === 'aura') {
+        const isNeg = /^[-−]/.test(String(m.title || m.text || ''));
+        const aAva = memeAvaHtml(m.who, 'iw-mava-aura');
+        return `<div class="iw-meme-aura${isNeg ? ' iw-maura-neg' : ' iw-maura-pos'}"><div class="iw-maura-head">${aAva}<div><small>${esc(m.who || 'Герой')}</small><b>${esc(m.title || (isNeg ? '−10 000 АУРЫ' : '+10 000 АУРЫ'))}</b></div></div>${m.text ? `<div class="iw-maura-main">${ce(m.text)}</div>` : ''}${L.length ? `<ul class="iw-maura-list">${L.slice(0, 3).map(l => `<li class="${/^[-−]/.test(String(l.who || '')) ? 'neg' : 'pos'}"><b>${esc(l.who || (isNeg ? '−' : '+'))}</b><span>${ce(l.text)}</span></li>`).join('')}</ul>` : ''}</div>`;
+    }
     if (L.length) return memeList(m, L, 'top', '•');
     return `<div class="iw-meme-lines">${ce([m.title, m.top, m.text, m.bottom].filter(Boolean).join(' — '))}</div>`;
 }
 // Мем как пост в паблике: шапка с названием паблика, сам мем, лайки и репосты
-const NO_POST = ['tweet', 'tiktok', 'status', 'call', 'notes', 'bank', 'taxi', 'owl', 'haggle', 'gmaps', 'screentime', 'unlock', 'shazam', 'mchs', 'gosuslugi', 'pvz', 'feelslike', 'lyrics', 'notrobot', 'match', 'bsod', 'kinopoisk', 'antivirus', 'navigator', 'checkin'];
+const NO_POST = ['tweet', 'tiktok', 'status', 'call', 'notes', 'bank', 'taxi', 'owl', 'haggle', 'gmaps', 'screentime', 'unlock', 'shazam', 'mchs', 'gosuslugi', 'pvz', 'feelslike', 'lyrics', 'notrobot', 'match', 'bsod', 'kinopoisk', 'antivirus', 'navigator', 'checkin', 'gosrasstrel', 'sixseven', 'aura', 'trade'];
 const POSTLIKE = ['story', 'saywithout', 'likeif', 'mailru'];
 // Пост — только когда модель назвала паблик: так выглядит лишь часть мемов, как репост из группы
 export function memePost(m, body) {
@@ -1116,7 +1399,7 @@ function receiptTotalHtml(bottom, f) {
 function memeCard(m, info) {
     const rerolling = (info.rerolling || []).includes(m.at);
     const again = `<button type="button" class="iw-meme-draw iw-meme-again${rerolling ? ' iw-spin' : ''}" data-iw-meme-again="${esc(String(m.at))}"${rerolling ? ' disabled' : ''} title="Придумать другой мем — по другому моменту истории">${icon('rotate')}<span>${rerolling ? 'Придумываю…' : 'Другой мем'}</span></button>`;
-    const save = `<button type="button" class="iw-meme-draw iw-meme-save" data-iw-meme-save="${esc(String(m.at))}" title="Скачать мем картинкой PNG" aria-label="Скачать мем">${icon('download')}<span>Скачать</span></button>`;
+    const save = `<button type="button" class="iw-meme-draw iw-meme-save" data-iw-meme-save="${esc(String(m.at))}" title="Скачать мем картинкой JPG" aria-label="Скачать мем">${icon('download')}<span>Скачать</span></button>`;
     return `<li class="iw-meme iw-mf-${esc(m.format || 'macro')}">
         ${memePost(m, memeBody(m))}
         <div class="iw-meme-meta">${again}${save}</div>
@@ -2592,7 +2875,9 @@ export function renderClock(clock) {
 
 export function renderPanel({ state, settings, theme, view, busy, busyKind = '', dreamBusy = false, shopBusy = false, status, avatarFor, mains, npcKeys, persona = null, roster, rosterBusy, seenOnly = [], noChat = false, settingsHtml = '', books = [], picked = [], linked = [], working = false, off = [], live = null, attrMode = 'likes', attrOpen = false, attrMore = {}, mobile = false, clock = null, nextIn = 0, showcase = null, ignored = [], giftTo = 'owner', love = null, rumors = null, memes = null, nights = true, wishBusy = '', noteBusy = '', histOpen = {}, carDir = '', spoilersOpen = {}, isGroup = false, writing = false, writeText = '' }) {
     const prevSpoilers = SPOILERS;
+    const prevMemeCtx = MEME_CTX;
     SPOILERS = { on: !!(settings && settings.spoilers), open: spoilersOpen || {} };
+    MEME_CTX = { state, mains, persona, avatarFor, roster };
     try {
     REL_THEME = theme;
     HIST_OPEN = histOpen || {};
@@ -2783,6 +3068,7 @@ ${renderCharacter(c, settings.modules, theme, Object.assign({ key, npc: true }, 
 </div>`;
     } finally {
         SPOILERS = prevSpoilers;
+        MEME_CTX = prevMemeCtx;
     }
 }
 

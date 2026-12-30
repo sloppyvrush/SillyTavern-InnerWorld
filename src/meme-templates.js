@@ -425,8 +425,36 @@ export const MEME_TPL_SIZE = {
     216
   ],
   "pool": [
+    608,
+    640
+  ],
+  "boofriend": [
     640,
-    472
+    480
+  ],
+  "chillguy": [
+    600,
+    450
+  ],
+  "okak": [
+    560,
+    560
+  ],
+  "sadhamster": [
+    560,
+    560
+  ],
+  "sadlion": [
+    640,
+    480
+  ],
+  "sobachka": [
+    640,
+    480
+  ],
+  "trade": [
+    490,
+    640
   ],
   "power": [
     640,
@@ -595,29 +623,35 @@ export const MEME_IMG_IDS = Object.keys(MEME_TPL_SIZE).filter(k => !/^(drake|poo
 const pickAvailable = list => list.filter(id => Object.hasOwn(MEME_TPL_SIZE, id));
 
 export const POSE_TO_TPL = {
-    stand: pickAvailable(['harold', 'tdk', 'awkward', 'bihw']),
+    stand: pickAvailable(['chillguy', 'harold', 'tdk', 'awkward', 'bihw']),
     point: pickAvailable(['spiderman', 'jim', 'leo']),
     facepalm: pickAvailable(['facepalm', 'michael-scott', 'hagrid', 'regret']),
-    shrug: pickAvailable(['khaby-lame', 'persian', 'noidea']),
-    cry: pickAvailable(['cryingfloor', 'pablo', 'sadfrog', 'squidward']),
+    shrug: pickAvailable(['khaby-lame', 'persian', 'noidea', 'chillguy']),
+    cry: pickAvailable(['sadhamster', 'cryingfloor', 'pablo', 'sadfrog', 'squidward', 'sadlion']),
     rage: pickAvailable(['fine', 'chair', 'seagull']),
     happy: pickAvailable(['success', 'feelsgood', 'bongo', 'money']),
-    think: pickAvailable(['rollsafe', 'math-lady', 'pepe-silvia', 'fry', 'keanu']),
+    think: pickAvailable(['rollsafe', 'math-lady', 'pepe-silvia', 'fry', 'keanu', 'sobachka']),
     run: pickAvailable(['balloon', 'tornado', 'train']),
-    sit: pickAvailable(['harold', 'pablo', 'kermit']),
+    sit: pickAvailable(['sobachka', 'harold', 'pablo', 'kermit', 'sadlion']),
     read: pickAvailable(['boat', 'glasses']),
     buff: pickAvailable(['stonks', 'gus', 'handshake', 'perfection']),
-    weak: pickAvailable(['cheems', 'drowning', 'mmm', 'worst']),
-    smug: pickAvailable(['agnes', 'wonka', 'laughing-leo', 'disastergirl']),
+    weak: pickAvailable(['sadhamster', 'cheems', 'drowning', 'mmm', 'worst']),
+    smug: pickAvailable(['agnes', 'wonka', 'laughing-leo', 'disastergirl', 'chillguy']),
     wave: pickAvailable(['fellow-kids', 'cheers', 'cinema']),
     dance: pickAvailable(['bongo', 'cinema', 'vince']),
-    sleep: pickAvailable(['bed', 'pablo', 'other-women']),
-    scared: pickAvailable(['pikachu', 'afraid', 'undertaker', 'kramer']),
-    love: pickAvailable(['doge', 'kermit', 'sohappy']),
-    cool: pickAvailable(['cheers', 'leo', 'interesting', 'stonks']),
+    sleep: pickAvailable(['bed', 'pablo', 'other-women', 'sadlion']),
+    scared: pickAvailable(['okak', 'boofriend', 'pikachu', 'afraid', 'undertaker', 'kramer']),
+    love: pickAvailable(['doge', 'kermit', 'sohappy', 'sadhamster']),
+    cool: pickAvailable(['chillguy', 'cheers', 'leo', 'interesting', 'stonks']),
 };
 
 const KEYWORD_TPL = [
+    [/окак|ступор|зависл|обалд|ничего себе/, ['okak', 'pikachu', 'afraid']],
+    [/чилл|пофиг|спокойн|расслабл|никого не трог/, ['chillguy', 'kermit', 'khaby-lame']],
+    [/собачк|такая вот|дела такие|пожалова|жиза/, ['sobachka', 'pablo', 'harold']],
+    [/без удовольстви|на автомате|экзистенц|усталый лев/, ['sadlion', 'pablo', 'harold']],
+    [/хомяк|жалко|мило|глазки|обидел|расстро/, ['sadhamster', 'cryingfloor', 'sadfrog']],
+    [/испугал|не бойся|я друг|крипов|жутк/, ['boofriend', 'undertaker', 'afraid']],
     [/горит|пожар|вс[её] плохо|рушит|катастроф|норм\b/, ['fine', 'disastergirl']],
     [/план|расчёт|расчет|схем|дума|мозг|заговор|досье|улик|детектив|догад/, ['pepe-silvia', 'math-lady', 'rollsafe', 'keanu', 'fry']],
     [/жд[еёу]|ожидан|терп|сколько можно|до сих пор/, ['pablo', 'squidward', 'harold']],
@@ -638,19 +672,19 @@ const KEYWORD_TPL = [
 ];
 
 export const MOOD_TO_TPL = {
-    love: pickAvailable(['doge', 'kermit', 'sohappy', 'cheers']),
+    love: pickAvailable(['sadhamster', 'doge', 'kermit', 'sohappy', 'cheers']),
     fire: pickAvailable(['fine', 'disastergirl', 'chair', 'seagull']),
-    cozy: pickAvailable(['kermit', 'harold', 'pablo', 'bed', 'boat']),
-    sad: pickAvailable(['cryingfloor', 'sadfrog', 'pablo', 'squidward']),
-    cringe: pickAvailable(['facepalm', 'michael-scott', 'hagrid', 'regret', 'ams']),
-    cool: pickAvailable(['cheers', 'leo', 'interesting', 'stonks', 'cinema']),
-    panic: pickAvailable(['pikachu', 'undertaker', 'afraid', 'tornado', 'kramer']),
+    cozy: pickAvailable(['chillguy', 'kermit', 'harold', 'pablo', 'bed', 'boat']),
+    sad: pickAvailable(['sadhamster', 'sadlion', 'sobachka', 'cryingfloor', 'sadfrog', 'pablo', 'squidward']),
+    cringe: pickAvailable(['okak', 'facepalm', 'michael-scott', 'hagrid', 'regret', 'ams']),
+    cool: pickAvailable(['chillguy', 'cheers', 'leo', 'interesting', 'stonks', 'cinema']),
+    panic: pickAvailable(['okak', 'boofriend', 'pikachu', 'undertaker', 'afraid', 'tornado', 'kramer']),
     joy: pickAvailable(['success', 'feelsgood', 'bongo', 'money', 'vince']),
-    think: pickAvailable(['rollsafe', 'math-lady', 'pepe-silvia', 'fry', 'keanu', 'gandalf']),
-    plain: pickAvailable(['harold', 'khaby-lame', 'persian', 'noidea', 'awkward', 'grumpycat', 'doge', 'bihw']),
+    think: pickAvailable(['sobachka', 'rollsafe', 'math-lady', 'pepe-silvia', 'fry', 'keanu', 'gandalf']),
+    plain: pickAvailable(['okak', 'chillguy', 'sobachka', 'harold', 'khaby-lame', 'persian', 'noidea', 'awkward', 'grumpycat', 'doge', 'bihw']),
 };
 
-const SAFE_POOL = pickAvailable(['fine', 'harold', 'rollsafe', 'cheers', 'laughing-leo', 'pablo', 'pikachu', 'math-lady', 'pepe-silvia', 'fry', 'keanu', 'gandalf', 'noidea', 'kermit', 'evil-kermit', 'cryingfloor', 'sadfrog', 'squidward', 'grumpycat', 'boat', 'doge', 'bongo', 'stonks', 'scientist', 'agnes', 'wonka', 'iw', 'ams', 'hagrid', 'regret', 'michael-scott', 'kombucha', 'mouth', 'undertaker', 'tornado', 'mordor', 'winter', 'bihw', 'bed', 'millers', 'afraid', 'wddth', 'thanos', 'worst', 'other-women', 'cinema', 'tdk', 'medal', 'money', 'success', 'khaby-lame', 'persian', 'disastergirl', 'awkward', 'glasses', 'perfection', 'vince']);
+const SAFE_POOL = pickAvailable(['okak', 'chillguy', 'sobachka', 'sadhamster', 'sadlion', 'boofriend', 'fine', 'harold', 'rollsafe', 'cheers', 'laughing-leo', 'pablo', 'pikachu', 'math-lady', 'pepe-silvia', 'fry', 'keanu', 'gandalf', 'noidea', 'kermit', 'evil-kermit', 'cryingfloor', 'sadfrog', 'squidward', 'grumpycat', 'boat', 'doge', 'bongo', 'stonks', 'scientist', 'agnes', 'wonka', 'iw', 'ams', 'hagrid', 'regret', 'michael-scott', 'kombucha', 'mouth', 'undertaker', 'tornado', 'mordor', 'winter', 'bihw', 'bed', 'millers', 'afraid', 'wddth', 'thanos', 'worst', 'other-women', 'cinema', 'tdk', 'medal', 'money', 'success', 'khaby-lame', 'persian', 'disastergirl', 'awkward', 'glasses', 'perfection', 'vince']);
 
 export function poseTemplateOf(pose, seed = 0) {
     const key = String(pose || '').toLowerCase().trim();

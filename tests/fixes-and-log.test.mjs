@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, extractPersonaAliases, isPersonaMatch, healSplitPersona, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, memePlain, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, parseBorn, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, THINKING_OPTIONS, includeBodyWithThinking, extractJson, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildRewardsPrompt, parseRewards, buildInjection, buildAttrInjection, buildBuyInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS, hasPropheticGift, propheticChance, rollPropheticDream, attachProphecyBuff, buildProphecyInjection, decayState, cancelReward, cleanNightDream, declineName, prepO, prepS, proseName, genderOf, trimProse, cleanKeepsakeDesc } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
-import { memeBody, memePost, rumorBody, rumorCard, achIcon, renderPanel, renderHeader, layoutBlocks, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop, renderToast, nightCard, renderFab } from '../src/render.js';
+import { memeBody, memePost, rumorBody, rumorCard, achIcon, renderPanel, renderHeader, layoutBlocks, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop, renderToast, nightCard, renderFab, setMemeContext, resolveMemeAvatar } from '../src/render.js';
 import { normCalendar, fmtDate, fmtTime, parseCalendarAnswer, sceneTimeFix, parseClockCommand, monthGrid, partOfDay, MONTHS_RU, findSkip, atHour, applySkip, buildCustomCalendar, advance, findStamp, guessStep, clockInjection } from '../src/clock.js';
 import { baseUrl, rejectedParamsFromError, rejectedParamFromError, rejectedParamCacheKey, rememberRejectedParam, clearRejectedParamCache, stripRejectedParams, geminiThinkingConfig, chatRequest } from '../src/api.js';
 import { THEMES, THEME_IDS, THEME_CARDS, THEME_SWATCHES, validTheme, themeLabels, themeFontUrls, icon, pictIcon, setIconTheme, currencyWord } from '../src/themes.js';
@@ -2494,7 +2494,7 @@ test('GLM off/low thinking, repairJson, английские инъекции, �
     const trHtml = memeBody({ format: 'trolley', title: 'Выбор', lines: [{ text: 'А' }, { text: 'Б' }] });
     assert.ok(trHtml.includes('iw-mtr-fork') && trHtml.includes('iw-mtr-tracks'));
     const vnHtml = memeBody({ format: 'venn', text: 'Общее', lines: [{ text: 'Левое' }, { text: 'Правое' }] });
-    assert.ok(vnHtml.includes('iw-mvn-pair') && vnHtml.includes('iw-mvn-mid'));
+    assert.ok(vnHtml.includes('iw-mvn-stage') && vnHtml.includes('iw-mvn-svg') && vnHtml.includes('iw-mvn-mid'));
     const laid = layoutBlocks(['<section class="iw-block iw-b-rumors"></section>', '<section class="iw-block iw-b-memes"></section>'], {});
     assert.ok(laid.includes('iw-b-rumors iw-solo'), 'rumors без пары растягивается, потому что memes полноширинный');
     const hdrBusy = renderHeader(DEFAULT_SETTINGS, 'diary', true);
@@ -2627,8 +2627,8 @@ test('Б-15: ложный 4-летний скачок времени в обыч
     assert.deepEqual([nearTod.t.y, nearTod.t.m, nearTod.t.d, nearTod.t.h], [2026, 9, 12, 8]);
 });
 
-test('пятая волна CSS/SVG мемов: 7 форматов (bsod..checkin), 168 всего, алиасы, score и XSS', () => {
-    assert.equal(Object.keys(MEME_DEFS).length, 197, `Ожидалось 197 форматов, получено ${Object.keys(MEME_DEFS).length}`);
+test('пятая волна CSS/SVG мемов: 7 форматов (bsod..checkin), 212 всего, алиасы, score и XSS', () => {
+    assert.equal(Object.keys(MEME_DEFS).length, 212, `Ожидалось 212 форматов, получено ${Object.keys(MEME_DEFS).length}`);
     const xss = '<img src=x onerror=alert(1)>';
     const cases = [
         { format: 'bsod', cls: 'iw-meme-bsod', input: { format: 'bluescreen', title: 'Перегрузка драмой', top: 'DRAMA_OVERFLOW', score: 150, text: 'Собираем оправдания.' } },
@@ -3551,6 +3551,18 @@ test('Классический пак мем-шаблонов: 140+ WebP на д
         { format: 'macro', top: 'Верх', bottom: 'Низ', img: 'harold' },
         { format: 'subtitles', top: 'Герой', text: 'тяжёлый вздох' },
         { format: 'meanwhile', top: 'Тем временем', bottom: 'На кухне' },
+        { format: 'sobachka', top: 'Решил всё по-быстрому', bottom: 'Вот такая вот хуйня, собачка' },
+        { format: 'okak', top: 'Сказал, что на пять минут', bottom: 'ОКАК' },
+        { format: 'chillguy', top: 'Все вокруг строят интриги', bottom: 'А я просто чилловый парень' },
+        { format: 'sadlion', top: 'Лев ходит на совещания', bottom: 'Но без суеты и удовольствия' },
+        { format: 'sadhamster', top: 'Попросили ответить ртом', bottom: 'Я маленький' },
+        { format: 'boofriend', top: 'Бу! Испугался? Не бойся, я друг', bottom: 'Проблемы в полночь' },
+        { format: 'trade', who: 'Олег', lines: [{ text: 'кофе' }, { text: 'спокойствие' }] },
+        { format: 'burnpaper', who: 'Олег', text: 'План А' },
+        { format: 'dayswithout', score: 0, text: 'новой драмы' },
+        { format: 'peacegrave', who: 'Олег', text: 'Моя гордость' },
+        { format: 'headaches', text: 'Всё сразу' },
+        { format: 'maskreveal', who: 'Виктор', lines: [{ text: 'Проблема' }, { text: 'Я сам' }] },
     ];
     for (const c of cases) {
         const cleaned = cleanMeme(c);
@@ -3560,6 +3572,14 @@ test('Классический пак мем-шаблонов: 140+ WebP на д
         assert.ok(!/<img\b/i.test(html), `${c.format}: запрещён <img> (используется CSS --mtpl)`);
         assert.ok(!html.includes('iw-doodle'), `${c.format}: палочных человечков быть не должно`);
     }
+    const sobNorm = memeBody(cleanMeme({ format: 'sobachka', top: 'Опоздал на бал', bottom: 'Вот такая вот фигня, собачка' }));
+    assert.ok(sobNorm.includes('Вот такая вот хуйня, собачка'), 'sobachka должен заменять фигня на хуйня');
+    const chillNorm = memeBody(cleanMeme({ format: 'chillguy', top: 'Все строят интриги', bottom: 'Просто чилловый парень' }));
+    assert.ok(chillNorm.includes('А я просто чилловый парень'), 'chillguy должен добавлять противопоставление «А я …»');
+    const boardHtml = memeBody(cleanMeme({ format: 'boardroom', title: 'Игрок прислала 3 строчки. Как отвечает герой?', lines: [{ text: 'Три абзаца' }, { text: 'Смотреть в окно' }, { text: 'Ответить коротко' }] }));
+    assert.ok(!boardHtml.includes('iw-mslot-tight'), 'boardroom не должен добавлять внутреннюю рамку iw-mslot-tight');
+    const batHtml = memeBody(cleanMeme({ format: 'batman', lines: [{ text: 'Может просто поговорим спокойно?' }, { text: 'Нет, будем молчать!' }] }));
+    assert.ok(!batHtml.includes('iw-mslot-tight'), 'batman не должен добавлять внутреннюю рамку iw-mslot-tight');
 });
 
 test('производительность мобилки (lazyPop часов, content-visibility), ровные картинки и печати в мемах', () => {
@@ -3772,6 +3792,71 @@ test('очистка мета-подписей у памятных вещей (c
     assert.ok(!rwPrompt.system.includes(', на поведение не влияет') && rwPrompt.system.includes('ЗАПРЕЩЕНО писать в desc мета-фразы'), 'промпт лавки обязан запрещать мета-подписи');
     const rwPersonaPrompt = buildRewardsPrompt({ userName: 'Ева', persona: 'Скромная' }, { name: 'Ева', persona: true });
     assert.ok(rwPersonaPrompt.system.includes('ЗАПРЕЩЕНО писать в desc мета-фразы'), 'промпт лавки персоны обязан запрещать мета-подписи');
+});
+
+test('мемы: починка call/venn, текст в облачках и наклонных плакатах, аватарки героев и новые форматы 2025–2026', () => {
+    const css = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    // 1. call: без box-shadow на круглых элементах и с .iw-mcl-ava-ring
+    const callHtml = memeBody(cleanMeme({ format: 'call', who: 'Субординация', top: 'Ромком', lines: [{ text: 'Сбросить' }, { text: 'Принять' }] }));
+    assert.ok(callHtml.includes('iw-mcl-ava-ring') && callHtml.includes('iw-mcl-ava'), 'call должен использовать обёртку .iw-mcl-ava-ring');
+    assert.match(css, /\.iw-mcl-ava\s*\{[^}]*box-shadow:\s*none\s*!important/, 'у .iw-mcl-ava не должно быть box-shadow (ломает WebKit export)');
+
+    // 2. venn: настоящие пересекающиеся круги без закорючки ∩
+    const vennHtml = memeBody(cleanMeme({ format: 'venn', lines: [{ text: 'Балет' }, { text: 'Кофе' }], text: 'Зову на свадьбу' }));
+    assert.ok(vennHtml.includes('iw-mvn-svg') && vennHtml.includes('<circle') && vennHtml.includes('На пересечении'), 'venn обязан рисовать пересекающиеся круги');
+    assert.ok(!vennHtml.includes('∩'), 'в venn не должно быть закорючки ∩');
+
+    // 3. Наклонные плакаты, карты, листы и речевые облачка
+    const cmmHtml = memeBody(cleanMeme({ format: 'changemymind', who: 'Олег', text: 'Чай лучше кофе' }));
+    assert.ok(cmmHtml.includes('iw-mtpl-ov') && cmmHtml.includes('--rot:-19deg') && cmmHtml.includes('Чай лучше кофе'), 'changemymind обязан класть текст прямо на наклонный плакат (-19deg)');
+    const brHtml = memeBody(cleanMeme({ format: 'boardroom', title: 'Что делаем?', lines: [{ text: 'Пафос' }, { text: 'Драма' }, { text: 'Поговорим' }] }));
+    assert.equal((brHtml.match(/iw-mslot-bubble/g) || []).length, 4, 'boardroom обязан иметь 4 речевых облачка поверх картинки');
+    const unoHtml = memeBody(cleanMeme({ format: 'uno', who: 'Олег', text: 'Поговорить спокойно или возьми 25 карт' }));
+    assert.ok(unoHtml.includes('--rot:-19deg') && !/возьми 25 карт/i.test(unoHtml), 'uno обязан наклонять текст на карте и убирать дубль «или возьми 25 карт»');
+    const sameHtml = memeBody(cleanMeme({ format: 'samepic', who: 'Пэм', lines: [{ text: 'Вчера' }, { text: 'Сегодня' }] }));
+    assert.equal((sameHtml.match(/--rot:10deg/g) || []).length, 2, 'samepic обязан наклонять оба листа на +10deg');
+    const btnHtml = memeBody(cleanMeme({ format: 'buttons', who: 'Олег', lines: [{ text: 'Спать' }, { text: 'Ролить' }] }));
+    assert.equal((btnHtml.match(/--rot:-13deg/g) || []).length, 2, 'buttons обязан наклонять надписи над обеими кнопками');
+    const batHtml = memeBody(cleanMeme({ format: 'batman', lines: [{ text: 'А может?' }, { text: 'Нет.' }] }));
+    assert.equal((batHtml.match(/iw-mslot-bubble/g) || []).length, 2, 'batman обязан иметь 2 речевых облачка');
+
+    // 4. Аватарки героев и персоны в мемах (и отсутствие на абстракциях)
+    setMemeContext({
+        state: { characters: { 'Виктор Громов': { name: 'Виктор Громов' } } },
+        mains: ['Виктор Громов'],
+        persona: { name: 'Ева Гринёва', avatar: '/thumbnail?type=avatar&file=eva.png' },
+        avatarFor: n => (n === 'Виктор Громов' ? '/thumbnail?type=avatar&file=viktor.png' : ''),
+        roster: { npc: [] },
+    });
+    try {
+        assert.ok(resolveMemeAvatar('Виктор').includes('viktor.png'), 'по первому имени должно находиться фото героя');
+        assert.ok(resolveMemeAvatar('Ева').includes('eva.png'), 'по первому имени должно находиться фото персоны');
+        assert.equal(resolveMemeAvatar('Субординация'), '', 'для абстракции аватарка не должна подставляться');
+        const spHtml = memeBody(cleanMeme({ format: 'spiderman', lines: [{ who: 'Виктор', text: 'Я прав' }, { who: 'Ева', text: 'Нет я' }] }));
+        assert.ok(spHtml.includes('iw-mava-head') && spHtml.includes('viktor.png') && spHtml.includes('eva.png'), 'spiderman должен ставить круглые аватарки на маски');
+        const auraHtml = memeBody(cleanMeme({ format: 'aura', who: 'Виктор Громов', title: '+10 000 АУРЫ', text: 'Спас кота', lines: [{ who: '+5000', text: 'Спокойный взгляд' }, { who: '+5000', text: 'Без драмы' }] }));
+        assert.ok(auraHtml.includes('iw-mava-aura') && auraHtml.includes('viktor.png') && !/<img\b/i.test(auraHtml), 'aura должна показывать портрет без <img>');
+        const chillAva = memeBody(cleanMeme({ format: 'chillguy', who: 'Виктор', top: 'Все строят интриги', bottom: 'А я просто чилловый парень' }));
+        assert.ok(chillAva.includes('iw-mava-head') && chillAva.includes('viktor.png') && !/<img\b/i.test(chillAva), 'chillguy должен ставить круглую аватарку прямо на голову без <img>');
+        const chillNoAva = memeBody(cleanMeme({ format: 'chillguy', who: 'Неизвестный', top: 'Все строят интриги', bottom: 'А я просто чилловый парень' }));
+        assert.ok(!chillNoAva.includes('iw-mava-head'), 'без совпадения имени chillguy не должен рисовать пустой кружок');
+        const trophyHtml = memeBody(cleanMeme({ format: 'trophy', who: 'Виктор Громов', top: 'Мистер спокойствие', bottom: 'ЕСЛИ БЫ ОН У МЕНЯ БЫЛ!' }));
+        assert.ok(trophyHtml.includes('iw-mava-chip') && trophyHtml.includes('viktor.png') && trophyHtml.includes('Виктор Громов') && !/<img\b/i.test(trophyHtml), 'trophy должен показывать плашку с аватаркой и именем героя без <img>');
+    } finally {
+        setMemeContext(null);
+    }
+
+    // 5. Новые актуальные форматы без картинок
+    for (const sample of [
+        { format: 'gosrasstrel', title: 'Разбор декабря', top: 'Талон № 001', text: 'При себе иметь СНИЛС', source: 'Канцелярия' },
+        { format: 'sixseven', top: 'Кульминация драмы', title: '6 — 7', text: 'Снова эти цифры' },
+        { format: 'aura', who: 'Олег', title: '−10 000 АУРЫ', text: 'Споткнулся', lines: [{ who: '−5000', text: 'Упал' }, { who: '−5000', text: 'Молчал' }] },
+    ]) {
+        const cleaned = cleanMeme(sample);
+        assert.ok(cleaned, `cleanMeme должен принимать ${sample.format}`);
+        const h = memeBody(cleaned);
+        assert.ok(!/<img\b/i.test(h) && h.length > 40, `рендер ${sample.format} должен быть валиден без <img>`);
+    }
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

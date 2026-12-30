@@ -34,7 +34,7 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.30';
+const VERSION = '1.0.31';
 const UPDATED = '30.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
@@ -4584,7 +4584,7 @@ async function loadMemeTplImage(id) {
     if (!/^[a-z0-9-]+$/i.test(safe)) return null;
     if (memeTplImgCache.has(safe)) return memeTplImgCache.get(safe);
     const p = (async () => {
-        const url = new URL(`./img/memes/${safe}.webp?v=${VERSION}-2`, import.meta.url).href;
+        const url = new URL(`./img/memes/${safe}.webp?v=${VERSION}-3`, import.meta.url).href;
         const res = await fetch(url);
         if (!res.ok) return null;
         const blob = await res.blob();
@@ -4741,8 +4741,14 @@ async function downloadMemePng(memeEl, at, btn) {
         const outW = w + pad * 2;
         const outH = h + pad * 2;
 
-        // измеряем все [data-mtpl] в живом DOM до клонирования — будем рисовать их напрямую на <canvas>
+        // измеряем все [data-mtpl] и [data-mava] и живые шрифты в .iw-mslot до клонирования
         const liveMtpl = Array.from(card.querySelectorAll('[data-mtpl]'));
+        const liveMava = Array.from(card.querySelectorAll('[data-mava]'));
+        const liveSlots = Array.from(card.querySelectorAll('.iw-mslot'));
+        const slotStyles = liveSlots.map(s => {
+            const scs = getComputedStyle(s);
+            return { fontSize: scs.fontSize, lineHeight: scs.lineHeight };
+        });
         const artBoxes = liveMtpl.map((node, idx) => {
             const r = node.getBoundingClientRect();
             const cs = getComputedStyle(node);
@@ -4801,9 +4807,41 @@ async function downloadMemePng(memeEl, at, btn) {
             };
         });
 
-        const [safeCss, loadedImgs] = await Promise.all([
+        const avaBoxes = liveMava.map(node => {
+            const r = node.getBoundingClientRect();
+            const cs = getComputedStyle(node);
+            const rawUrl = node.getAttribute('data-mava') || '';
+            return {
+                url: rawUrl,
+                isChip: node.classList.contains('iw-mava-chip'),
+                x: pad + (r.left - rect.left),
+                y: pad + (r.top - rect.top),
+                bw: r.width,
+                bh: r.height,
+                borderW: parseFloat(cs.borderTopWidth) || 0,
+                borderColor: cs.borderTopColor || '#ffffff',
+            };
+        });
+        const loadAvaImage = async url => {
+            if (!url) return null;
+            try {
+                const im = new Image();
+                im.crossOrigin = 'anonymous';
+                await new Promise((resolve, reject) => {
+                    im.onload = resolve;
+                    im.onerror = reject;
+                    im.src = url;
+                });
+                return im;
+            } catch {
+                return null;
+            }
+        };
+
+        const [safeCss, loadedImgs, loadedAvas] = await Promise.all([
             getSafeMemeCss(),
             Promise.all(artBoxes.map(b => (b.bw >= 2 && b.bh >= 2 ? loadMemeTplImage(b.id) : null))),
+            Promise.all(avaBoxes.map(b => (b.bw >= 2 && b.bh >= 2 ? loadAvaImage(b.url) : null))),
         ]);
         const panel = panelEl();
         const { vars, color, font } = collectIwVars(panel);
@@ -4827,9 +4865,10 @@ async function downloadMemePng(memeEl, at, btn) {
             svg.setAttribute('viewBox', `0 0 ${outW} ${outH}`);
 
             const style = document.createElementNS(svgNS, 'style');
+            const shadowKill = '.iw-mcl-ava,.iw-mcl-ava-ring,.iw-mcl-btn i,.iw-mshz-rings,.iw-munl-ava,.iw-mpi-disc,.iw-mava{box-shadow:none !important;}';
             style.textContent = overlayMode
-                ? `${activeCss}\n.iw-meme-tiktok{background:transparent !important;border-color:transparent !important;}.iw-meme-tiktok .iw-meme-pic,.iw-meme-tiktok .iw-mtt-cap{visibility:hidden !important;}`
-                : activeCss;
+                ? `${activeCss}\n${shadowKill}\n.iw-mpost,.iw-mpost-body,.iw-mtpl-card,.iw-mtpl-stagebox,.iw-meme-tiktok{background:transparent !important;border-color:transparent !important;box-shadow:none !important;}.iw-mpost-head,.iw-mpost-foot,.iw-mtpl-head,.iw-mtpl-foot,.iw-mtpl-full,.iw-mtpl-art,.iw-mava,.iw-meme-tiktok .iw-meme-pic,.iw-meme-tiktok .iw-mtt-cap{visibility:hidden !important;}.iw-mtpl-ov,.iw-mslot,.iw-mslot *{visibility:visible !important;}.iw-mslot .iw-mava-chip,.iw-mava-head{visibility:hidden !important;}`
+                : `${activeCss}\n${shadowKill}\n.iw-mtpl-ov,.iw-mava{visibility:hidden !important;}`;
             svg.appendChild(style);
 
             const fo = document.createElementNS(svgNS, 'foreignObject');
@@ -4860,6 +4899,16 @@ async function downloadMemePng(memeEl, at, btn) {
                 if (!b) return;
                 node.style.cssText += `;width:${b.bw}px !important;height:${b.bh}px !important;aspect-ratio:auto !important;background-image:none !important;`;
             });
+            const clonedSlots = Array.from(clone.querySelectorAll?.('.iw-mslot') || []);
+            clonedSlots.forEach((node, i) => {
+                const st = slotStyles[i];
+                if (!st) return;
+                node.style.setProperty('font-size', st.fontSize, 'important');
+                node.style.setProperty('line-height', st.lineHeight, 'important');
+            });
+            if (overlayMode) {
+                clone.querySelectorAll?.('.iw-mava-chip').forEach(node => { node.style.visibility = 'hidden'; });
+            }
             clone.querySelectorAll?.('img').forEach(el => {
                 const src = el.getAttribute('src') || '';
                 if (src && !src.startsWith('data:')) el.remove();
@@ -4882,10 +4931,10 @@ async function downloadMemePng(memeEl, at, btn) {
             return im;
         };
 
-        const hasTikTokOverlay = !!card.querySelector('.iw-mtt-side') && artBoxes.length > 0;
+        const hasOverlayLayer = !!(card.querySelector('.iw-mtt-side') || card.querySelector('.iw-mtpl-ov')) && (artBoxes.length > 0 || avaBoxes.length > 0);
         const [svgImg, overlayImg] = await Promise.all([
             buildSvgImg(false),
-            hasTikTokOverlay ? buildSvgImg(true).catch(() => null) : null,
+            hasOverlayLayer ? buildSvgImg(true).catch(() => null) : null,
         ]);
 
         const scale = Math.min(3, Math.max(2, Math.ceil(window.devicePixelRatio || 2)));
@@ -4932,7 +4981,37 @@ async function downloadMemePng(memeEl, at, btn) {
             }
             g.restore();
         }
+        const drawAvaBox = (b, im) => {
+            if (!im || !im.naturalWidth || !im.naturalHeight || b.bw < 2 || b.bh < 2) return;
+            const cx = b.x + b.bw / 2;
+            const cy = b.y + b.bh / 2;
+            const rad = Math.min(b.bw, b.bh) / 2;
+            g.save();
+            g.beginPath();
+            g.arc(cx, cy, rad, 0, Math.PI * 2);
+            g.closePath();
+            g.clip();
+            const ir = im.naturalWidth / im.naturalHeight;
+            let sx = 0, sy = 0, sw = im.naturalWidth, sh = im.naturalHeight;
+            if (ir > 1) { sw = sh; sx = (im.naturalWidth - sw) * 0.5; }
+            else { sh = sw; sy = (im.naturalHeight - sh) * 0.2; }
+            g.drawImage(im, sx, sy, sw, sh, b.x, b.y, b.bw, b.bh);
+            g.restore();
+            if (b.borderW > 0) {
+                g.save();
+                g.beginPath();
+                g.arc(cx, cy, rad - b.borderW / 2, 0, Math.PI * 2);
+                g.strokeStyle = b.borderColor;
+                g.lineWidth = b.borderW;
+                g.stroke();
+                g.restore();
+            }
+        };
+        // сначала портреты и стикеры-головы под текстовым слоем
+        for (let i = 0; i < avaBoxes.length; i++) if (!avaBoxes[i].isChip) drawAvaBox(avaBoxes[i], loadedAvas[i]);
         if (overlayImg) g.drawImage(overlayImg, 0, 0, outW, outH);
+        // мини-чипы внутри плашек — поверх плашки overlayImg
+        for (let i = 0; i < avaBoxes.length; i++) if (avaBoxes[i].isChip) drawAvaBox(avaBoxes[i], loadedAvas[i]);
 
         const fileName = `inner-world-meme-${String(at || Date.now()).replace(/[^0-9a-z_-]/gi, '')}.jpg`;
         const blob = await new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Пустой JPG'))), 'image/jpeg', 0.95));
