@@ -168,14 +168,14 @@ test('желания и страхи не переписываются кажд�
     st = applyAnalysis(st, one({ name: 'Марк', wants: [{ text: 'Найти убийцу' }, { text: 'Купить машину' }, { text: 'Уехать на море' }, { text: 'Сменить квартиру' }],
         fears: [{ text: 'что Лида узнает обо всём' }], moodlets: [{ emotion: 'нежность', why: 'совсем другая причина', weight: 'medium', tone: 'good' }] }), all).state;
     let m = st.characters['Марк'];
-    assert.deepEqual(m.wants.filter(w => w.status === 'active').map(w => w.text), ['Найти убийцу', 'Выспаться', 'Помириться с братом']);
+    assert.deepEqual(m.wants.filter(w => w.status === 'active').map(w => w.text), ['Найти убийцу', 'Выспаться', 'Помириться с братом', 'Купить машину']);
     assert.deepEqual(m.fears.map(f => f.text), ['Что Лида узнает', 'Потерять работу']);
     assert.equal(m.moodlets.find(x => x.emotion === 'нежность').why, 'она улыбнулась');
     // страх сбылся: эмоция появляется сама, страх виден несколько ответов, на его место — максимум один новый
     st = applyAnalysis(st, one({ name: 'Марк', fears: [{ text: 'Что Лида узнает', status: 'realized' }, { text: 'Тюрьма' }, { text: 'Одиночество' }] }), all).state;
     m = st.characters['Марк'];
     assert.ok(m.moodlets.some(x => x.emotion === 'потрясение' && x.weight === 'deep' && x.why.includes('Лида')));
-    assert.deepEqual(m.fears.map(f => f.text + ':' + f.status), ['Что Лида узнает:realized', 'Потерять работу:active', 'Тюрьма:active']);
+    assert.deepEqual(m.fears.map(f => f.text + ':' + f.status), ['Что Лида узнает:realized', 'Потерять работу:active', 'Тюрьма:active', 'Одиночество:active']);
     assert.ok(buildInjection(st, all, 'Ева').includes('fear just came true'));
     for (let i = 0; i < 2; i++) st = applyAnalysis(st, one({ name: 'Марк', fears: [] }), all).state;
     assert.ok(st.characters['Марк'].fears.some(f => f.status === 'realized'), 'ещё видно');
@@ -1615,8 +1615,8 @@ test('мемы 2: нарисованные форматы, свой формат
     assert.ok(C2.pickMemeFormats([], 14, () => 0.7).filter(f => C2.MEME_DEFS[f].draw).length >= 4);
     const a = C2.pickMemeAngle([{ angle: 'scene' }, { angle: 'duo' }, { angle: 'hero' }], () => 0);
     assert.ok(C2.MEME_ANGLES[a] && !['scene', 'duo', 'hero'].includes(a));
-    const r = C2.memeRule({ memeAngle: 'world', memeTone: 'кринж', memeOffer: ['stick'] });
-    assert.ok(r.includes(C2.MEME_ANGLES.world) && r.includes('Тон: кринж') && r.includes('free'));
+    const r = C2.memeRule({ memeAngle: 'object', memeTone: 'кринж', memeOffer: ['stick'] });
+    assert.ok(r.includes(C2.MEME_ANGLES.object) && r.includes('Тон: кринж') && r.includes('free'));
 });
 test('мемы: паблик только у части, новые форматы из старых пабликов', () => {
     const a = C2.memePublicGate({ format: 'macro', public: 'Паблик' }, [{ public: 'Был' }, {}]);

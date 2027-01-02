@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, extractPersonaAliases, isPersonaMatch, healSplitPersona, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, memePlain, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, parseBorn, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, THINKING_OPTIONS, includeBodyWithThinking, extractJson, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, buildWishesPrompt, buildRewardsPrompt, parseRewards, buildInjection, buildAttrInjection, buildBuyInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS, hasPropheticGift, propheticChance, rollPropheticDream, attachProphecyBuff, buildProphecyInjection, decayState, cancelReward, cleanNightDream, declineName, prepO, prepS, proseName, genderOf, trimProse, cleanKeepsakeDesc } from '../src/core.js';
+import { buildRosterPrompt, mergeRoster, buildSystemPrompt, buildUserPrompt, samePerson, extractPersonaAliases, isPersonaMatch, healSplitPersona, namesMatch, cardMatchesChar, isMain, parseRoster, rosterFind, applyAnalysis, emptyState, responseBudget, cleanMeme, memePlain, cleanCharacter, parseAnalysis, carryOwnEdits, mergeSettings, DEFAULT_SETTINGS, TOKENS_MAX, ageFromText, bornFromText, parseBorn, buildPersonaNotePrompt, parsePersonaNote, applyPersonaChoice, PTYPES, TEMPERS, mergeRel, sanitizeLoadedState, safeFace, signed, loreSectionsFor, resetBornOrientChecks, loreText, compactState, buildDreamPrompt, THINKING_MODEL, THINKING_OPTIONS, includeBodyWithThinking, extractJson, classifyError, charAge, isMinor, isKinPlatonically, shouldSkipLife, shouldSkipAttraction, thinkingBodyFor, mergeTraits, mergeDream, mergeCharacter, memeRule, mergeGoals, MAX_GOALS, pickMemeFormats, buildMemePrompt, MEME_ALIAS, buildWishesPrompt, buildRewardsPrompt, parseRewards, buyReward, buildInjection, buildAttrInjection, buildBuyInjection, responseTemplate, infertileFromText, cleanLife, lifeText, lifeEmpty, MEME_DEFS, hasPropheticGift, propheticChance, rollPropheticDream, attachProphecyBuff, buildProphecyInjection, decayState, cancelReward, cleanNightDream, declineName, prepO, prepS, proseName, genderOf, trimProse, cleanKeepsakeDesc } from '../src/core.js';
 import { logInfo, logWarn, logError, getLogs, getLogStats, clearLogs, formatLogText, redactString, sanitizeData } from '../src/logger.js';
 import { renderSettingsForm, settingsSchema, applySettingChange } from '../src/settings-ui.js';
 import { memeBody, memePost, rumorBody, rumorCard, achIcon, renderPanel, renderHeader, layoutBlocks, renderCharacter, renderNpcList, renderClock, renderTabs, renderInfobarHtml, buffNotes, renderShop, renderToast, nightCard, renderFab, setMemeContext, resolveMemeAvatar } from '../src/render.js';
 import { normCalendar, fmtDate, fmtTime, parseCalendarAnswer, sceneTimeFix, parseClockCommand, monthGrid, partOfDay, MONTHS_RU, findSkip, atHour, applySkip, buildCustomCalendar, advance, findStamp, guessStep, clockInjection } from '../src/clock.js';
 import { baseUrl, rejectedParamsFromError, rejectedParamFromError, rejectedParamCacheKey, rememberRejectedParam, clearRejectedParamCache, stripRejectedParams, geminiThinkingConfig, chatRequest } from '../src/api.js';
 import { THEMES, THEME_IDS, THEME_CARDS, THEME_SWATCHES, validTheme, themeLabels, themeFontUrls, icon, pictIcon, setIconTheme, currencyWord } from '../src/themes.js';
-import { ACH_ICON_MEANING, TIER_SIMS_PTS, TIER_ACH_PTS, cleanKeepsakes } from '../src/showcase.js';
+import { ACH_ICON_MEANING, TIER_SIMS_PTS, TIER_ACH_PTS, cleanKeepsakes, sameKeepsake, obtainedKeepsakeTitles, hasObtainedKeepsake, recordObtainedKeepsake, purgeObtainedFromShops } from '../src/showcase.js';
 import { cleanArt, buildArtPrompt } from '../src/core.js';
 import { ICQ_PICT } from '../src/icq-smiles.js';
 import { PATTERNS, SOUND_TEST_ITEMS } from '../src/sound.js';
@@ -1705,8 +1705,8 @@ test('богатая генерация (#65): mergeTraits minBase: 4, mergeDrea
     const up = buildUserPrompt({ botName: 'Гена', userName: 'Ева', mainNames: ['Гена'], kind: 'chat' }, sparseState, DEFAULT_SETTINGS.modules);
     assert.ok(up.includes('[Нужно дописать в этом ответе'));
     assert.ok(up.includes('traits (добрать до 4–5)'));
-    assert.ok(up.includes('wants (добрать до 2–3)'));
-    assert.ok(up.includes('fears (добрать до 2–3)'));
+    assert.ok(up.includes('wants (добрать до 3–4)'));
+    assert.ok(up.includes('fears (добрать до 3–4)'));
     assert.ok(up.includes('dream (с 3–5 этапами)'));
 
     // 5. buildSystemPrompt (firstRun) и memeRule при memeDue не поощряют пропуск в обычных сценах
@@ -1763,7 +1763,8 @@ test('ageFromText (#71): отсекает ложные числа («в 18 ле�
 
 // #85 & #86: застой желаний/страхов, глубина разбора бота, бюджет, Phone-ST смешанные сообщения и стриминг-лаги
 test('цели, глубина бота и стриминг/Phone-ST (#85 & #86): mergeGoals pinned headroom, промпты, responseBudget, PHONE_ST_SYS_RE, livePreview', () => {
-    // 1. mergeGoals: 2 закреплённых + 1 незакреплённое -> cap = MAX_GOALS + 2 (новое желание влезает), а 3 незакреплённых упираются в MAX_GOALS = 3
+    // 1. mergeGoals: MAX_GOALS = 4; с 2 закреплёнными cap = 6 (4+2), без закреплённых держится MAX_GOALS = 4
+    assert.equal(MAX_GOALS, 4);
     const withPinned = mergeGoals(
         [
             { text: 'Найти брата', status: 'active', pinned: true },
@@ -1775,35 +1776,39 @@ test('цели, глубина бота и стриминг/Phone-ST (#85 & #86)
             { text: 'Сохранить архив', status: 'active' },
             { text: 'Выпить кофе', status: 'active' },
             { text: 'Поговорить с Евой', status: 'active' },
+            { text: 'Проверить замок', status: 'active' },
+            { text: 'Выйти на балкон', status: 'active' },
         ],
-        { done: 'done', dropped: 'dropped', cycle: 4, maxNew: 3 },
+        { done: 'done', dropped: 'dropped', cycle: 4, maxNew: 4 },
     );
-    assert.equal(withPinned.filter(w => w.status === 'active').length, 4, 'при 2 закреплённых должен оставаться запас под новое желание (cap = 4)');
+    assert.equal(withPinned.filter(w => w.status === 'active').length, 6, 'при 2 закреплённых должен оставаться запас под новые желания (cap = 4 + 2)');
 
     const unpinnedFull = mergeGoals(
         [
             { text: 'Цель 1', status: 'active' },
             { text: 'Цель 2', status: 'active' },
             { text: 'Цель 3', status: 'active' },
+            { text: 'Цель 4', status: 'active' },
         ],
         [
             { text: 'Цель 1', status: 'active' },
             { text: 'Цель 2', status: 'active' },
             { text: 'Цель 3', status: 'active' },
             { text: 'Цель 4', status: 'active' },
+            { text: 'Цель 5', status: 'active' },
         ],
-        { done: 'done', dropped: 'dropped', cycle: 4, maxNew: 3 },
+        { done: 'done', dropped: 'dropped', cycle: 4, maxNew: 4 },
     );
-    assert.equal(unpinnedFull.filter(w => w.status === 'active').length, 3, 'без закреплённых активных желаний не больше MAX_GOALS = 3');
+    assert.equal(unpinnedFull.filter(w => w.status === 'active').length, 4, 'без закреплённых активных желаний не больше MAX_GOALS = 4');
 
-    // 2. buildSystemPrompt и buildWishesPrompt: сценические желания + ротация dropped/gone, chem_now без подавления, buildWishesPrompt 2–3
+    // 2. buildSystemPrompt и buildWishesPrompt: сценические желания + ротация dropped/gone, chem_now без подавления, 3–4 цели
     const sys = buildSystemPrompt(DEFAULT_SETTINGS, { botName: 'Виктор', userName: 'Ева', mainNames: ['Виктор'] });
     assert.ok(sys.includes('желания по текущей сцене') && sys.includes('"dropped"'), 'в wants должна быть ротация с dropped');
     assert.ok(sys.includes('"gone"') && sys.includes('освободить место новому'), 'в fears должна быть ротация с gone');
     assert.ok(!sys.includes('chem_now не пиши вовсе'), 'в chem_now не должно быть запрета писать при отсутствии сдвига');
 
     const wishes = buildWishesPrompt({ botName: 'Виктор', userName: 'Ева' }, { name: 'Виктор', mood: 'спокоен' });
-    assert.ok(wishes.system.includes('wants — 2–3 желания') && wishes.system.includes('fears — 2–3 страха'));
+    assert.ok(wishes.system.includes('wants — 3–4 желания') && wishes.system.includes('fears — 3–4 страха'));
 
     // 3. responseBudget: расширенный бюджет >= 1200 на 1 главного героя (600 + 1200 = 1800)
     const plainBudget = responseBudget(mergeSettings({ budgetCap: 16000 }), { kind: 'chat', mains: 1, npcs: 0, model: 'plain-model' });
@@ -1833,7 +1838,8 @@ test('мобильная кнопка «Лорбук» (#91): углы не ре
 
     const mobIdx = uiCss.indexOf('@media (max-width: 760px)');
     const mobBlock = uiCss.slice(mobIdx);
-    assert.ok(/\.iw-panel\s+\.iw-head-acts\s+\.iw-books\s*\{[^}]*align-items:\s*stretch/.test(mobBlock));
+    assert.ok(/\.iw-panel\s+\.iw-head-acts\s+\.iw-books\s*\{[^}]*display:\s*block/.test(mobBlock));
+    assert.ok(/\.iw-panel\s+\.iw-head-acts\s+\.iw-books-btn\s*\{[^}]*position:\s*absolute/.test(mobBlock));
     assert.ok(/\.iw-panel\s+\.iw-head-acts\s+\.iw-books-menu\s*\{[^}]*right:\s*-96px/.test(mobBlock));
 });
 
@@ -3419,8 +3425,8 @@ test('Регрессии 30.12: авто-зодиак, полнота эмоци
     };
     const up = buildUserPrompt({ botName: 'Олег', userName: 'Ева', mainNames: ['Олег'], kind: 'chat' }, sparse, DEFAULT_SETTINGS.modules);
     assert.ok(up.includes('moodlets (1–2 новые эмоции текущей сцены'), 'чек-лист должен добирать свежие moodlets при < 2');
-    assert.ok(up.includes('wants (добрать до 3)'), 'чек-лист должен добирать wants до 3 при 2 активных');
-    assert.ok(up.includes('fears (добрать до 3)'), 'чек-лист должен добирать fears до 3 при 2 активных');
+    assert.ok(up.includes('wants (добрать до 3–4)'), 'чек-лист должен добирать wants до 3–4 при 2 активных');
+    assert.ok(up.includes('fears (добрать до 3–4)'), 'чек-лист должен добирать fears до 3–4 при 2 активных');
 
     // 3. Мем graph: длинные/5 точек — нумерованная легенда, короткие 3 точки — обычные подписи оси
     const gLong = memeBody({
@@ -3556,7 +3562,6 @@ test('Классический пак мем-шаблонов: 140+ WebP на д
         { format: 'chillguy', top: 'Все вокруг строят интриги', bottom: 'А я просто чилловый парень' },
         { format: 'sadlion', top: 'Лев ходит на совещания', bottom: 'Но без суеты и удовольствия' },
         { format: 'sadhamster', top: 'Попросили ответить ртом', bottom: 'Я маленький' },
-        { format: 'boofriend', top: 'Бу! Испугался? Не бойся, я друг', bottom: 'Проблемы в полночь' },
         { format: 'trade', who: 'Олег', lines: [{ text: 'кофе' }, { text: 'спокойствие' }] },
         { format: 'burnpaper', who: 'Олег', text: 'План А' },
         { format: 'dayswithout', score: 0, text: 'новой драмы' },
@@ -3590,7 +3595,7 @@ test('производительность мобилки (lazyPop часов, c
     const lazyOpen = renderClock({ cal, t, draft: t, time: '17:58', part: 'вечер', date: '30 декабря 2026', open: true, lazyPop: true, today: [] });
     assert.ok(lazyOpen.includes('iw-clock-cols'), 'при открытых часах календарь обязан рендериться');
     const css = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
-    assert.ok(css.includes('content-visibility: auto;') && css.includes('contain-intrinsic-size: auto 220px;'), 'на мобилке нижние блоки должны иметь content-visibility: auto');
+    assert.ok(!css.includes('content-visibility: auto;'), 'мобильные блоки не должны использовать content-visibility: auto (вызывает скачки скролла и пропажу иконок на iOS)');
     assert.ok(/\.iw-mfr-stamp\s*\{[^}]*padding:\s*10px 8px/.test(css) && /\.iw-mfr-stamp span\s*\{[^}]*max-width:\s*calc\(100% - 12px\)/.test(css), 'печать .iw-mfr-stamp должна иметь отступ и max-width');
     assert.ok(css.includes('.iw-mhow-pic .iw-mtpl-cellart') && css.includes('.iw-mfr-item .iw-mtpl-pose') && css.includes('aspect-ratio: 4 / 3 !important;'), 'мультикартиночные мемы должны иметь единые пропорции');
     assert.ok(!css.includes('.iw-meme-save-preview'), 'устаревшие стили превью модалки сохранения мема должны быть удалены');
@@ -3851,12 +3856,183 @@ test('мемы: починка call/venn, текст в облачках и на
         { format: 'gosrasstrel', title: 'Разбор декабря', top: 'Талон № 001', text: 'При себе иметь СНИЛС', source: 'Канцелярия' },
         { format: 'sixseven', top: 'Кульминация драмы', title: '6 — 7', text: 'Снова эти цифры' },
         { format: 'aura', who: 'Олег', title: '−10 000 АУРЫ', text: 'Споткнулся', lines: [{ who: '−5000', text: 'Упал' }, { who: '−5000', text: 'Молчал' }] },
+        { format: 'otkrytka', top: 'С Добрым Утром!', title: 'Здоровья и терпения!', text: 'Пусть нервы будут железными.', bottom: 'От всей души!' },
     ]) {
         const cleaned = cleanMeme(sample);
         assert.ok(cleaned, `cleanMeme должен принимать ${sample.format}`);
         const h = memeBody(cleaned);
         assert.ok(!/<img\b/i.test(h) && h.length > 40, `рендер ${sample.format} должен быть валиден без <img>`);
     }
+});
+
+test('регрессии глобального аудита: otkrytka, удаление boofriend/persian, баланс мемов, dreaming без сценического мусора, ротация целей и CSS фиксации мобилки/Sims', () => {
+    // 1. otkrytka: блестящая открытка WhatsApp, XSS-защита, без <img>, алиасы и удаление boofriend/persian
+    assert.equal(MEME_ALIAS.boofriend, 'okak');
+    assert.equal(MEME_ALIAS.whatsapp, 'otkrytka');
+    assert.ok(MEME_DEFS.otkrytka && !MEME_DEFS.boofriend);
+    const otk = cleanMeme({ format: 'whatsappcard', top: 'С <script>1</script> Утром!', title: 'Счастья', text: 'Пусть <img src=x onerror=alert(1)> будет хорошо', bottom: 'Ура!', emoji: '🌹', at: 11 });
+    assert.equal(otk.format, 'otkrytka');
+    const otkHtml = memeBody(otk);
+    assert.ok(otkHtml.includes('iw-meme-otkrytka') && otkHtml.includes('iw-motk-glitter') && otkHtml.includes('iw-motk-tw') && otkHtml.includes('Переслано много раз'));
+    assert.ok(!/<script|<img\b/i.test(otkHtml) && otkHtml.includes('&lt;script&gt;') && otkHtml.includes('&lt;img'), 'otkrytka не должна пропускать сырой HTML/IMG');
+    const bannedCats = new Set(['boofriend', 'persian']);
+    for (const pose of Object.keys(POSE_TO_TPL)) {
+        for (let seed = 0; seed <= 12; seed++) {
+            assert.ok(!bannedCats.has(poseTemplateOf(pose, seed)), `boofriend/persian не должны выпадать из реакций (${pose}/${seed})`);
+        }
+    }
+
+    // 2. pickMemeFormats: живой баланс n=10 (не одни картинки/палочки)
+    const livePick = pickMemeFormats([], 10, (() => { let s = 17; return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; })());
+    assert.ok(livePick.length >= 10 && livePick.length <= 11, `ожидалось 10–11 форматов, получено ${livePick.length}`);
+    assert.ok(!livePick.includes('boofriend'), 'boofriend не должен попадать в выборку');
+    const richCount = livePick.filter(k => MEME_DEFS[k] && !MEME_DEFS[k].pic && !MEME_DEFS[k].tpl && !MEME_DEFS[k].draw).length;
+    assert.ok(richCount >= 6, `ожидалось >= 6 богатых текстовых/UI форматов из 10, получено ${richCount}: ${livePick.join(', ')}`);
+
+    // 3. buildMemePrompt: разделение текущей сцены и предыстории
+    const mp = buildMemePrompt({ background: ['Олег: старый разговор'], currentScene: ['Ева: уронила кружку прямо на стол'], cast: ['Олег — ошарашен'] }, 'русском');
+    assert.ok(mp.user.includes('Краткая предыстория') && mp.user.includes('ТЕКУЩАЯ СЦЕНА СЕЙЧАС'));
+    assert.ok(mp.user.indexOf('Краткая предыстория') < mp.user.indexOf('ТЕКУЩАЯ СЦЕНА СЕЙЧАС'));
+
+    // 4. buildDreamPrompt: опора на личность и вехи, без сиюминутного настроения и желаний
+    const dp = buildDreamPrompt(
+        { botName: 'Олег Баринов', userName: 'Ева', card: 'Старый музыкант и хранитель театра', milestones: 'Помирился с братом; защитил сцену', messages: [] },
+        { name: 'Олег Баринов', mood: 'взбешён из-за чашки', wants: [{ text: 'Пойти заварить чай', status: 'active' }], traits: [{ name: 'Верный', about: 'Держит слово' }] },
+        'русском',
+    );
+    assert.ok(dp.user.includes('Вехи прожитой истории') && dp.user.includes('Помирился с братом'));
+    assert.ok(!dp.user.includes('взбешён из-за чашки') && !dp.user.includes('Пойти заварить чай'), 'временное настроение и сценическое желание не должны попадать в промпт мечты');
+
+    // 5. mergeGoals: ротация старых неподтверждённых незакреплённых целей при полном лимите
+    const rotated = mergeGoals(
+        [
+            { text: 'Старая 1', status: 'active', addedAt: 1 },
+            { text: 'Старая 2', status: 'active', addedAt: 1 },
+            { text: 'Закреплённая', status: 'active', pinned: true, addedAt: 1 },
+            { text: 'Подтверждённая', status: 'active', addedAt: 1 },
+        ],
+        [
+            { text: 'Подтверждённая', status: 'active' },
+            { text: 'Свежая А', status: 'active' },
+            { text: 'Свежая Б', status: 'active' },
+        ],
+        { done: 'done', dropped: 'dropped', cycle: 5, maxNew: 2, rotateUnconfirmed: true, rotateAfter: 0, freshReplaceMin: 2 },
+    );
+    const activeTexts = rotated.filter(w => w.status === 'active').map(w => w.text);
+    assert.ok(activeTexts.includes('Закреплённая') && activeTexts.includes('Подтверждённая'));
+    assert.ok(activeTexts.includes('Свежая А') || activeTexts.includes('Свежая Б'), `свежие цели должны вытеснять старые неподтверждённые: ${activeTexts.join(', ')}`);
+
+    // 6. CSS-инварианты мобилки и Sims 4
+    const css = fs.readFileSync(new URL('../ui.css', import.meta.url), 'utf8');
+    assert.ok(/\.iw-panel\s+\.iw-head\s*>\s*\.iw-shopbar\s*\{\s*display:\s*none\s*!important;/.test(css), 'на мобилке .iw-shopbar в шапке должен быть всегда скрыт');
+    assert.ok(css.includes('.iw-books-btn::marker') && css.includes('.iw-books:not(.iw-books-wide)'), 'кнопка лорбука должна сбрасывать ::marker и быть изолирована от .iw-books-wide');
+    const dreamRule = css.slice(css.indexOf('.iw-panel.iw-theme-sims .iw-si-dream'), css.indexOf('.iw-panel.iw-theme-sims .iw-dream-bar'));
+    assert.ok(dreamRule.includes('clip-path: none !important;') && dreamRule.includes('filter: none !important;'), 'иконка мечты Sims не должна использовать clip-path/drop-shadow');
+    assert.ok(css.includes('overflow-anchor: none;'), 'сетка черт характера должна выключать scroll anchoring');
+});
+
+test('защита памятных вещей и лавки от дублей: sameKeepsake, постоянный реестр, промпты, renderShop, buyReward и sanitizeLoadedState', () => {
+    // 1. Совпадающие формулировки (падежи, эпитеты, родство, беглая гласная)
+    for (const [a, b] of [
+        ['Мамина жестяная аптечка', 'Мамина аптечка'],
+        ['Мамина жестяная аптечка', 'Жестяная аптечка мамы'],
+        ['Мамина жестяная аптечка', 'Потёртая аптечка'],
+        ['Томик «Иоланты»', 'Старый томик Иоланты'],
+        ['Программка «Иоланты»', 'Театральная программка к опере «Иоланта»'],
+        ['Шарф Виктора', 'Тёплый шерстяной шарф Виктора'],
+        ['Шёлковый платок', 'Платка'],
+    ]) {
+        assert.equal(sameKeepsake(a, b), true, `ожидалось совпадение: «${a}» ↔ «${b}»`);
+    }
+    // 2. Не должны ложно склеиваться разные предметы
+    for (const [a, b] of [
+        ['Томик «Иоланты»', 'Программка «Иоланты»'],
+        ['Письмо от сестры', 'Письмо от Виктора'],
+        ['Старое письмо', 'Письмо от Виктора'],
+        ['Золотое кольцо', 'Серебряное кольцо'],
+        ['Ключ от подвала', 'Ключ от архива'],
+    ]) {
+        assert.equal(sameKeepsake(a, b), false, `не должны склеиваться: «${a}» vs «${b}»`);
+    }
+
+    // 3. Постоянный реестр + cleanKeepsakes + переживание удаления с витрины
+    const st = {
+        purse: 100,
+        order: ['Олег', 'Ева'],
+        characters: {
+            Олег: {
+                name: 'Олег',
+                g: 'm',
+                collection: [],
+                shop: [
+                    { id: 's1', title: 'Мамина аптечка', kind: 'collect', cost: 20, icon: 'gift', desc: 'Жестяная коробка.' },
+                    { id: 's2', title: 'Театральная программка Иоланты', kind: 'gift', cost: 30, icon: 'scroll', desc: 'Подарит после спектакля.' },
+                    { id: 's3', title: 'Серебряное кольцо', kind: 'collect', cost: 40, icon: 'ring', desc: 'Тонкое кольцо.' },
+                ],
+                buffs: [],
+            },
+            Ева: { name: 'Ева', g: 'f', persona: true, collection: [], buffs: [] },
+        },
+    };
+    recordObtainedKeepsake(st, 'Мамина жестяная аптечка', { mes: 3, story: true });
+    recordObtainedKeepsake(st, 'Программка «Иоланты»', { mes: 4, story: true });
+    assert.deepEqual(
+        cleanKeepsakes([{ title: 'Мамина аптечка', owner: 'Ева', desc: 'Оставила себе после дороги.' }], obtainedKeepsakeTitles(st)),
+        [],
+        'cleanKeepsakes обязан отсекать нечёткий дубль из полученного реестра',
+    );
+    // Даже при пустой collection (после ручного удаления) вещь остаётся заблокированной
+    assert.equal(hasObtainedKeepsake(st, 'Мамина аптечка'), true);
+
+    // 4. renderShop скрывает и collect, и gift во вкладке любого персонажа
+    const stShop = JSON.parse(JSON.stringify(st));
+    stShop.characters.Олег.shop.push(
+        { id: 'd1', title: 'Мамина аптечка', kind: 'collect', cost: 20, icon: 'gift', desc: 'Повтор.' },
+        { id: 'd2', title: 'Театральная программка Иоланты', kind: 'gift', cost: 30, icon: 'scroll', desc: 'Повтор.' },
+    );
+    const shopHtml = renderShop(stShop.characters.Олег, 'sims', 'Олег', { purse: 100, allOwned: obtainedKeepsakeTitles(stShop) });
+    assert.ok(!shopHtml.includes('Мамина аптечка') && !shopHtml.includes('Театральная программка Иоланты'), 'renderShop обязан скрывать уже полученные collect и gift');
+    assert.ok(shopHtml.includes('Серебряное кольцо'), 'renderShop должен оставлять неполученные вещи');
+
+    // 5. buyReward блокирует покупку дубля и не списывает монеты
+    const err = buyReward(stShop.characters.Олег, { id: 'd1', title: 'Мамина аптечка', kind: 'collect', cost: 20, icon: 'gift', desc: 'Повтор.' }, stShop, true);
+    assert.ok(err && err.includes('уже получена'), `ожидался отказ buyReward, получено: ${err}`);
+    assert.equal(stShop.purse, 100, 'при отказе монеты не должны списываться');
+
+    // 6. Промпты включают список уже полученных вещей с явным запретом
+    const sys = buildSystemPrompt(DEFAULT_SETTINGS, { botName: 'Олег', userName: 'Ева', messages: ['Олег: держи'], keptTitles: ['Мамина жестяная аптечка'] });
+    assert.ok(sys.includes('ВПЕРВЫЕ') && sys.includes('Мамина жестяная аптечка') && sys.includes('СТРОГО ЗАПРЕЩЕНО повторять'));
+    const rp = buildRewardsPrompt({ botName: 'Олег', userName: 'Ева', obtainedTitles: ['Мамина жестяная аптечка'] }, st.characters.Олег, 'русском');
+    assert.ok(rp.system.includes('СТРОГО ЗАПРЕЩЕНО предлагать в collect и gift') && rp.system.includes('Мамина жестяная аптечка'));
+    const rpPersona = buildRewardsPrompt({ botName: 'Ева', userName: 'Ева', obtainedTitles: ['Программка «Иоланты»'] }, st.characters.Ева, 'русском');
+    assert.ok(rpPersona.system.includes('СТРОГО ЗАПРЕЩЕНО предлагать уже полученные предметы') && rpPersona.system.includes('Программка «Иоланты»'));
+
+    // 7. carryOwnEdits отфильтровывает obtainedItems текущего переразбираемого сообщения, но сохраняет прошлые
+    const carried = carryOwnEdits({ order: ['Олег'], characters: { Олег: { name: 'Олег' } } }, { obtainedItems: [{ title: 'Старая вещь', mes: 1, story: true }, { title: 'Свайпнутая вещь', mes: 5, story: true }], characters: {} }, 5);
+    assert.deepEqual(carried.obtainedItems.map(x => x.title), ['Старая вещь']);
+
+    // 8. sanitizeLoadedState схлопывает старые дубли на витрине и переносит SVG-арт
+    const dirty = {
+        order: ['Ева'],
+        characters: {
+            Ева: {
+                name: 'Ева',
+                persona: true,
+                collection: [
+                    { title: 'Мамина жестяная аптечка', desc: 'Из дома.' },
+                    { title: 'Мамина аптечка', desc: 'Дубль с рисунком.', art: '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>' },
+                    { title: 'Жестяная аптечка мамы', desc: 'Третий дубль.' },
+                    { title: 'Томик «Иоланты»', desc: 'С пометками.' },
+                    { title: 'Старый томик Иоланты', desc: 'Дубль.' },
+                ],
+                shop: [{ id: 'x1', title: 'Мамина аптечка', kind: 'collect', cost: 25 }],
+            },
+        },
+    };
+    sanitizeLoadedState(dirty);
+    assert.equal(dirty.characters.Ева.collection.length, 2, `ожидалось 2 уникальных предмета, получено ${dirty.characters.Ева.collection.length}`);
+    assert.ok(dirty.characters.Ева.collection[0].art && dirty.characters.Ева.collection[0].art.includes('<svg'), 'при схлопывании дубля SVG-арт обязан сохраниться');
+    assert.equal(dirty.characters.Ева.shop.length, 0, 'sanitizeLoadedState обязан вычищать уже полученные вещи из лавки');
 });
 
 console.log(`fixes-and-log: ${n} проверок прошло`);

@@ -127,9 +127,122 @@ export function cleanKeepsakeDesc(raw) {
     return s;
 }
 
+const KEEPSAKE_STOP = new Set(['и', 'в', 'во', 'на', 'с', 'со', 'из', 'от', 'к', 'ко', 'у', 'о', 'об', 'обо', 'по', 'за', 'для', 'под', 'над', 'при', 'про', 'без', 'до', 'через', 'его', 'ее', 'их', 'мой', 'моя', 'мое', 'мои', 'твой', 'твоя', 'твое', 'твои', 'свой', 'своя', 'свое', 'свои', 'этот', 'эта', 'это', 'эти', 'тот', 'та', 'то', 'те']);
+const KEEPSAKE_FLUFF = new Set(['стар', 'потерт', 'поношен', 'потрепан', 'помят', 'сложен', 'скомкан', 'выцветш', 'пожелтевш', 'нов', 'маленьк', 'небольш', 'крошечн', 'больш', 'тяжел', 'легк', 'тонк', 'толст', 'тепл', 'холодн', 'мягк', 'жестян', 'деревянн', 'деревян', 'металлическ', 'стеклянн', 'стеклян', 'бумажн', 'кожан', 'бархатн', 'шелков', 'шерстян', 'кружевн', 'вязан', 'театральн', 'оперн', 'опер', 'балетн', 'балет', 'спектакл', 'любим', 'памятн', 'заветн', 'личн', 'забыт', 'найденн', 'найден', 'подаренн', 'подарен', 'сух', 'засушенн', 'засушен', 'треснут', 'надтреснут', 'ржав', 'пыльн', 'мокр']);
+const KEEPSAKE_GENERIC = new Set(['письм', 'записк', 'ключ', 'книг', 'том', 'томик', 'тетрад', 'блокнот', 'дневник', 'билет', 'фото', 'фотографи', 'снимк', 'карточк', 'открытк', 'цветк', 'цвет', 'букет', 'кольц', 'монет', 'карт', 'лист', 'листк', 'страниц', 'пер', 'лент', 'свеч', 'чашк', 'бокал', 'флакон', 'зель', 'плащ', 'куртк', 'перчатк']);
+
+function normKeepsakeExact(s) {
+    return String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '');
+}
+function stemKeepsakeWord(raw) {
+    let w = String(raw || '').toLowerCase().replace(/ё/g, 'е');
+    if (/^мами?н\p{L}*|^мам[ыеуой]?$|^матер\p{L}*/u.test(w)) return 'мам';
+    if (/^папи?н\p{L}*|^пап[ыеуой]?$/u.test(w)) return 'пап';
+    if (/^отцов\p{L}*|^отц[ауеом]?$/u.test(w)) return 'отц';
+    if (/^бабушки?н\p{L}*|^бабушк\p{L}*/u.test(w)) return 'бабушк';
+    if (/^дедушки?н\p{L}*|^дедушк\p{L}*/u.test(w)) return 'дедушк';
+    if (/^(\p{L}{2,}[бвгджзклмнпрстфхцчшщ])ок$/u.test(w)) return w.replace(/ок$/u, 'к');
+    const adj = w.replace(/(?:ого|его|ому|ему|ыми|ими|ая|яя|ое|ее|ые|ие|ой|ей|ый|ий|ую|юю)$/u, '');
+    if (adj !== w && adj.length >= 3) return adj;
+    const noun = w.replace(/(?:ами|ями|ах|ях|ов|ев|ей|ам|ям|ом|ем|ою|ею|ии|ия|ие|ы|и|а|я|о|е|у|ю|ь)$/u, '');
+    if (noun !== w && noun.length >= 3) return noun;
+    return w;
+}
+function keepsakeTokensEq(t1, t2) {
+    if (t1 === t2) return true;
+    return Math.min(t1.length, t2.length) >= 6 && Math.abs(t1.length - t2.length) <= 1 && (t1.startsWith(t2) || t2.startsWith(t1));
+}
+function keepsakeTokenSets(raw) {
+    const words = (String(raw || '').toLowerCase().replace(/ё/g, 'е').match(/[\p{L}\p{N}]+/gu) || [])
+        .filter(w => !KEEPSAKE_STOP.has(w))
+        .map(stemKeepsakeWord)
+        .filter(Boolean);
+    const uniq = list => {
+        const out = [];
+        for (const t of list) if (!out.some(x => keepsakeTokensEq(x, t))) out.push(t);
+        return out;
+    };
+    const all = uniq(words);
+    const filtered = uniq(words.filter(t => !KEEPSAKE_FLUFF.has(t)));
+    return { all, core: filtered.length ? filtered : all };
+}
+function setSubset(small, big) {
+    return small.every(t => big.some(b => keepsakeTokensEq(t, b)));
+}
+
+export function sameKeepsake(a, b) {
+    const na = normKeepsakeExact(a);
+    const nb = normKeepsakeExact(b);
+    if (!na || !nb) return false;
+    if (na === nb) return true;
+    const sa = keepsakeTokenSets(a);
+    const sb = keepsakeTokenSets(b);
+    if (!sa.all.length || !sb.all.length) return false;
+    if (sa.core.length && sb.core.length && sa.core.length === sb.core.length && setSubset(sa.core, sb.core) && setSubset(sb.core, sa.core)) return true;
+    const [allSmall, allBig] = sa.all.length <= sb.all.length ? [sa.all, sb.all] : [sb.all, sa.all];
+    if (allSmall.length >= 2 && setSubset(allSmall, allBig)) return true;
+    const [coreSmall, coreBig] = sa.core.length <= sb.core.length ? [sa.core, sb.core] : [sb.core, sa.core];
+    if (coreSmall.length >= 2 && setSubset(coreSmall, coreBig)) return true;
+    if (coreSmall.length === 1 && coreSmall[0].length >= 4 && !KEEPSAKE_GENERIC.has(coreSmall[0]) && setSubset(coreSmall, coreBig)) return true;
+    return false;
+}
+
+export function obtainedKeepsakeTitles(state, { includePendingGifts = true } = {}) {
+    if (!state || typeof state !== 'object') return [];
+    const out = [];
+    const push = raw => {
+        const t = clean(typeof raw === 'string' ? raw : (raw && raw.title), 80);
+        if (!t || out.some(x => sameKeepsake(x, t))) return;
+        out.push(t);
+    };
+    if (Array.isArray(state.obtainedItems)) for (const x of state.obtainedItems) push(x);
+    for (const ch of Object.values(state.characters || {})) {
+        if (!ch || typeof ch !== 'object') continue;
+        if (Array.isArray(ch.collection)) for (const x of ch.collection) push(x);
+        if (includePendingGifts && Array.isArray(ch.buffs)) {
+            for (const b of ch.buffs) if (b && b.kind === 'gift') push(b);
+        }
+    }
+    return out;
+}
+
+export function hasObtainedKeepsake(state, title, opts = {}) {
+    if (!title || !state) return false;
+    return obtainedKeepsakeTitles(state, opts).some(t => sameKeepsake(t, title));
+}
+
+export function purgeObtainedFromShops(state, title = null) {
+    if (!state || !state.characters || typeof state.characters !== 'object') return;
+    const refs = title ? [title] : obtainedKeepsakeTitles(state);
+    if (!refs.length) return;
+    for (const ch of Object.values(state.characters)) {
+        if (!ch || !Array.isArray(ch.shop) || !ch.shop.length) continue;
+        ch.shop = ch.shop.filter(r => {
+            if (!r || (r.kind !== 'collect' && r.kind !== 'gift')) return true;
+            return !refs.some(t => sameKeepsake(t, r.title));
+        });
+    }
+}
+
+export function recordObtainedKeepsake(state, title, { mes = null, story = false } = {}) {
+    const t = clean(title, 80);
+    if (!state || typeof state !== 'object' || !t) return;
+    if (!Array.isArray(state.obtainedItems)) state.obtainedItems = [];
+    const exists = state.obtainedItems.some(x => sameKeepsake(typeof x === 'string' ? x : (x && x.title), t));
+    if (!exists) {
+        const rec = { title: t };
+        if (mes !== null && mes !== undefined) rec.mes = mes;
+        if (story) rec.story = true;
+        state.obtainedItems.push(rec);
+        if (state.obtainedItems.length > 200) state.obtainedItems = state.obtainedItems.slice(-200);
+    }
+    purgeObtainedFromShops(state, t);
+}
+
 // Сюжетные памятные вещи из ответа модели (0–2 шт.): переданные, подаренные, найденные, оставленные или сохранённые на память
-export function cleanKeepsakes(raw) {
+export function cleanKeepsakes(raw, existingTitles = []) {
     const arr = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? [raw] : []);
+    const blocked = Array.isArray(existingTitles) ? existingTitles.filter(Boolean) : [];
     const out = [];
     for (const x of arr) {
         if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
@@ -137,6 +250,7 @@ export function cleanKeepsakes(raw) {
         const owner = clean(x.owner || x.who || x.to, 60);
         const desc = cleanKeepsakeDesc(clean(x.desc || x.meaning || x.about, 260));
         if (!title || !owner || !desc) continue;
+        if (blocked.some(t => sameKeepsake(t, title)) || out.some(it => sameKeepsake(it.title, title))) continue;
         const from = clean(x.from, 60);
         const how = Object.hasOwn(KEEPSAKE_HOW, x.how) ? x.how : (from ? 'given' : 'found');
         const origin = clean(x.origin, 96);

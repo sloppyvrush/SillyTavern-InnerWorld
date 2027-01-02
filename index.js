@@ -20,7 +20,7 @@ import {
     hasPropheticGift, rollPropheticDream, attachProphecyBuff, buildProphecyInjection,
     extractPersonaAliases, isPersonaMatch, healSplitPersona,
 } from './src/core.js';
-import { cleanAchievement, addAchievement, TIER_ACH_PTS, cleanKeepsakes } from './src/showcase.js';
+import { cleanAchievement, addAchievement, TIER_ACH_PTS, cleanKeepsakes, sameKeepsake, obtainedKeepsakeTitles, hasObtainedKeepsake, recordObtainedKeepsake, purgeObtainedFromShops } from './src/showcase.js';
 import {
     normCalendar, normTime, advance, findStamp, stampToTime, addMinutes, atHour, toMinutes, fmtDate, fmtTime, fmtSpan, partOfDay, seasonOf,
     upcoming, monthGrid, monthMarks, shiftMonth, monthName, monthCount, monthDays, clockInjection, buildCalendarPrompt, parseCalendarAnswer, sceneTimeFix,
@@ -34,8 +34,8 @@ import { renderSettingsForm, applySettingChange, rangeLabel } from './src/settin
 import { chatRequest, fetchModels, missingFields, rejectedParamsFromError, rejectedParamCacheKey, rememberRejectedParam, stripRejectedParams } from './src/api.js';
 import { logInfo, logWarn, logError, clearLogs, formatLogText } from './src/logger.js';
 
-const VERSION = '1.0.31';
-const UPDATED = '30.12.2026'; // дата последнего обновления — видна внизу дневника и настроек
+const VERSION = '1.0.32';
+const UPDATED = '02.01.2027'; // дата последнего обновления — видна внизу дневника и настроек
 setSignInfo(VERSION, UPDATED);
 const UI_CSS = new URL('./ui.css', import.meta.url).href;
 
@@ -58,6 +58,10 @@ let wishBusy = '';   // кому сейчас придумываются нов�
 let noteBusy = '';   // 'ptype:<key>' | 'temper:<key>' — кому сейчас пишется заметка под выбранный тип/темперамент
 let noteSeq = 0;   // счётчик фоновых запросов заметки, чтобы старый запрос не перетирал и не сбрасывал новый
 const histOpen = {}; // раскрыты ли «прошлые сны / слухи»
+const traitOpen = {}; // раскрытые описания черт характера (переживают перерисовку)
+const moreOpen = {};  // раскрытый блок «Ещё N эмоций» (переживает перерисовку)
+let lastPanelScrollAt = 0; // момент последнего скролла внутри панели — не дёргаем DOM во время скролла
+let lastFitVw = 0;    // ширина экрана последнего fitPanel на телефоне (игнорируем вертикальный ресайз адресной строки)
 let shopBusy = false;
 let pendingAutoAnalyze = false;
 let lastAnalyzeAutoMeme = -1;
@@ -1251,7 +1255,9 @@ async function detectCalendar({ manual = false, onlyCalendar = false } = {}) {
             // часы уже стоят — не трогаем
             meta.timeSet = true;
         }
-        clockMonth = null;
+        for (const k of Object.keys(traitOpen)) delete traitOpen[k];
+    for (const k of Object.keys(moreOpen)) delete moreOpen[k];
+    clockMonth = null;
         invalidateCardFillCache();
         ctx().saveMetadataDebounced?.();
         await c.saveChat?.();
@@ -1351,6 +1357,8 @@ function clearChatClock(c) {
     delete meta.clockLocked;
     delete meta.sceneDay;
     clockDraft = null;
+    for (const k of Object.keys(traitOpen)) delete traitOpen[k];
+    for (const k of Object.keys(moreOpen)) delete moreOpen[k];
     clockMonth = null;
     clockCalDraft = null;
     clockCalOpen = false;
@@ -1574,7 +1582,9 @@ async function onClockAction(spec) {
         }
         const nt = normTime(workCal, patched);
         clockDraft = null;
-        clockMonth = null;
+        for (const k of Object.keys(traitOpen)) delete traitOpen[k];
+    for (const k of Object.keys(moreOpen)) delete moreOpen[k];
+    clockMonth = null;
         return setClockManual(nt);
     }
     if (cmd === 'cal-open') {
@@ -2683,6 +2693,17 @@ function livePreview(raw, base, s, opts) {
         }
         return;
     }
+    if (Date.now() - lastPanelScrollAt < 600) {
+        if (!live.previewPending) {
+            live.previewPending = setTimeout(() => {
+                if (!live) return;
+                live.previewPending = null;
+                live.previewAt = 0;
+                if (!panelEl()?.hidden && !live.hidden) livePreview(live.raw, base, s, opts);
+            }, 450);
+        }
+        return;
+    }
     parseLivePreview(raw, base, s, opts);
     renderPanelNow();
 }
@@ -2892,7 +2913,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
             clockNow: clockNowText,
             clockMissing: !isFillGaps && kind !== 'lore' && s.clock !== false && !clockNowText,
             achTitles: myAchievements(chatMeta().achList).filter(x => x.mes !== messageId).map(x => x.title).slice(-15),
-            keptTitles: [...new Set(Object.values(base.characters || {}).flatMap(ch => (ch && Array.isArray(ch.collection) ? ch.collection : [])).map(x => x && x.title).filter(Boolean))].slice(-25),
+            keptTitles: obtainedKeepsakeTitles(base).slice(-60),
             love: loveScoreInfo(),
             hasGifts: !isFillGaps && Object.values(base.characters || {}).some(ch => ch && (ch.buffs || []).some(b => b.kind === 'gift')),
             hasProphecies: !isFillGaps && Object.values(base.characters || {}).some(ch => ch && (ch.buffs || []).some(b => b.kind === 'prophecy')),
@@ -3104,7 +3125,7 @@ async function analyze(messageId, { manual = false, catchUp = null, fromLore = n
                 info.memeEvery = every;
                 info.memeDue = s.memes !== false && !!(msgs && msgs.length) && isAutoMemeDueAt(messageId, { force, sid: startSid });
                 info.memeFirst = info.memeDue && lastM < 0;
-                info.memeRecent = seen.slice(-24).map(x => x.f);
+                info.memeRecent = seen.slice(-36).map(x => x.f);
                 info.memeTexts = seen.slice(-12).map(x => String(x.t || '').slice(0, 90)).filter(Boolean);
                 info.memeAngle = pickMemeAngle(seen);
                 info.memeTone = pickMemeTone(seen);
@@ -3869,22 +3890,31 @@ function panelEl() {
         el.addEventListener('pointerdown', onBlockDragStart);
         el.addEventListener('change', onPanelChange);
         el.addEventListener('input', onPanelInput);
+        el.addEventListener('scroll', () => {
+            lastPanelScrollAt = Date.now();
+            syncHeadGone(el);
+        }, { passive: true, capture: true });
         el.addEventListener('toggle', e => {
             rememberSection('diary', e.target);
             // витрина: какие разделы свёрнуты — запоминаем
             const d = e.target;
             if (d && d.matches && d.matches('details[data-iw-hist]')) histOpen[d.dataset.iwHist] = d.open;
+            if (d && d.matches && d.matches('details[data-iw-trait-det]')) traitOpen[d.dataset.iwTraitDet] = d.open;
+            if (d && d.matches && d.matches('details[data-iw-more]')) moreOpen[d.dataset.iwMore] = d.open;
             if (d && d.matches && d.matches('details[data-iw-tile]')) { if (d.open) caseSel = d.dataset.iwTile; else if (caseSel === d.dataset.iwTile) caseSel = ''; }
             if (d && d.matches && d.matches('details[data-iw-case]')) { const s = settings(); s.caseFold = Object.assign({}, s.caseFold || {}, { [d.dataset.iwCase]: d.open }); saveSettings(); }
             if (d && d.matches && d.matches('details.iw-clock')) {
                 clockOpen = d.open;
                 if (d.open && !d.querySelector('.iw-clock-cols')) renderPanelNow({ force: true });
             }
-            fitOpenPopup(d && d.matches && d.matches('details.iw-snd-test') ? d.closest('details.iw-vol') : d);
-            requestAnimationFrame(() => fitOpenPopup(d && d.matches && d.matches('details.iw-snd-test') ? d.closest('details.iw-vol') : d));
-            masonrySoon();
+            if (d && d.matches && d.matches('details.iw-wallet, details.iw-vol, details.iw-books, details.iw-pick, details.iw-snd-test')) {
+                const pop = d.matches('details.iw-snd-test') ? d.closest('details.iw-vol') : d;
+                fitOpenPopup(pop);
+                requestAnimationFrame(() => fitOpenPopup(pop));
+            }
+            if (!isPhone()) masonrySoon();
         }, true);
-        window.addEventListener('resize', masonrySoon);
+        window.addEventListener('resize', () => { if (!isPhone()) masonrySoon(); });
         try { document.fonts && document.fonts.ready.then(masonrySoon); } catch { /* без шрифтов */ }
         new MutationObserver(() => { if (!el.hidden && Date.now() - lastMasonryAt > 120) masonrySoon(); }).observe(el, { attributes: true, attributeFilter: ['hidden'] });
     }
@@ -4092,7 +4122,7 @@ function renderPanelNow({ force = true } = {}) {
     const seenOnly = hs.seen.filter(e => !isIgnored(e.name))
         .filter(e => !npcKeys.some(k => namesMatch(k, e.name) || rosterFind(roster(), k) === e))
         .map(e => Object.assign({}, e, { checked: !hs.pending.includes(e) }));
-    el.innerHTML = renderPanel({ state, settings: s, theme: currentTheme, view, busy, busyKind, dreamBusy, shopBusy, status, avatarFor, mains, npcKeys, persona, roster: roster(), rosterBusy, seenOnly, settingsHtml: view === 'settings' ? settingsFormHtml('diary') : '', books: worldNames, picked: pickedBooks(), linked: linkedBooks, off: offBooks(), live, attrMode, attrOpen, attrMore, working: busy || rosterBusy || dreamBusy || shopBusy || !!wishBusy, wishBusy: wishBusy && wishBusy === viewKey() ? wishBusy : '', noteBusy, mobile: isPhone(), clock: safeClockView(state), nextIn: nextAnalysisIn(), showcase: showcaseModel(), ignored: hasChat() ? ignoredNames() : [], giftTo, love: loveScoreInfo(), rumors: hasChat() && settings().rumors !== false ? (chatMeta().rumors || []).filter(r => isActiveMesSwipe(r)) : null, memes: hasChat() && settings().memes !== false ? { list: (chatMeta().memes || []).filter(m => isActiveMesSwipe(m)), rerolling: [...memeRerolling], every: Math.max(1, Number(settings().memeEvery) || 6) } : null, nights: settings().dreams !== false, histOpen, carDir, spoilersOpen: hasChat() ? (chatMeta().spoilersOpen || {}) : {}, isGroup: !!ctx().groupId, writing: isDiaryWorking(), writeText: diaryWorkLabel() });
+    el.innerHTML = renderPanel({ state, settings: s, theme: currentTheme, view, busy, busyKind, dreamBusy, shopBusy, status, avatarFor, mains, npcKeys, persona, roster: roster(), rosterBusy, seenOnly, settingsHtml: view === 'settings' ? settingsFormHtml('diary') : '', books: worldNames, picked: pickedBooks(), linked: linkedBooks, off: offBooks(), live, attrMode, attrOpen, attrMore, working: busy || rosterBusy || dreamBusy || shopBusy || !!wishBusy, wishBusy: wishBusy && wishBusy === viewKey() ? wishBusy : '', noteBusy, mobile: isPhone(), clock: safeClockView(state), nextIn: nextAnalysisIn(), showcase: showcaseModel(), ignored: hasChat() ? ignoredNames() : [], giftTo, love: loveScoreInfo(), rumors: hasChat() && settings().rumors !== false ? (chatMeta().rumors || []).filter(r => isActiveMesSwipe(r)) : null, memes: hasChat() && settings().memes !== false ? { list: (chatMeta().memes || []).filter(m => isActiveMesSwipe(m)), rerolling: [...memeRerolling], every: Math.max(1, Number(settings().memeEvery) || 6) } : null, nights: settings().dreams !== false, histOpen, traitOpen, moreOpen, carDir, spoilersOpen: hasChat() ? (chatMeta().spoilersOpen || {}) : {}, isGroup: !!ctx().groupId, writing: isDiaryWorking(), writeText: diaryWorkLabel() });
     el._iwRenderSig = `${panelDirtyRev}|${chatId}|${chatLen}|${lastBot}|${currentTheme}|${currentDark ? 1 : 0}|${view}|${clockOpen ? 1 : 0}|${busy ? 1 : 0}|${busyKind}|${rosterBusy ? 1 : 0}|${dreamBusy ? 1 : 0}|${shopBusy ? 1 : 0}|${wishBusy || ''}|${noteBusy || ''}|${artBusy || ''}|${memeRerolling.size}|${isDiaryWorking() ? diaryWorkLabel() : ''}|${isPhone() ? 1 : 0}`;
     carDir = '';
     for (const n of el.querySelectorAll('.iw-vk-st')) {
@@ -4104,17 +4134,35 @@ function renderPanelNow({ force = true } = {}) {
     replaySmiles(el);
     watchHead(el);
     prewarmVisibleMemeAssets(el);
+    prewarmSimsAssets(el);
 }
 
 // Телефон: плавающий крестик показываем, только когда шапка с настройками уехала вверх
 let headObs = null;
+function syncHeadGone(el) {
+    if (!el) return;
+    const head = el.querySelector('.iw-head');
+    if (!head) { el.classList.remove('iw-head-gone'); return; }
+    const book = el.querySelector('.iw-book');
+    const body = el.querySelector('.iw-body');
+    const topScrolled = Math.max(book ? book.scrollTop : 0, body ? body.scrollTop : 0, el.scrollTop || 0);
+    if (topScrolled <= 24) {
+        el.classList.remove('iw-head-gone');
+        return;
+    }
+    const minTop = book ? Math.max(0, book.getBoundingClientRect().top) : 0;
+    const gone = head.getBoundingClientRect().bottom <= minTop + 4;
+    el.classList.toggle('iw-head-gone', gone);
+}
 function watchHead(el) {
     if (headObs) { headObs.disconnect(); headObs = null; }
     const head = el && el.querySelector('.iw-head');
     if (!head || typeof IntersectionObserver === 'undefined') { if (el) el.classList.remove('iw-head-gone'); return; }
-    headObs = new IntersectionObserver(es => {
-        for (const e of es) el.classList.toggle('iw-head-gone', !e.isIntersecting);
-    }, { threshold: 0 });
+    syncHeadGone(el);
+    const root = el.querySelector('.iw-book') || el;
+    headObs = new IntersectionObserver(() => {
+        syncHeadGone(el);
+    }, { root, threshold: 0 });
     headObs.observe(head);
 }
 
@@ -4128,6 +4176,8 @@ let lastMasonryAt = 0;
 function masonry(el) {
     if (!el) return;
     lastMasonryAt = Date.now();
+    const body = el.querySelector('.iw-body');
+    const keepTop = body ? body.scrollTop : 0;
     for (const grid of el.querySelectorAll('.iw-grid')) {
         const kids = [...grid.children].filter(k => k.classList.contains('iw-block'));
         const reset = () => { grid.classList.remove('iw-masonry'); for (const k of kids) { k.style.gridRowStart = ''; k.style.gridRowEnd = ''; k.style.gridColumn = ''; k.style.minHeight = ''; } };
@@ -4209,6 +4259,7 @@ function masonry(el) {
             for (const k of kids) { k.dataset.iwH = String(k.offsetHeight); grid._iwRO.observe(k); }
         }
     }
+    if (body) body.scrollTop = keepTop;
 }
 let masonryTimer = null;
 function masonrySoon() {
@@ -4373,12 +4424,16 @@ function takeGifts(raw, state) {
             const fromGen = declineName(ch.name, 'gen', ch.g);
             const forUserGen = ctx().name1 ? declineName(ctx().name1, 'gen', pG) : 'игрока';
             const pcGen = pc ? declineName(pc.name, 'gen', pG) : '';
-            if (pc) {
-                pc.collection = (pc.collection || []).concat([Object.assign({ title: b.title, icon: b.icon, desc: cleanGiftDesc || `Подарок от ${fromGen}`, origin: `Подарок от ${fromGen}`, from: ch.name, how: 'gifted', got: Date.now(), gift: true }, b.art ? { art: b.art } : {})]).slice(-40);
-                if (!b.art) drawNewItem(pc, 'gift', 1200);
-            } else {
-                ch.collection = (ch.collection || []).concat([Object.assign({ title: b.title, icon: b.icon, desc: cleanGiftDesc || `Подарок для ${forUserGen}`, origin: `Подарок для ${forUserGen}`, from: ch.name, how: 'gifted', got: Date.now(), gift: true }, b.art ? { art: b.art } : {})]).slice(-40);
+            const alreadyHas = hasObtainedKeepsake(state, b.title, { includePendingGifts: false });
+            if (!alreadyHas) {
+                if (pc) {
+                    pc.collection = (pc.collection || []).concat([Object.assign({ title: b.title, icon: b.icon, desc: cleanGiftDesc || `Подарок от ${fromGen}`, origin: `Подарок от ${fromGen}`, from: ch.name, how: 'gifted', got: Date.now(), gift: true }, b.art ? { art: b.art } : {})]).slice(-40);
+                    if (!b.art) drawNewItem(pc, 'gift', 1200);
+                } else {
+                    ch.collection = (ch.collection || []).concat([Object.assign({ title: b.title, icon: b.icon, desc: cleanGiftDesc || `Подарок для ${forUserGen}`, origin: `Подарок для ${forUserGen}`, from: ch.name, how: 'gifted', got: Date.now(), gift: true }, b.art ? { art: b.art } : {})]).slice(-40);
+                }
             }
+            recordObtainedKeepsake(state, b.title);
             showEvent({ type: 'reward', who: ch.name, text: `«${b.title}» — подарено${pc ? `, теперь в коллекции ${pcGen}` : ''}`, icon: b.icon }, 300);
             break;
         }
@@ -4390,24 +4445,31 @@ function takeKeepsakes(raw, state, messageId, personaAliases = []) {
     if (!state || !state.characters) return;
     let data = null;
     try { data = extractJson(raw); } catch { return; }
-    const items = cleanKeepsakes(data && !Array.isArray(data) ? data.keepsakes : null);
+    const items = cleanKeepsakes(data && !Array.isArray(data) ? data.keepsakes : null, obtainedKeepsakeTitles(state));
     if (!items.length) return;
-    const norm = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     const c = ctx();
     const uName = c.name1 || '';
     const cast = splitCast(state);
     const order = state.order || Object.keys(state.characters);
-    const existing = new Set();
-    for (const ch of Object.values(state.characters)) {
-        if (!ch) continue;
-        for (const x of (ch.collection || [])) if (x && x.title) existing.add(norm(x.title));
-        for (const b of (ch.buffs || [])) if (b && b.kind === 'gift' && b.title) existing.add(norm(b.title));
-    }
+    const CASES = ['nom', 'gen', 'dat', 'acc', 'ins', 'pre'];
+    const matchesOwner = (owner, target, g) => {
+        if (!owner || !target) return false;
+        if (sameName(owner, target) || namesMatch(owner, target)) return true;
+        const gs = g && (g === 'm' || g === 'f') ? [g] : ['m', 'f', 'n'];
+        for (const gx of gs) {
+            for (const cs of CASES) {
+                const dec = declineName(target, cs, gx);
+                if (dec && (sameName(owner, dec) || namesMatch(owner, dec))) return true;
+            }
+        }
+        return false;
+    };
+    const pCh = cast.personaKey ? state.characters[cast.personaKey] : null;
+    const pG = (pCh && pCh.g) || genderOf(uName);
     for (const item of items) {
-        const keyTitle = norm(item.title);
-        if (!keyTitle || existing.has(keyTitle)) continue;
+        if (!item.title || hasObtainedKeepsake(state, item.title)) continue;
         let targetKey = '';
-        const isMe = uName && (sameName(item.owner, uName) || isPersonaMatch(item.owner, uName, personaAliases));
+        const isMe = uName && (matchesOwner(item.owner, uName, pG) || isPersonaMatch(item.owner, uName, personaAliases));
         if (isMe) {
             if (cast.personaKey && state.characters[cast.personaKey]) {
                 targetKey = cast.personaKey;
@@ -4419,7 +4481,7 @@ function takeKeepsakes(raw, state, messageId, personaAliases = []) {
             }
         }
         if (!targetKey) {
-            targetKey = order.find(k => { const ch = state.characters[k]; return ch && (sameName(ch.name, item.owner) || namesMatch(ch.name, item.owner)); })
+            targetKey = order.find(k => { const ch = state.characters[k]; return ch && matchesOwner(item.owner, ch.name, ch.g || genderOf(ch.name)); })
                 || cast.mains[0]
                 || order[0]
                 || '';
@@ -4439,7 +4501,7 @@ function takeKeepsakes(raw, state, messageId, personaAliases = []) {
             story: true,
         };
         target.collection = (target.collection || []).concat([rec]).slice(-40);
-        existing.add(keyTitle);
+        recordObtainedKeepsake(state, item.title, { mes: messageId, story: true });
         drawNewItem(target, 'collect', 1200);
         showEvent({ type: 'reward', who: target.name, text: `Памятная вещь: «${item.title}»`, icon: item.icon }, 500);
     }
@@ -4618,6 +4680,42 @@ function prewarmVisibleMemeAssets(rootEl) {
     };
     if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1200 });
     else setTimeout(run, 150);
+}
+const warmedSimsUrls = new Map();
+function prewarmSimsAssets(rootEl) {
+    if (!rootEl || currentTheme !== 'sims') return;
+    const nodes = rootEl.querySelectorAll('[style*="--si:"], .iw-block-icon');
+    if (!nodes.length) return;
+    const urls = [];
+    const seen = new Set();
+    const rx = /url\(["']?([^"')]+)["']?\)/g;
+    for (const n of nodes) {
+        if (urls.length >= 120) break;
+        const st = n.getAttribute('style') || '';
+        const bg = !st && n.classList.contains('iw-block-icon') ? (getComputedStyle(n).backgroundImage || '') : '';
+        const src = st + ' ' + bg;
+        rx.lastIndex = 0;
+        let m;
+        while ((m = rx.exec(src)) !== null) {
+            const u = m[1];
+            if (!u || u.startsWith('data:') || seen.has(u) || warmedSimsUrls.has(u)) continue;
+            seen.add(u);
+            urls.push(u);
+            if (urls.length >= 120) break;
+        }
+    }
+    if (!urls.length) return;
+    const run = () => {
+        for (const u of urls) {
+            warmedSimsUrls.set(u, true);
+            const im = new Image();
+            im.decoding = 'async';
+            im.src = u;
+            if (typeof im.decode === 'function') im.decode().catch(() => {});
+        }
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1000 });
+    else setTimeout(run, 120);
 }
 let rawUiCssText = '';
 let cachedMemeCss = '';
@@ -5070,18 +5168,30 @@ async function rerollMeme(at, { upto: uptoOverride = null, quiet = false } = {})
         const upto = m0 && Number.isInteger(m0.mes) && m0.mes >= 0
             ? Math.min(m0.mes, chat.length - 1)
             : (Number.isInteger(uptoOverride) && uptoOverride >= 0 ? Math.min(uptoOverride, chat.length - 1) : (lastBot >= 0 ? lastBot : chat.length - 1));
-        const msgs = [];
-        // побольше истории — чтобы «другой мем» мог взять другой момент, а не тот же самый
-        for (let i = upto; i >= 0 && msgs.length < 12; i--) {
+        const recentRaw = [];
+        // берём самую свежую сцену (1–2 сообщения) и краткую предысторию (до 3 более ранних) — без шуток из далёкого прошлого
+        for (let i = upto; i >= 0 && recentRaw.length < 5; i--) {
             const m = chat[i];
             if (isIgnoredChatMessage(m)) continue;
-            msgs.unshift(`${m.name}: ${cleanMessageText(m.mes, msgs.length < 4 ? 1200 : 600)}`);
+            recentRaw.unshift(m);
         }
+        const splitAt = Math.max(0, recentRaw.length - Math.min(2, recentRaw.length));
+        const bgMsgs = recentRaw.slice(0, splitAt).map(m => `${m.name}: ${cleanMessageText(m.mes, 320)}`);
+        const curMsgs = recentRaw.slice(splitAt).map(m => `${m.name}: ${cleanMessageText(m.mes, 1600)}`);
+        const msgs = bgMsgs.concat(curMsgs);
         const st = currentState();
-        const cast = (st.order || []).slice(0, 6).map(k => st.characters[k]).filter(Boolean).map(ch => `${ch.name}${ch.persona ? ' (персонаж игрока)' : ''}${ch.mood ? ` — ${ch.mood}` : ''}`);
+        const cast = (st.order || []).slice(0, 6).map(k => st.characters[k]).filter(Boolean).map(ch => {
+            const parts = [`${ch.name}${ch.persona ? ' (персонаж игрока)' : ''}`];
+            if (ch.mood) parts.push(`настроение: ${ch.mood}`);
+            const topM = (ch.moodlets || []).filter(x => x && x.emotion).slice(-1)[0];
+            if (topM) parts.push(`эмоция: ${topM.emotion}${topM.why ? ` (${String(topM.why).slice(0, 60)})` : ''}`);
+            const topW = (ch.wants || []).find(w => w && w.status === 'active' && w.text);
+            if (topW) parts.push(`хочет: ${String(topW.text).slice(0, 70)}`);
+            return parts.join(' — ');
+        });
         const seen = memeSeenOf(chatMeta());
         const angle = pickMemeAngle(seen), tone = pickMemeTone(seen), hook = pickMemeHook(seen);
-        const { system, user } = buildMemePrompt({ messages: msgs, cast, recent: seen.slice(-24).map(x => x.f), texts: seen.slice(-12).map(x => String(x.t || '').slice(0, 90)).filter(Boolean), was: m0 ? memePlain(m0) : '', angle, tone, hook }, settings().language || 'русском');
+        const { system, user } = buildMemePrompt({ messages: msgs, currentScene: curMsgs, background: bgMsgs, cast, recent: seen.slice(-36).map(x => x.f), texts: seen.slice(-12).map(x => String(x.t || '').slice(0, 90)).filter(Boolean), was: m0 ? memePlain(m0) : '', angle, tone, hook }, settings().language || 'русском');
         const curThink = settings().thinking;
         const memeAsk = Object.assign({}, withBudget('meme'), { thinking: curThink === 'medium' ? 'low' : curThink });
         const retryableErr = err => {
@@ -5637,17 +5747,20 @@ async function openPanel() {
     raiseLayer(true);
     flushLivePreview();
     renderPanelNow({ force: false });
-    if (isPhone()) fitPanel();
+    if (isPhone()) fitPanel(true);
 }
 
 // Телефон: дневник ровно по экрану. Таверна и темы иногда ставят transform на <html> или страница
 // шире экрана — тогда «fixed» считается не от экрана, и дневник уезжает вправо. Меряем и сдвигаем назад.
-function fitPanel() {
+function fitPanel(force = false) {
     const el = panelEl();
     if (!el) return;
-    el.style.left = ''; el.style.width = ''; el.style.right = '';
-    if (!isPhone() || el.hidden) return;
+    if (!isPhone() || el.hidden) { el.style.left = ''; el.style.width = ''; el.style.right = ''; return; }
     const vw = Math.round(Math.min(window.innerWidth || 9999, document.documentElement.clientWidth || 9999));
+    // адресная строка телефона меняет высоту при скролле и стреляет resize — не пересчитываем ширину без смены vw
+    if (!force && vw === lastFitVw) return;
+    lastFitVw = vw;
+    el.style.left = ''; el.style.width = ''; el.style.right = '';
     el.style.width = vw + 'px';
     el.style.right = 'auto';
     el.style.left = '0px';
@@ -5688,6 +5801,7 @@ window.addEventListener('resize', () => {
 
 
 function closePanel() {
+    lastFitVw = 0;
     panelEl().hidden = true;
     raiseLayer(false);
 }
@@ -6803,7 +6917,11 @@ async function onDreamAction(action) {
 }
 
 // Сведения для мечты, желаний и лавки: карточка или описание персоны, лорбук (или досье конкретного НПС/героя мультибота)
-async function charPromptInfo(key, ch, state, msgCount = 6) {
+async function charPromptInfo(key, ch, state, msgCount = 6, limits = {}) {
+    const cardMax = limits.cardMax || 4000;
+    const loreMax = limits.loreMax || 3;
+    const snipCardMax = limits.snipCardMax || 2500;
+    const snipLoreMax = limits.snipLoreMax || 3000;
     const info = analysisInfo(msgCount);
     const c0 = ctx();
     const isPersona = key === personaKeyOf(state) || !!(ch && ch.persona);
@@ -6812,32 +6930,33 @@ async function charPromptInfo(key, ch, state, msgCount = 6) {
         const pdesc = c0.powerUserSettings && c0.powerUserSettings.persona_description;
         const pbook = c0.powerUserSettings && c0.powerUserSettings.persona_description_lorebook;
         info.persona = true;
-        info.card = cleanMessageText(pdesc || '', 4000);
+        info.card = cleanMessageText(pdesc || '', cardMax);
         info.botName = ch.name || c0.name1;
         info.userName = c0.name2;
         const lore = pbook ? await collectLoreSources().catch(() => []) : [];
-        info.loreMain = lore.filter(x => x.srcKind === 'personaBook' || x.bookName === pbook || x.title === `Лорбук: ${pbook}`).map(x => `[${x.title}]\n${cleanMessageText(x.text, 4000)}`).slice(0, 1);
+        info.loreMain = lore.filter(x => x.srcKind === 'personaBook' || x.bookName === pbook || x.title === `Лорбук: ${pbook}`).map(x => `[${x.title}]\n${cleanMessageText(x.text, cardMax)}`).slice(0, Math.max(1, loreMax));
         return info;
     }
     const ros = roster();
     const isMulti = !!(ros && ros.multi);
     const isMainChar = isMain(ch.name, mainNames());
     const isCardOwner = !isMulti && (isMainChar || !!(c0.name2 && (sameName(ch.name, c0.name2) || cardMatchesChar(ch.name, c0.name2))));
-    let loreEntries = knowledgeEntries(6);
+    let loreEntries = knowledgeEntries(Math.max(6, loreMax));
     if (!loreEntries.length) {
         const lore = await collectLoreSources().catch(() => []);
-        loreEntries = lore.filter(x => x.srcKind === 'book' || x.srcKind === 'personaBook').map(x => `[${x.title}]\n${cleanMessageText(x.text, 4000)}`).slice(0, 6);
+        loreEntries = lore.filter(x => x.srcKind === 'book' || x.srcKind === 'personaBook').map(x => `[${x.title}]\n${cleanMessageText(x.text, 4000)}`).slice(0, Math.max(6, loreMax));
     }
     if (isCardOwner) {
         info.isCardOwner = true;
-        info.loreMain = loreEntries.slice(0, 3);
+        if (limits.cardMax) info.card = cleanMessageText(cardText(c0), cardMax);
+        info.loreMain = loreEntries.slice(0, loreMax);
         return info;
     }
     const { entry, names, others } = charCardLookup(Object.assign({}, (state && state.characters) || {}, { [key]: ch }), key, ros, c0);
     const clk = settings().clock !== false ? clockNow() : null;
     const age = charAge(ch, { clock: clk, now: clk && clk.t ? clk.t : null });
-    const cardSnippet = cleanMessageText(loreSectionsFor(cardDescription(c0) || cardText(c0), names, others, { strictTarget: true }), 2500);
-    const loreSnippet = cleanMessageText(loreSectionsFor(loreEntries, names, others, { strictTarget: true }), 3000);
+    const cardSnippet = cleanMessageText(loreSectionsFor(cardDescription(c0) || cardText(c0), names, others, { strictTarget: true }), snipCardMax);
+    const loreSnippet = cleanMessageText(loreSectionsFor(loreEntries, names, others, { strictTarget: true }), snipLoreMax);
     info.isCardOwner = false;
     info.botName = ch.name || c0.name2;
     info.dossier = {
@@ -6851,7 +6970,7 @@ async function charPromptInfo(key, ch, state, msgCount = 6) {
     };
     info.loreMain = [];
     if (!cardSnippet && isMulti && isMainChar) {
-        info.card = cleanMessageText(cardText(c0), 3000);
+        info.card = cleanMessageText(cardText(c0), snipCardMax);
         info.multiCard = true;
     } else {
         info.card = '';
@@ -6859,7 +6978,45 @@ async function charPromptInfo(key, ch, state, msgCount = 6) {
     return info;
 }
 async function dreamInfo(key, ch, state) {
-    return charPromptInfo(key, ch, state, 8);
+    // Мечта всей жизни опирается на карточку, лорбук и прожитые вехи — а не на последнее сообщение
+    const info = await charPromptInfo(key, ch, state, 0, { cardMax: 5500, loreMax: 5, snipCardMax: 3500, snipLoreMax: 4000 });
+    const bits = [];
+    if (ch && ch.rel && ch.rel.label) bits.push(`статус отношений: ${ch.rel.label}`);
+    if (ch && ch.impression && ch.impression.label) bits.push(`отношение: ${ch.impression.label}`);
+    const logItems = ((ch && ch.log) || [])
+        .filter(e => e && e.text && !['note', 'dream_change'].includes(e.type) && !/желания и страхи придуманы/i.test(e.text))
+        .slice(0, 8)
+        .map(e => String(e.text).replace(/\s+/g, ' ').trim());
+    for (const t of logItems) {
+        if ((bits.join('; ').length + t.length + 2) > 700) break;
+        bits.push(t);
+    }
+    info.milestones = bits;
+    const hasBio = !!(
+        (info.card && info.card.trim())
+        || (Array.isArray(info.loreMain) && info.loreMain.length)
+        || (info.dossier && (info.dossier.cardSnippet || info.dossier.loreSnippet || info.dossier.who))
+    );
+    if (!hasBio) {
+        const chat = ctx().chat || [];
+        const target = (ch && ch.name) || key;
+        const excerpts = [];
+        let total = 0;
+        for (let i = chat.length - 1; i >= 0 && excerpts.length < 2 && total < 500; i--) {
+            const m = chat[i];
+            if (isIgnoredChatMessage(m)) continue;
+            const txt = cleanMessageText(m.mes, 240);
+            if (!txt) continue;
+            if (!sameName(m.name, target) && !namesMatch(m.name, target) && !mentioned(txt, target)) continue;
+            const line = `${m.name}: ${txt}`;
+            excerpts.unshift(line.slice(0, 500 - total));
+            total += line.length;
+        }
+        info.messages = excerpts;
+    } else {
+        info.messages = [];
+    }
+    return info;
 }
 // Мечта исполнена: модель предлагает 4 новые, игрок выбирает
 async function chooseNewDream(key) {
@@ -7009,8 +7166,8 @@ async function regenWishes() {
         if (!c2) return;
         const keep = (c2.wants || []).filter(w => (w.pinned && w.status === 'active') || (w.status === 'done' && w.unclaimed));
         const same = (a, b) => String(a).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') === String(b).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-        c2.wants = keep.concat(fresh.wants.filter(w => !keep.some(k => same(k.text, w.text)))).slice(0, 3);
-        if (fresh.fears.length) c2.fears = fresh.fears.slice(0, 3);
+        c2.wants = keep.concat(fresh.wants.filter(w => !keep.some(k => same(k.text, w.text)))).slice(0, 4);
+        if (fresh.fears.length) c2.fears = fresh.fears.slice(0, 4);
         c2.log = [{ type: 'note', text: 'желания и страхи придуманы заново', m: null }].concat(c2.log || []).slice(0, 40);
         if (await saveEditedState(st, anchor)) updateInjection();
     } catch (err) {
@@ -7040,6 +7197,7 @@ async function regenShop(forKey = null, { quiet = false } = {}) {
     try {
         const info = await charPromptInfo(key, ch, currentState(), 4);
         info.style = (THEMES[currentTheme] && THEMES[currentTheme].name) || '';
+        info.obtainedTitles = obtainedKeepsakeTitles(currentState()).slice(-60);
         if (ch.persona) info.persona = cleanMessageText(personaText(ctx()), 1500);
         else info.personaText = cleanMessageText(personaText(ctx()), 800);
         const { system, user } = buildRewardsPrompt(info, ch, settings().language);
@@ -7049,16 +7207,18 @@ async function regenShop(forKey = null, { quiet = false } = {}) {
         if (!rewards.length) throw new Error('модель не вернула наград');
         const st = currentState();
         if (!st.characters[key]) return;
-        // закреплённые награды остаются; новых того же вида — на столько же меньше, чтобы лавка не разрасталась
-        const kept = (st.characters[key].shop || []).filter(r => r && r.pinned);
-        const keptTitles = new Set(kept.map(r => String(r.title || '').toLowerCase()));
+        const obtained = obtainedKeepsakeTitles(st);
+        // закреплённые награды остаются (кроме уже полученных предметов); новых того же вида — на столько же меньше
+        const kept = (st.characters[key].shop || []).filter(r => r && r.pinned && !((r.kind === 'collect' || r.kind === 'gift') && obtained.some(t => sameKeepsake(t, r.title))));
         const room = {};
         for (const r of kept) room[r.kind] = (room[r.kind] || 0) + 1;
-        const fresh = rewards.filter(r => {
-            if (keptTitles.has(String(r.title || '').toLowerCase())) return false;
-            if (room[r.kind] > 0) { room[r.kind]--; return false; }
-            return true;
-        });
+        const fresh = [];
+        for (const r of rewards) {
+            if (kept.some(k => sameKeepsake(k.title, r.title) || String(k.title || '').toLowerCase() === String(r.title || '').toLowerCase())) continue;
+            if ((r.kind === 'collect' || r.kind === 'gift') && (obtained.some(t => sameKeepsake(t, r.title)) || fresh.some(x => (x.kind === 'collect' || x.kind === 'gift') && sameKeepsake(x.title, r.title)))) continue;
+            if (room[r.kind] > 0) { room[r.kind]--; continue; }
+            fresh.push(r);
+        }
         st.characters[key].shop = [...kept, ...fresh];
         st.characters[key].shopMes = (ctx().chat || []).length; // от этого сообщения считаем автообновление
         await saveEditedState(st, anchor);
@@ -7314,10 +7474,17 @@ async function buy(id, keyArg = null, queued = false) {
     const pk = reward && reward.forUser ? splitCast(st).personaKey : null;
     const target = pk && st.characters[pk] ? st.characters[pk] : ch;
     if (reward && reward.forUser && target !== ch) {
+        if (hasObtainedKeepsake(st, reward.title)) {
+            purgeObtainedFromShops(st, reward.title);
+            await saveEditedState(st);
+            renderAll();
+            return notice('Эта вещь уже получена и лежит на витрине');
+        }
         const have = purseOf(st);
         if (have < reward.cost) return notice('не хватает монет');
         st.purse = have - reward.cost;
         target.collection = (target.collection || []).concat([{ title: reward.title, icon: reward.icon, desc: reward.desc, got: Date.now() }]).slice(-30);
+        recordObtainedKeepsake(st, reward.title);
         ch.shop = (ch.shop || []).filter(r => r.id !== reward.id);
         await saveEditedState(st);
         showEvent({ type: 'reward', who: target.name, text: `«${reward.title}» — в твоей коллекции, загляни на витрину`, icon: reward.icon });
@@ -8159,6 +8326,8 @@ async function onChatChanged() {
     invalidateCardFillCache();
     view = '';
     status = '';
+    for (const k of Object.keys(traitOpen)) delete traitOpen[k];
+    for (const k of Object.keys(moreOpen)) delete moreOpen[k];
     clockMonth = null;
     clockOpen = false;
     clockSetOpen = false;

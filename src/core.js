@@ -1,8 +1,8 @@
 // Чистая логика «Внутреннего мира»: состояние, разбор ответа модели, сравнение, тексты.
 // Здесь нет обращений к таверне, поэтому файл можно проверять тестами в node.
 
-import { ACH_ICON_MEANING, cleanKeepsakeDesc } from './showcase.js';
-export { cleanKeepsakeDesc };
+import { ACH_ICON_MEANING, cleanKeepsakeDesc, sameKeepsake, obtainedKeepsakeTitles, hasObtainedKeepsake, recordObtainedKeepsake, purgeObtainedFromShops } from './showcase.js';
+export { cleanKeepsakeDesc, sameKeepsake, obtainedKeepsakeTitles, hasObtainedKeepsake, recordObtainedKeepsake, purgeObtainedFromShops };
 import { MEME_TPL_SIZE } from './meme-templates.js';
 
 export const MODULES = ['mood', 'wants', 'fears', 'dream', 'traits', 'ptype', 'impression', 'attraction', 'life', 'chronicle'];
@@ -1342,7 +1342,7 @@ export const WEIGHT_TURNS = {
 
 const MAX_MOODLETS = 8;
 export const GOAL_LINGER = 3; // столько ответов исполненное желание и сбывшийся страх ещё видны (и влияют на поведение)
-const MAX_GOALS = 3;
+export const MAX_GOALS = 4;
 const MAX_TRAITS = 8;
 const TRAIT_COOLDOWN = 3; // столько обновлений после изменения характера новые изменения не принимаются
 const DREAM_COOLDOWN = 6; // мечта меняется редко: не чаще, чем раз в столько обновлений
@@ -2545,10 +2545,11 @@ function sameGoal(a, b) {
 // — перефразированное остаётся со старым текстом;
 // — исполненное / сбывшееся видно ещё GOAL_LINGER ответов, отменённое — исчезает со следующим ответом;
 // — в обычном разборе чата за раз добавляется не больше одного нового пункта (или столько, сколько закрылось).
-export function mergeGoals(oldList, freshList, { done, dropped, cycle = 0, maxNew = MAX_GOALS, extra = [] } = {}) {
+export function mergeGoals(oldList, freshList, { done, dropped, cycle = 0, maxNew = MAX_GOALS, extra = [], rotateUnconfirmed = false, rotateAfter = 0, freshReplaceMin = 2 } = {}) {
     const out = [];
     const fresh = (freshList || []).map(f => Object.assign({}, f));
     const used = new Set();
+    const confirmed = new Set();
     let closedNow = 0;
     for (const o of oldList || []) {
         if (o.status !== 'active') {
@@ -2559,31 +2560,57 @@ export function mergeGoals(oldList, freshList, { done, dropped, cycle = 0, maxNe
             continue;
         }
         const i = fresh.findIndex((f, j) => !used.has(j) && sameGoal(f.text, o.text));
-        if (i < 0) { out.push(Object.assign({}, o)); continue; }
+        if (i < 0) {
+            out.push(Object.assign({}, o, { addedAt: o.addedAt ?? 0 }));
+            continue;
+        }
         used.add(i);
         const f = fresh[i];
-        const item = Object.assign({}, o);
+        const item = Object.assign({}, o, { addedAt: o.addedAt ?? 0 });
         for (const k of extra) if (f[k] !== undefined && f[k] !== '') item[k] = f[k];
         if (f.status !== 'active') {
-            if (o.pinned && f.status === dropped) { out.push(item); continue; } // закреплённое игрок не отпускал
+            if (o.pinned && f.status === dropped) { confirmed.add(item); out.push(item); continue; } // закреплённое игрок не отпускал
             item.status = f.status;
             item.closedAt = cycle;
             if (o.pinned) item.pinned = false;
             closedNow++;
+        } else {
+            confirmed.add(item);
         }
         out.push(item);
     }
     const cap = MAX_GOALS + Math.min(2, out.filter(x => x.status === 'active' && x.pinned).length);
+    const freshActiveCount = fresh.filter(f => f.status === 'active').length;
     let room = Math.max(maxNew, closedNow);
     fresh.forEach((f, j) => {
         if (used.has(j)) return;
         if (f.status === dropped) return;
         if (out.some(x => sameGoal(x.text, f.text))) return; // уже есть (в том числе недавно закрытое)
-        const active = out.filter(x => x.status === 'active').length;
+        let active = out.filter(x => x.status === 'active').length;
         if (f.status === 'active') {
-            if (active >= cap || room <= 0) return;
+            if (room <= 0) return;
+            if (active >= cap) {
+                if (!rotateUnconfirmed) return;
+                // если все слоты заняты старыми целями, а модель прислала новые и не повторила старые — мягко ротируем самую старую неподтверждённую
+                const minAge = freshActiveCount >= freshReplaceMin ? rotateAfter : Math.max(rotateAfter, 1);
+                let victimIdx = -1;
+                let oldestAt = Infinity;
+                for (let k = 0; k < out.length; k++) {
+                    const cand = out[k];
+                    if (cand.status !== 'active' || cand.pinned || confirmed.has(cand)) continue;
+                    const age = cycle - (cand.addedAt ?? 0);
+                    if (age < minAge) continue;
+                    if ((cand.addedAt ?? 0) < oldestAt) {
+                        oldestAt = cand.addedAt ?? 0;
+                        victimIdx = k;
+                    }
+                }
+                if (victimIdx < 0) return;
+                out.splice(victimIdx, 1);
+                active--;
+            }
             room--;
-            out.push(Object.assign({}, f, extra.includes('strength') && f.strength === undefined ? { strength: 1 } : {}));
+            out.push(Object.assign({}, f, { addedAt: cycle }, extra.includes('strength') && f.strength === undefined ? { strength: 1 } : {}));
         } else {
             // новое и сразу исполнившееся / сбывшееся
             out.push(Object.assign({}, f, { closedAt: cycle }, extra.includes('strength') && f.strength === undefined ? { strength: 1 } : {}));
@@ -2669,14 +2696,14 @@ export function mergeCharacter(old, fresh, modules, mopts = {}) {
     const rebuild = !old || !!mopts.rebuild;
     if (modules.wants && fresh.wants && (!fillOnly || !(old.wants || []).some(w => w.status === 'active'))) {
         const oldActive = ((old && old.wants) || []).filter(w => w.status === 'active').length;
-        out.wants = mergeGoals(old && old.wants, fresh.wants, { done: 'done', dropped: 'dropped', cycle: out.cycle, maxNew: rebuild || oldActive < 2 ? MAX_GOALS : 1 });
+        out.wants = mergeGoals(old && old.wants, fresh.wants, { done: 'done', dropped: 'dropped', cycle: out.cycle, maxNew: rebuild || oldActive < 3 ? MAX_GOALS : 2, rotateUnconfirmed: !rebuild, rotateAfter: 2, freshReplaceMin: 2 });
     }
     if (modules.fears && fresh.fears && (!fillOnly || !(old.fears || []).some(f => f.status === 'active'))) {
         const oldActive = ((old && old.fears) || []).filter(f => f.status === 'active').length;
         // вычеркнутые рукой страхи модель не возвращает
         const crossed = ((old && old.fearsCrossed) || []).map(normText);
         const freshF = crossed.length ? fresh.fears.filter(f => !crossed.includes(normText(f.text))) : fresh.fears;
-        out.fears = mergeGoals(old && old.fears, freshF, { done: 'realized', dropped: 'gone', cycle: out.cycle, maxNew: rebuild || oldActive < 2 ? MAX_GOALS : 1, extra: ['strength', 'level'] });
+        out.fears = mergeGoals(old && old.fears, freshF, { done: 'realized', dropped: 'gone', cycle: out.cycle, maxNew: rebuild || oldActive < 3 ? MAX_GOALS : 1, extra: ['strength', 'level'], rotateUnconfirmed: !rebuild, rotateAfter: 2, freshReplaceMin: 2 });
     }
     // Сбылся страх или исполнилось желание — это обязательно отражается на настроении,
     // даже если модель забыла добавить эмоцию.
@@ -2924,6 +2951,12 @@ export function carryOwnEdits(base, own, mesId) {
     if (!own || !own.characters) return base;
     const out = JSON.parse(JSON.stringify(base || emptyState()));
     if (own.purse !== undefined) out.purse = Math.max(0, (own.purse || 0) - (own.purseAt === mesId ? (own.purseEarned || 0) : 0));
+    if (Array.isArray(own.obtainedItems)) {
+        out.obtainedItems = own.obtainedItems
+            .filter(x => !(mesId !== undefined && mesId !== null && x && typeof x === 'object' && x.story && x.mes === mesId))
+            .map(x => typeof x === 'string' ? { title: x } : Object.assign({}, x))
+            .slice(-200);
+    }
     if (!out.characters) out.characters = {};
     if (!Array.isArray(out.order)) out.order = Object.keys(out.characters);
     for (const [key, mine] of Object.entries(own.characters)) {
@@ -3331,7 +3364,7 @@ export const MEME_DEFS = {
     fact: { name: 'интересный факт', spec: 'паблик «интересных фактов»: "title":"Интересный факт" или «Факт №N», "text":"«факт» о герое или мире, звучит научно, но абсурден", "emoji"' },
     rarephoto: { name: 'редкое фото', pic: true, spec: 'старое фото в сепии: "top":"Редкое фото: [кто и что делает]" или «Найдено в архиве: …», "bottom":"подпись мелко" (можно без), картинка' },
     // нарисованные: человечки и схемы на вёрстке
-    stick: { name: 'диалог в 2 кадра', need: 2, draw: true, spec: 'ровно 2 контрастных кадра (снаружи / внутри, ожидание / реакция): "title" (можно без), "lines":[{"img":"шаблон или пусто","pose":"поза","who":"кто","text":"короткая реплика"}] ровно 2' },
+    stick: { name: 'диалог в 2 кадра', need: 2, draw: true, spec: 'понятный комикс из 2 контрастных кадров (снаружи / внутри, ожидание / реакция, что сказал / что подумал): "title":"понятная завязка сцены (обязательно!)", "lines":[{"img":"шаблон или пусто","pose":"поза","who":"кто или подпись кадра (например «Снаружи» / «Внутри»)","text":"ПОЛНАЯ смешная фраза или реплика (не 2 сухих слова!)"}] ровно 2' },
     bellcurve: { name: 'колокол IQ', need: 3, draw: true, spec: '3 белые области прямо над головами (IQ 55 слева, IQ 100 сверху, IQ 145 справа): "lines":[{"who":"55","text":"простая мысль, 2–5 слов до 26 знаков"},{"who":"100","text":"сложное нытьё, 3–7 слов до 38 знаков"},{"who":"145","text":"та же простая мысль, 2–5 слов до 26 знаков"}] — ровно 3' },
     trolley: { name: 'дилемма вагонетки', need: 2, draw: true, spec: '"title":"выбор", "who":"кто у рычага", "lines":[{"text":"что на одном пути"},{"text":"что на другом"}]' },
     exit: { name: 'резкий съезд', need: 2, draw: true, spec: 'зелёный дорожный щит НАД трассой: "who":"кто за рулём машины (имя героя)", "lines":[{"text":"левая колонка щита ↑ — разумное, 2–4 слова до 22 знаков"},{"text":"правая колонка щита ↗ — дичь, 2–5 слов до 26 знаков"}] ровно 2' },
@@ -3441,7 +3474,7 @@ export const MEME_DEFS = {
     chillguy: { name: 'просто чилловый парень', tpl: true, spec: 'актуальный мем Chill Guy: пёс в свитере с руками в карманах: "who":"имя героя, который стоит на чилле (его круглая аватарка встанет прямо на голову!)", "top":"какой кипиш, интриги или драма вокруг, например «Все вокруг строят интриги» (до 52 знаков)", "bottom":"обязательно с противопоставлением «а я / а он / а она»: «А я просто чилловый парень» или «А я просто чилловый парень, который…» (до 52 знаков)"' },
     sadlion: { name: 'лев без удовольствия', tpl: true, spec: 'ч/б постирония про уставшего льва: "top":"что герой делает на автомате (до 54 знаков)", "bottom":"…но без суеты и без удовольствия (до 46 знаков)"' },
     sadhamster: { name: 'грустный хомяк с огромными глазами', tpl: true, spec: 'микро-трагедия крупным планом: "top":"какую мелочь сказали или попросили героя (до 56 знаков)", "bottom":"короткая беспомощная реакция (до 38 знаков)"' },
-    boofriend: { name: 'Бу! Испугался? Не бойся, я друг', tpl: true, spec: 'жутковатый кот в галстуке крупным планом: "top":"Бу! Испугался? Не бойся, я друг… (до 44 знаков)", "bottom":"кто/что прикидывается безопасным (до 44 знаков)"' },
+    otkrytka: { name: 'блестящая открытка из WhatsApp', spec: 'пересланная блестящая открытка с розами, золотом и блёстками: "top":"праздничная шапка («С Добрым Утром!», «Счастливого Дня!», «Храни Вас Господь!»)", "title":"пышный золотой заголовок с иронией по сцене", "text":"приторно-душевное пожелание в 2–4 строчки (в рифму или бабушкиным слогом) прямо про безумие текущей сцены", "bottom":"подпись на ленточке («От всей души! Мира, добра и крепких нервов!»)", "emoji":"цветок, чашка или голубка (🌹, ☕, 🕊️, 🌷)"' },
     trade: { name: 'трейд-оффер (предложение сделки)', tpl: true, need: 2, spec: 'две колонки прямо под «i receive:» и «you receive:»: "who":"кто предлагает (имя героя → чип с аватаркой)", "lines":[{"text":"что получаю я, 2–5 слов до 28 знаков"},{"text":"что получаешь ты, 2–5 слов до 28 знаков"}] ровно 2' },
     burnpaper: { name: 'Губка Боб сжигает лист', tpl: true, spec: 'белый лист в 1-м кадре перед огнём: "who":"кто сжигает (имя героя)", "text":"что написано на листе — 2–6 слов до 34 знаков"' },
     dayswithout: { name: 'дней без происшествий', tpl: true, spec: 'табло «DAYS WITHOUT» и листок с цифрой в руке: "score":0, "text":"чего именно (например «нового скандала», 2–5 слов до 28 знаков)"' },
@@ -3456,34 +3489,63 @@ export const MEME_DEFS = {
 export const MEME_FORMATS = Object.keys(MEME_DEFS);
 export const MEME_FORMAT_NAMES = Object.fromEntries(MEME_FORMATS.map(k => [k, MEME_DEFS[k].name]));
 export const MEME_PIC = MEME_FORMATS.filter(k => MEME_DEFS[k].pic);
-// Горсть форматов для одного запроса: без недавних, вперемешку, всегда пара картиночных
-export function pickMemeFormats(recent = [], n = 8, rnd = Math.random) {
-    const pool = MEME_FORMATS.filter(f => !recent.includes(f));
-    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-    const out = pool.slice(0, n).filter(f => f !== 'free');
-    // гарантируем в горсти минимум 4 классических фото-шаблона/картинки + CSS-форматы
-    for (const f of pool.slice(n)) {
-        if (out.filter(x => MEME_DEFS[x].pic || MEME_DEFS[x].tpl).length >= 4) break;
-        if ((MEME_DEFS[f].pic || MEME_DEFS[f].tpl) && !out.includes(f)) out.push(f);
-    }
-    for (const f of pool.slice(n)) {
-        if (out.filter(x => MEME_DEFS[x].tpl).length >= 2) break;
-        if (MEME_DEFS[f].tpl && !out.includes(f)) out.push(f);
-    }
-    for (const f of pool.slice(n)) {
-        if (out.filter(x => MEME_DEFS[x].draw).length >= 3) break;
-        if (MEME_DEFS[f].draw && f !== 'free' && !out.includes(f)) out.push(f);
-    }
-    // свой формат — только изредка на живом выборе (n < 12), чтобы не плодить перегруженные постеры
+// Горсть форматов для одного запроса: без недавних, вперемешку, с честным балансом UI/текстовых и шаблонных мемов
+export function pickMemeFormats(recent = [], n = 10, rnd = Math.random) {
+    const shuffle = arr => {
+        const a = arr.slice();
+        for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+        return a;
+    };
+    const pool = shuffle(MEME_FORMATS.filter(f => !recent.includes(f)));
     if (n >= 12) {
+        const out = pool.slice(0, n).filter(f => f !== 'free');
+        for (const f of pool.slice(n)) {
+            if (out.filter(x => MEME_DEFS[x].pic || MEME_DEFS[x].tpl).length >= 4) break;
+            if ((MEME_DEFS[f].pic || MEME_DEFS[f].tpl) && !out.includes(f)) out.push(f);
+        }
+        for (const f of pool.slice(n)) {
+            if (out.filter(x => MEME_DEFS[x].pic).length >= 4) break;
+            if (MEME_DEFS[f].pic && !out.includes(f)) out.push(f);
+        }
+        for (const f of pool.slice(n)) {
+            if (out.filter(x => MEME_DEFS[x].draw).length >= 4) break;
+            if (MEME_DEFS[f].draw && f !== 'free' && !out.includes(f)) out.push(f);
+        }
         if (!recent.slice(-4).includes('free')) out.push('free');
-    } else {
-        while (out.length > n) out.pop();
-        if (!recent.slice(-5).includes('free') && rnd() < 0.25) out.push('free');
+        return out;
     }
+    const richUi = pool.filter(f => !MEME_DEFS[f].pic && !MEME_DEFS[f].tpl && !MEME_DEFS[f].draw);
+    const tplPool = pool.filter(f => MEME_DEFS[f].tpl);
+    const picPool = pool.filter(f => MEME_DEFS[f].pic);
+    const drawPool = pool.filter(f => MEME_DEFS[f].draw && f !== 'free');
+    const out = [];
+    const push = f => { if (f && !out.includes(f)) out.push(f); };
+    // 2 шаблона/картинки (не больше, чтобы UI-мемы не голодали и шутки не сжимались в 2 слова)
+    push(tplPool[0]);
+    push(picPool[0] || tplPool[1]);
+    // 2 рисованных/схемы
+    for (const f of drawPool) {
+        if (out.filter(x => MEME_DEFS[x].draw).length >= 2) break;
+        push(f);
+    }
+    // остальные n - 4 слота (обычно 6 из 10) — богатые русские UI/текстовые форматы
+    for (const f of richUi) {
+        if (out.length >= n) break;
+        push(f);
+    }
+    for (const f of pool) {
+        if (out.length >= n) break;
+        if (f !== 'free') push(f);
+    }
+    if (!recent.slice(-8).includes('otkrytka') && !out.includes('otkrytka') && MEME_DEFS.otkrytka && rnd() < 0.2) {
+        const repIdx = out.findLastIndex(f => !MEME_DEFS[f].pic && !MEME_DEFS[f].tpl && !MEME_DEFS[f].draw && f !== 'free');
+        if (repIdx >= 0) out[repIdx] = 'otkrytka';
+        else if (out.length < n) out.push('otkrytka');
+    }
+    if (!recent.slice(-6).includes('free') && rnd() < 0.15) out.push('free');
     return out;
 }
-const MEME_ALIAS = { 'custom': 'free', 'own': 'free', 'iq': 'bellcurve', 'bell': 'bellcurve', 'trolleyproblem': 'trolley', 'highway': 'exit', 'chart': 'graph', 'piechart': 'pie', 'tinder': 'dating', 'product': 'sale', 'avito': 'sale', 'tombstone': 'tombstone', 'grave': 'tombstone', 'pikabu': 'story', 'loveisnt': 'loveis', 'bebill': 'bebill', 'belike': 'bebill', 'comics': 'comic', 'meme': 'macro', 'image': 'macro', 'picture': 'macro', 'face': 'reaction', 'myface': 'reaction', 'beforeafter': 'before', 'howitstarted': 'started', 'starterpack': 'starter', 'tierlist': 'tier', 'alignment': 'align', 'redflag': 'redflags', 'greenflag': 'greenflags', 'todo': 'checklist', 'patchnotes': 'patch', 'mastercard': 'priceless', 'progress': 'loading', 'story': 'poll', 'post': 'tweet', 'dialog': 'chat', 'group': 'groupchat', 'google': 'autocomplete', 'voicemsg': 'voice', 'voicemessage': 'voice', 'audiomsg': 'voice', 'incoming': 'call', 'phonecall': 'call', 'incomingcall': 'call', 'otvety': 'mailru', 'answers': 'mailru', 'wikipedia': 'wiki', 'applenotes': 'notes', 'phonenotes': 'notes', 'prescription': 'rx', 'diagnosis': 'rx', 'monster': 'bestiary', 'codex': 'bestiary', 'bankpush': 'bank', 'liedetector': 'polygraph', 'uber': 'taxi', 'yandexgo': 'taxi', 'youdied': 'wasted', 'gta': 'wasted', 'sims': 'simsqueue', 'flightrecorder': 'blackbox', 'duolingo': 'owl', 'avitochat': 'haggle', 'penalty': 'fine', 'ticketfine': 'fine', 'directedby': 'credits', 'weide': 'credits', 'tarotcards': 'tarot', 'complaintbook': 'complaint', 'tracking': 'delivery', 'parcel': 'delivery', 'netflix': 'rating', 'agewarning': 'rating', 'googlemaps': 'gmaps', 'maps': 'gmaps', 'ticketqueue': 'queue', 'win98': 'wizard', 'installer': 'wizard', 'nutrition': 'ingredients', 'composition': 'ingredients', 'airport': 'departures', 'board': 'departures', 'cc': 'subtitles', 'closedcaptions': 'subtitles', 'gacha': 'unlock', 'summon': 'unlock', 'darksouls': 'dsmsg', 'eldenring': 'dsmsg', 'aobuta': 'bunnydream', 'ranobe': 'bunnydream', 'lightnovel': 'bunnydream', 'bunnygirl': 'bunnydream', 'kanevsky': 'sledstvie', 'sledstvievele': 'sledstvie', 'rschs': 'mchs', 'emergencyalert': 'mchs', 'mfc': 'gosuslugi', 'wildberries': 'pvz', 'ozon': 'pvz', 'pickup': 'pvz', 'weather': 'feelslike', 'loadingscreen': 'loadtip', 'gametip': 'loadtip', 'spotify': 'lyrics', 'yandexmusic': 'lyrics', 'checkengine': 'dashboard', 'carlights': 'dashboard', 'recaptcha': 'notrobot', 'iamnotarobot': 'notrobot', 'itsamatch': 'match', 'tindermatch': 'match', 'court': 'verdict', 'sentence': 'verdict', 'bluescreen': 'bsod', 'winbsod': 'bsod', 'wwtbam': 'millionaire', 'quizshow': 'millionaire', 'yakubovich': 'polechudes', 'wheeloffortune': 'polechudes', 'moviecard': 'kinopoisk', 'letterboxd': 'kinopoisk', 'imdb': 'kinopoisk', 'kaspersky': 'antivirus', 'virusalert': 'antivirus', 'trojan': 'antivirus', 'yandexnav': 'navigator', 'gps': 'navigator', 'reroute': 'navigator', 'foursquare': 'checkin', 'swarm': 'checkin', 'mayor': 'checkin', 'dogfire': 'thisisfine', 'thisisfine': 'thisisfine', 'distractedboyfriend': 'boyfriend', 'db': 'boyfriend', 'womanyelling': 'womancat', 'woman_cat': 'womancat', 'clownmakeup': 'clown', 'anakinpadme': 'anakin', 'right': 'anakin', 'gruplan': 'gru', 'alwayshasbeen': 'astronaut', 'cmm': 'changemymind', 'winnie': 'pooh', 'panikkalm': 'panik', 'twoguys': 'bus', 'paths': 'twopaths', 'draw25': 'uno', 'spidey': 'spiderman', 'epichandshake': 'handshake', 'theyrethesame': 'samepic', 'same': 'samepic', 'wearenotthesame': 'gus', 'window': 'boardroom', 'slap': 'batman', 'threeheaded': 'dragon3', '3hd': 'dragon3', 'skeleton': 'pool', 'tap': 'tapsign', 'tdk': 'theydontknow', 'absolutecinema': 'cinema', 'bikefall': 'bike', 'timmy': 'trophy', 'grimreaper': 'reaper', 'disastergirl': 'disaster', 'escobar': 'pablo', 'tigerpool': 'sobachka', 'dogtiger': 'sobachka', 'okakcat': 'okak', 'chill': 'chillguy', 'lion': 'sadlion', 'hamster': 'sadhamster', 'boo': 'boofriend', 'tradeoffer': 'trade', 'spongebobfire': 'burnpaper', 'burningpaper': 'burnpaper', 'days': 'dayswithout', 'grantgustin': 'peacegrave', 'headache': 'headaches', 'scooby': 'maskreveal', 'reveal': 'maskreveal', 'jan1': 'gosrasstrel', '1jan': 'gosrasstrel', '67': 'sixseven', 'six_seven': 'sixseven', 'aurapoints': 'aura' };
+export const MEME_ALIAS = { 'custom': 'free', 'own': 'free', 'iq': 'bellcurve', 'bell': 'bellcurve', 'trolleyproblem': 'trolley', 'highway': 'exit', 'chart': 'graph', 'piechart': 'pie', 'tinder': 'dating', 'product': 'sale', 'avito': 'sale', 'tombstone': 'tombstone', 'grave': 'tombstone', 'pikabu': 'story', 'loveisnt': 'loveis', 'bebill': 'bebill', 'belike': 'bebill', 'comics': 'comic', 'meme': 'macro', 'image': 'macro', 'picture': 'macro', 'face': 'reaction', 'myface': 'reaction', 'beforeafter': 'before', 'howitstarted': 'started', 'starterpack': 'starter', 'tierlist': 'tier', 'alignment': 'align', 'redflag': 'redflags', 'greenflag': 'greenflags', 'todo': 'checklist', 'patchnotes': 'patch', 'mastercard': 'priceless', 'progress': 'loading', 'story': 'poll', 'post': 'tweet', 'dialog': 'chat', 'group': 'groupchat', 'google': 'autocomplete', 'voicemsg': 'voice', 'voicemessage': 'voice', 'audiomsg': 'voice', 'incoming': 'call', 'phonecall': 'call', 'incomingcall': 'call', 'otvety': 'mailru', 'answers': 'mailru', 'wikipedia': 'wiki', 'applenotes': 'notes', 'phonenotes': 'notes', 'prescription': 'rx', 'diagnosis': 'rx', 'monster': 'bestiary', 'codex': 'bestiary', 'bankpush': 'bank', 'liedetector': 'polygraph', 'uber': 'taxi', 'yandexgo': 'taxi', 'youdied': 'wasted', 'gta': 'wasted', 'sims': 'simsqueue', 'flightrecorder': 'blackbox', 'duolingo': 'owl', 'avitochat': 'haggle', 'penalty': 'fine', 'ticketfine': 'fine', 'directedby': 'credits', 'weide': 'credits', 'tarotcards': 'tarot', 'complaintbook': 'complaint', 'tracking': 'delivery', 'parcel': 'delivery', 'netflix': 'rating', 'agewarning': 'rating', 'googlemaps': 'gmaps', 'maps': 'gmaps', 'ticketqueue': 'queue', 'win98': 'wizard', 'installer': 'wizard', 'nutrition': 'ingredients', 'composition': 'ingredients', 'airport': 'departures', 'board': 'departures', 'cc': 'subtitles', 'closedcaptions': 'subtitles', 'gacha': 'unlock', 'summon': 'unlock', 'darksouls': 'dsmsg', 'eldenring': 'dsmsg', 'aobuta': 'bunnydream', 'ranobe': 'bunnydream', 'lightnovel': 'bunnydream', 'bunnygirl': 'bunnydream', 'kanevsky': 'sledstvie', 'sledstvievele': 'sledstvie', 'rschs': 'mchs', 'emergencyalert': 'mchs', 'mfc': 'gosuslugi', 'wildberries': 'pvz', 'ozon': 'pvz', 'pickup': 'pvz', 'weather': 'feelslike', 'loadingscreen': 'loadtip', 'gametip': 'loadtip', 'spotify': 'lyrics', 'yandexmusic': 'lyrics', 'checkengine': 'dashboard', 'carlights': 'dashboard', 'recaptcha': 'notrobot', 'iamnotarobot': 'notrobot', 'itsamatch': 'match', 'tindermatch': 'match', 'court': 'verdict', 'sentence': 'verdict', 'bluescreen': 'bsod', 'winbsod': 'bsod', 'wwtbam': 'millionaire', 'quizshow': 'millionaire', 'yakubovich': 'polechudes', 'wheeloffortune': 'polechudes', 'moviecard': 'kinopoisk', 'letterboxd': 'kinopoisk', 'imdb': 'kinopoisk', 'kaspersky': 'antivirus', 'virusalert': 'antivirus', 'trojan': 'antivirus', 'yandexnav': 'navigator', 'gps': 'navigator', 'reroute': 'navigator', 'foursquare': 'checkin', 'swarm': 'checkin', 'mayor': 'checkin', 'dogfire': 'thisisfine', 'thisisfine': 'thisisfine', 'distractedboyfriend': 'boyfriend', 'db': 'boyfriend', 'womanyelling': 'womancat', 'woman_cat': 'womancat', 'clownmakeup': 'clown', 'anakinpadme': 'anakin', 'right': 'anakin', 'gruplan': 'gru', 'alwayshasbeen': 'astronaut', 'cmm': 'changemymind', 'winnie': 'pooh', 'panikkalm': 'panik', 'twoguys': 'bus', 'paths': 'twopaths', 'draw25': 'uno', 'spidey': 'spiderman', 'epichandshake': 'handshake', 'theyrethesame': 'samepic', 'same': 'samepic', 'wearenotthesame': 'gus', 'window': 'boardroom', 'slap': 'batman', 'threeheaded': 'dragon3', '3hd': 'dragon3', 'skeleton': 'pool', 'tap': 'tapsign', 'tdk': 'theydontknow', 'absolutecinema': 'cinema', 'bikefall': 'bike', 'timmy': 'trophy', 'grimreaper': 'reaper', 'disastergirl': 'disaster', 'escobar': 'pablo', 'tigerpool': 'sobachka', 'dogtiger': 'sobachka', 'okakcat': 'okak', 'chill': 'chillguy', 'lion': 'sadlion', 'hamster': 'sadhamster', 'boo': 'okak', 'boofriend': 'okak', 'whatsapp': 'otkrytka', 'whatsappcard': 'otkrytka', 'postcard': 'otkrytka', 'greeting': 'otkrytka', 'viber': 'otkrytka', 'vibercard': 'otkrytka', 'grandmacard': 'otkrytka', 'tradeoffer': 'trade', 'spongebobfire': 'burnpaper', 'burningpaper': 'burnpaper', 'days': 'dayswithout', 'grantgustin': 'peacegrave', 'headache': 'headaches', 'scooby': 'maskreveal', 'reveal': 'maskreveal', 'jan1': 'gosrasstrel', '1jan': 'gosrasstrel', '67': 'sixseven', 'six_seven': 'sixseven', 'aurapoints': 'aura' };
 // Позы нарисованных человечков в мемах
 export const MEME_POSES = ['stand', 'point', 'facepalm', 'shrug', 'cry', 'rage', 'happy', 'think', 'run', 'sit', 'read', 'buff', 'weak', 'smug', 'wave', 'dance', 'sleep', 'scared', 'love', 'cool'];
 const POSE_ALIAS = { idle: 'stand', standing: 'stand', pointing: 'point', crying: 'cry', sad: 'cry', angry: 'rage', mad: 'rage', joy: 'happy', thinking: 'think', running: 'run', sitting: 'sit', reading: 'read', strong: 'buff', muscle: 'buff', tired: 'weak', proud: 'smug', hello: 'wave', sleeping: 'sleep', fear: 'scared', shocked: 'scared', heart: 'love' };
@@ -3736,8 +3798,8 @@ export function responseTemplate(modules, manualTurns) {
         c.moodlets = [ml];
         c.ended = ['эмоция, которую события сняли'];
     }
-    if (modules.wants) c.wants = [{ text: 'чего хочет', status: 'active|done|dropped' }];
-    if (modules.fears) c.fears = [{ text: 'чего боится', level: 'тревожит|пугает|в ужасе', strength: 2, status: 'active|realized|gone' }];
+    if (modules.wants) c.wants = [{ text: 'долгосрочная цель из карточки или мечты', status: 'active' }, { text: 'живое желание по текущей сцене', status: 'active' }];
+    if (modules.fears) c.fears = [{ text: 'глубокий страх из характера', level: 'пугает', strength: 2, status: 'active' }, { text: 'тревога по текущей ситуации', level: 'тревожит', strength: 1, status: 'active' }];
     if (modules.dream) c.dream = { title: 'мечта жизни', plus: '', steps: [{ text: 'этап', done: false }], change: 'same|change|add', why: '' };
     if (modules.traits) {
         c.traits = [{ name: 'черта характера', why: 'событие, после которого изменилась', kind: 'base|up|new|down|gone', about: 'почему эта черта у него (только если no_about)' }];
@@ -3849,8 +3911,8 @@ export function buildSystemPrompt(settings, ctx) {
     }
     rules.push('Желания, страхи и мечта должны быть правдой о ЭТОМ персонаже по его карточке и событиям, а не шаблонно-светлыми. Если персонаж мрачный, сломленный, жестокий или депрессивный — его желания и мечта тоже могут быть тёмными (исчезнуть, отомстить, чтобы всё закончилось, власть любой ценой). Не делай их позитивными и не смягчай, если этого нет в персонаже. Не включай режим «помогатора» и не смягчай характер: персонажи не обязаны угождать, защищать, спасать, успокаивать или сразу доверять игроку, если этого нет в карточке и событиях. Холодный, резкий, эгоистичный, занятый собой или подозрительный герой остаётся таким, а его желания и эмоции идут из его собственных целей.');
     rules.push('У каждого героя мультибота и каждого НПС — СВОИ собственные желания, страхи, мечта и черты, по его роли, возрасту и описанию. Никогда не копируй желания, цели, страхи или сюжетные линии владельца карточки другим героям мультибота или НПС.');
-    if (m.wants) rules.push('wants — 2–3 текущих желания (для главных героев и персоны старайся держать полные 3 живых желания; если активных меньше 2 — обязательно добери до 2–3, если 2 и в карточке или сцене есть ещё явная цель — добери до 3): сочетай 1–2 долгосрочных цели из карточки/мечты и 1–2 живых желания по текущей сцене; не только про игрока и не своди их к тому, чтобы помочь или угодить игроку, если это не в характере персонажа. Повторяй текст неизменившихся желаний ДОСЛОВНО и не переписывай их ради перефразировки. Исполнившееся помечай status "done", ставшее неважным/устаревшим — "dropped". Если активных уже 3 (не считая pinned) и в сцене появилось новое живое желание, ОБЯЗАТЕЛЬНО отметь в этом же JSON одно самое неактуальное/устаревшее незакреплённое желание как status "dropped", чтобы освободить место новому (без закрытия старого 4-е желание не добавится); если активных меньше 2 — добери до 2–3 сразу. Желания с pinned: true игрок закрепил: верни их как есть, не меняй текст и не отменяй — только status "done", когда исполнится.');
-    if (m.fears) rules.push('fears — 2–3 глубоких страха (для главных героев и персоны старайся держать полные 3 страха; если активных меньше 2 — обязательно добери до 2–3, если 2 и в карточке или сцене есть ещё явная тревога — добери до 3), из характера, прошлого, тайн и угроз сюжета; strength 1–3; level — одно слово. Страхи глубокие и держатся долго: повторяй текст неизменившихся страхов ДОСЛОВНО. Если то, чего персонаж боялся, ПРОИЗОШЛО в последних сообщениях — обязательно помечай "realized" и добавь сильную неприятную эмоцию. Преодолённый или отступивший страх — "gone". Если активных уже 3 и появилась настоящая новая угроза, ОБЯЗАТЕЛЬНО отметь в этом же JSON самый слабый/устаревший страх как status "gone", чтобы освободить место новому; если активных меньше 2 — добери до 2–3 сразу. fears_realized_recently — что недавно сбылось: это ещё влияет на настроение и поведение, учитывай.');
+    if (m.wants) rules.push('wants — 3–4 текущих желания (для главных героев и персоны старайся держать 3–4 живых желания; если активных меньше 3 — обязательно добери до 3–4): сочетай 1–2 долгосрочных цели из карточки/мечты и 2 живых желания по текущей сцене; не только про игрока и не своди их к тому, чтобы помочь или угодить игроку, если это не в характере персонажа. Повторяй текст неизменившихся желаний ДОСЛОВНО и не переписывай их ради перефразировки. Исполнившееся помечай status "done", ставшее неважным/устаревшим — "dropped". Если активных уже 4 (не считая pinned) и в сцене появилось новое живое желание, помечай самое устаревшее незакреплённое желание как status "dropped", чтобы освободить место новому; если активных меньше 3 — добери до 3–4 сразу. Желания с pinned: true игрок закрепил: верни их как есть, не меняй текст и не отменяй — только status "done", когда исполнится.');
+    if (m.fears) rules.push('fears — 3–4 глубоких страха и тревоги (для главных героев и персоны старайся держать 3–4 страха; если активных меньше 3 — обязательно добери до 3–4), из характера, прошлого, тайн и угроз текущей сцены; strength 1–3; level — одно слово. Страхи держатся долго: повторяй текст неизменившихся страхов ДОСЛОВНО. Если то, чего персонаж боялся, ПРОИЗОШЛО в последних сообщениях — обязательно помечай "realized" и добавь сильную неприятную эмоцию. Преодолённый или отступивший страх — "gone". Если активных уже 4 и появилась настоящая новая угроза, помечай самый слабый/устаревший страх как status "gone", чтобы освободить место новому; если активных меньше 3 — добери до 3–4 сразу. fears_realized_recently — что недавно сбылось: это ещё влияет на настроение и поведение, учитывай.');
     if (m.dream) rules.push(`dream — мечта всей жизни: одна большая личная цель, которая следует из характера и истории персонажа (карточка, прошлое, ценности), обязательно с 3–5 конкретными этапами в steps (если этапов меньше 3 — допиши недостающие этапы до 3–5). Это глобальное и личное, а не текущая сцена. ${user} может появиться в мечте, ТОЛЬКО если между ними уже по-настоящему близкие отношения (отношение +2 и выше) и было сильное общее событие; незнакомец, знакомый или просто приятель в мечту не попадает. Если мечта уже есть — повторяй её название, plus и этапы дословно, отмечай выполненные этапы (done: true) и ставь change "same". Меняй мечту, только если случилось настоящее потрясение, которое переворачивает жизнь персонажа: change "change" — новая мечта (новые title и steps), change "add" — мечта дополнилась (plus — короткое продолжение, например «…вместе с ней»); в why — какое событие. Мелкие события мечту не трогают. Мечта у каждого своя: если у одного персонажа (или у персоны игрока) мечта поменялась, это не повод менять мечту другого — у остальных повторяй их мечты дословно с change "same".`);
     if (m.ptype !== false) rules.push('ptype — тип личности по 16 типам (как в тесте 16personalities): четыре буквы и -A (уверенный) или -T (беспокойный), например INFP-T, ENTJ-A; temper — темперамент: choleric, sanguine, phlegmatic или melancholic. Определяй их по характеру из карточки, лорбука и поведения в чате. ptype_note и temper_note — по 1–2 предложения: как этот тип и темперамент проявляются именно в этом персонаже, в его привычках и поступках (не общее описание типа). Пиши ptype, ptype_note, temper и temper_note только для персонажей с no_ptype: true и для новых; у остальных эти поля не пиши вовсе — они уже сохранены. Если у персонажа стоит ptype_locked или temper_locked — эти значения выбрал игрок вручную: оставь их без изменений и опиши в ptype_note / temper_note именно под них. Тип и темперамент — устойчивые свойства характера, а не настроение: не выводи их из одной сцены. Если у персонажа есть ptype_was / temper_was или он есть в списке «Ранее определённые типы личности» — это уже определено по той же карточке: верни те же значения, если карточка и лорбук им прямо не противоречат. ptype_note — по каким чертам из карточки выбран тип.');
     if (m.ptype !== false) rules.push('orient — сексуальная ориентация: hetero (гетеро), homo (гей или лесбиянка), bi, pan, poly (полисексуальность), omni, ace (асексуальность), demi, gray (грейсексуальность), aro (аромантичность), andro (влечёт к мужчинам), gyne (влечёт к женщинам), queer, fluid, questioning (ищет себя). Пиши её, если она прямо названа в карточке, лорбуке, описании персоны игрока или сам персонаж прямо сказал о ней в чате — на любом языке и любым словом или формой («Orientation: Straight», «Sexuality: bi», «bisexual», «гетеросексуален», «лесбиянка», «openly gay» — всё это прямо названа). Не угадывай по поведению, внешности, стереотипам, по тому, с кем персонаж флиртует или в кого влюблён: влюблённость в человека своего пола ещё не называет ориентацию. Если прямо не названа — orient: "нет". Пиши только для персонажей с no_orient: true и для новых.');
@@ -3879,7 +3941,7 @@ export function buildSystemPrompt(settings, ctx) {
     if (settings.rumors !== false && !ctx.firstRun && ctx.rumorDue !== 'no') rules.push(`rumor — слух: на верхнем уровне JSON {"form":"talk|whisper|dialog|report|news|herald|post|note","era":"medieval|retro|steam|modern|cyber","who":"кто разносит","about":"кого касается (имя героя или героев в именительном падеже, например «Никита» или «Никита и Фаина», либо «город», если это общее событие)","text":"суть слуха","truth":"true|half|false"} и поля по форме. era — эпоха и стиль мира, от неё зависит оформление: medieval — средневековье, фэнтези, древность, восток; retro — XIX — середина XX века, нуар; steam — стимпанк; modern — наши дни; cyber — киберпанк, будущее, космос.${ctx.rumorEra ? ` В этом чате эпоха уже определена: ${ctx.rumorEra} — держись её, если мир не сменился.` : ''} Формы: talk — сплетня одной живой фразой, можно "place":"где болтают"; whisper — перешёптывание на людях о заметных персонах (знатные дамы на балу, придворные в галерее, торговки на рынке, гости на приёме, пассажиры в вагоне), "place":"где именно","lines":[{"who":"кто","text":"реплика шёпотом"}] 2–4 реплики, text — суть в двух словах; dialog — переписка или подслушанный по связи разговор, только для modern и cyber, "lines" как у whisper; report — кто-то докладывает или доносит кому-то (служанка госпоже, шпион хозяину, охранник начальнику, сосед участковому, агент заказчику), "who":"кто докладывает","to":"кому", text — сам доклад его голосом, коротко; news — заметка, "source":"название газеты/канала","title":"заголовок", text — пара фраз в газетном стиле; herald — глашатай, указ, объявление на площади, по радио или на экранах, "source":"кто объявляет", text — как зачитывают; post — пост в сети, только modern и cyber, "source":"автор или @ник","via":"где (X, Instagram, Telegram, форум, чат дома, нейросеть города…)", text — сам пост с хэштегами или эмодзи, если к месту, можно "likes" и "reposts" числами; note — записка, листовка, надпись на стене, анонимное письмо, объявление на доске в таверне, "source":"где нашли". ФОРМА ДОЛЖНА БЫТЬ ВОЗМОЖНОЙ В ЭТОМ МИРЕ: в средневековье и фэнтези — шёпот на балу и в коридорах, интриги, сплетни слуг и в таверне, донесения, глашатай, записка, никаких соцсетей и переписок; в retro и steam — газета, телеграмма, письмо, разговоры в салоне; в modern — посты, сторис, чаты, бабки на лавке у подъезда, новостные каналы; в cyber — ленты, форумы, перехваченные сообщения, экраны на улицах. Если герои — важные персоны (правители, звёзды, главы домов), о них чаще шепчутся на людях. Чередуй формы: не повторяй форму прошлого слуха${ctx.rumorForms && ctx.rumorForms.length ? ` (прошлые: ${ctx.rumorForms.join(', ')})` : ''}. Не начинай с «Говорят» и «Ходят слухи» — пиши голосом того, кто разносит. Слух бывает о героях (о ком-то из них лично) или «по городу» ("scope":"town", "about":"город"): если герой своим поступком задел многих — спас, поджёг, устроил скандал на площади, отменил праздник, издал указ — об этом говорит весь город, и такой слух идёт шире: глашатай, газета, толпа на площади, все каналы. Повод: что-то заметное — героев видели вместе, ссора или скандал на людях, подвиг, странный поступок, новость о важной персоне; или событие, которое касается всех вокруг (пожар, свадьба наследника, приезд гостей, налог, эпидемия, война, ограбление). Слух бывает правдой, полуправдой или выдумкой. ${ctx.rumorDue === 'now' ? 'Слухов давно не было: сейчас напиши один, если в истории или вокруг героев есть хоть что-то, о чём могли бы болтать.' : 'Пиши, только если повод правда есть; если нет — не пиши.'}${ctx.rumorTexts && ctx.rumorTexts.length ? ` Уже ходят (не повторяй): ${ctx.rumorTexts.join('; ')}.` : ''}`);
     if (settings.memes !== false && ctx.memeDue) rules.push(memeRule(Object.assign({}, ctx, { forced: !!(ctx.memeFirst || (ctx.memeEvery && ctx.memeEvery <= 2)) })));
     if (ctx.hasGifts) rules.push(`gift_given — если у персонажа есть gift_pending и в последних сообщениях он уже вручил этот подарок ${user}, верни на верхнем уровне JSON, рядом с characters: "gift_given":[{"who":"кто подарил","title":"название подарка дословно","how":"как прошёл момент, одной фразой","meaning":"1–2 предложения: что эта вещь теперь значит для получателя и какое чувство или воспоминание вызывает"}]. Если подарок ещё не вручён — не пиши. Когда подарок вручён, обязательно выдай и achievement про этот момент — в тон подарку и тому, как его вручили и приняли (романтично, мило, забавно, неловко, холодно).`);
-    if (ctx.messages && ctx.messages.length && !ctx.fillGaps) rules.push(`keepsakes — памятные вещи из сцены (0–2 шт., рядом с characters). Верни "keepsakes":[...], ТОЛЬКО если в последних сообщениях конкретный осязаемый предмет действительно подарили, передали, доверили, оставили или нашли персонаж или ${user} (ключ, шарф, записка, кольцо, кулон, кассета, зажигалка, платок, кинжал, цветок, книга, улика, трофей и т. п.). Обычная еда/напитки, съеденные сразу, и случайный быт без значения не считаются — если такого момента нет, keepsakes не пиши. Формат: {"owner":"у кого осталась вещь (имя героя или ${user})","from":"от кого досталась или пусто","how":"given|gifted|found|left|kept","title":"предмет, 2–4 слова","origin":"коротко откуда, до 7 слов («Передал Виктор на набережной», «Найдена в тайнике под половицей»)","desc":"2–3 живых предложения со смыслом (до 230 знаков): откуда эта вещь и почему оказалась у героя, что она значит именно для него/неё по характеру и какое чувство, воспоминание или тихую привычку вызывает (без мета-фраз вроде «на сюжет не влияет» и «памятная вещица в коллекцию»)","icon":"значок из списка достижений"}.${ctx.keptTitles && ctx.keptTitles.length ? ` Уже есть на витрине (не повторяй): ${ctx.keptTitles.join('; ')}.` : ''}`);
+    if (ctx.messages && ctx.messages.length && !ctx.fillGaps) rules.push(`keepsakes — памятные вещи из сцены (0–2 шт., рядом с characters). Верни "keepsakes":[...], ТОЛЬКО если в последних сообщениях конкретный осязаемый предмет ВПЕРВЫЕ подарили, передали, доверили, оставили или нашли персонаж или ${user} (ключ, шарф, записка, кольцо, кулон, кассета, зажигалка, платок, кинжал, цветок, книга, улика, трофей и т. п.). СТРОГО ЗАПРЕЩЕНО добавлять предмет, который уже принадлежал герою или ${user} раньше и просто снова упомянут, открыт или использован в сцене! Обычная еда/напитки, съеденные сразу, и случайный быт без значения не считаются — если нового получения нет, keepsakes не пиши. Формат: {"owner":"у кого осталась вещь (имя героя или ${user})","from":"от кого досталась или пусто","how":"given|gifted|found|left|kept","title":"предмет, 2–4 слова","origin":"коротко откуда, до 7 слов («Передал Виктор на набережной», «Найдена в тайнике под половицей»)","desc":"2–3 живых предложения со смыслом (до 230 знаков): откуда эта вещь и почему оказалась у героя, что она значит именно для него/неё по характеру и какое чувство, воспоминание или тихую привычку вызывает (без мета-фраз вроде «на сюжет не влияет» и «памятная вещица в коллекцию»)","icon":"значок из списка достижений"}.${ctx.keptTitles && ctx.keptTitles.length ? ` Уже получены ранее (СТРОГО ЗАПРЕЩЕНО повторять их даже короче, другими словами или с эпитетами — например, нельзя писать «Мамина аптечка», если уже есть «Мамина жестяная аптечка»): ${ctx.keptTitles.join('; ')}.` : ''}`);
     if (ctx.hasProphecies) rules.push(`prophecy_fulfilled — если у персонажа есть prophecy_pending и это предзнаменование (или его узнаваемый смысл) уже сбылось в последних сообщениях, верни на верхнем уровне JSON, рядом с characters: "prophecy_fulfilled":[{"who":"чей сон","omen":"текст предзнаменования","how":"как именно оно сбылось, одной фразой"}]. Если ещё не сбылось (только намёк или разговор о сне) — НЕ возвращай.`);
     if (ctx.love) rules.push(`[Love Score] — счёт отношения к ${user} из другого расширения, ему доверяй: не противоречь ему. Для этих персонажей impression.now_score и chem_now.score держи по нему: от −100 до 0 ≈ от −3 до 0, от 0 до максимума ≈ от 0 до +3. Тип отношений (романтика, дружба, семья, соперничество, одержимость, ненависть) учитывай в now и в желаниях: например, при дружбе не пиши влюблённость.`);
     if (ctx.ignored && ctx.ignored.length) rules.push(`Этих персонажей игрок попросил не вести: ${ctx.ignored.join(', ')}. Не возвращай их в characters, даже если они есть в сцене.`);
@@ -3946,10 +4008,10 @@ export function buildUserPrompt(ctx, state, modules, onlyKeys) {
             if (modules.life !== false && isPersonaOrMain && !c.lifeSet && !(c.life && (c.life.marry || c.life.kids || c.life.own)) && !shouldSkipLife(c, ageCtx)) miss.push('want_marry, kids_attitude, can_kids, want_kids, kids_when, kids_count, family_why');
             if (modules.mood !== false && isPersonaOrMain && !ctx.fillGaps && !ctx.fromLore && ctx.kind !== 'lore' && activeMoodlets < 2 && (Boolean(c.mood) || activeTraits > 0)) miss.push('moodlets (1–2 новые эмоции текущей сцены с feel и why, не повторяя старые)');
             if (modules.traits !== false && isPersonaOrMain && activeTraits < 4 && (activeTraits > 0 || !ctx.fillGaps)) miss.push('traits (добрать до 4–5)');
-            if (modules.wants !== false && isPersonaOrMain && activeWants < 2 && (activeWants > 0 || !ctx.fillGaps)) miss.push('wants (добрать до 2–3)');
-            else if (modules.wants !== false && isPersonaOrMain && activeWants < 3 && !ctx.fillGaps) miss.push('wants (добрать до 3)');
-            if (modules.fears !== false && isPersonaOrMain && activeFears < 2 && (activeFears > 0 || !ctx.fillGaps)) miss.push('fears (добрать до 2–3)');
-            else if (modules.fears !== false && isPersonaOrMain && activeFears < 3 && !ctx.fillGaps) miss.push('fears (добрать до 3)');
+            if (modules.wants !== false && isPersonaOrMain && activeWants < 3 && (activeWants > 0 || !ctx.fillGaps)) miss.push('wants (добрать до 3–4)');
+            else if (modules.wants !== false && isPersonaOrMain && activeWants < 4 && !ctx.fillGaps) miss.push('wants (добрать до 4)');
+            if (modules.fears !== false && isPersonaOrMain && activeFears < 3 && (activeFears > 0 || !ctx.fillGaps)) miss.push('fears (добрать до 3–4)');
+            else if (modules.fears !== false && isPersonaOrMain && activeFears < 4 && !ctx.fillGaps) miss.push('fears (добрать до 4)');
             if (modules.dream !== false && isPersonaOrMain && ((c.dream && dreamSteps < 3) || (!c.dream && !ctx.fillGaps))) miss.push('dream (с 3–5 этапами)');
             if (modules.ptype !== false && (!c.born || (!c.born.y && !c.ageAt && !c.ageSaid)) && !c.bornManual && (!c.bornChecked || recheckBorn || (hasLore && c.bornChecked !== 'lore'))) miss.push('born, age');
             if (modules.ptype !== false && !c.orient && !c.orientManual && (!c.orientChecked || recheckBorn || (hasLore && c.orientChecked !== 'lore'))) miss.push('orient');
@@ -4848,30 +4910,37 @@ export function shownAliases(entry) {
 
 // ---------- Мечта: перегенерировать ----------
 
-// С какой стороны заходить в мем: каждый раз другой угол, чтобы мемы не шли по одному сценарию
+// С какой стороны заходить в мем: все углы привязаны к ТЕКУЩЕЙ сцене, чтобы мемы не улетали на 10 ходов назад
 export const MEME_ANGLES = {
-    scene: 'про один конкретный момент из последних сообщений (не самый очевидный, не последнюю реплику)',
-    situation: 'про ситуацию в целом, в которой сейчас оказались герои, а не про одну реплику',
-    story: 'про весь ход истории: как всё начиналось и во что превратилось',
-    hero: 'про характер или типаж одного героя: привычки, странности, манера, вечные проблемы',
-    duo: 'про динамику между героями: как они друг с другом, кто кого бесит, кто кого спасает',
-    world: 'про мир и сеттинг: порядки, быт и абсурд этого мира',
-    persona: 'про персонажа игрока глазами остальных',
-    rp: 'про саму ролевую со стороны: жиза игроков и ботов (длинные посты, свайпы, «бот опять всё понял не так»), но с героями этой истории',
-    life: 'жиза: обычная бытовая ситуация из жизни, перенесённая на героев',
-    future: 'про то, к чему всё идёт: шутка-прогноз или «через год они…»',
-    npc: 'глазами второстепенных: слуг, стражи, соседей, случайных прохожих, которые всё видят',
-    object: 'от лица вещи или места: кровать, меч, чашка, дверь, конь — что они думают о героях',
-    au: 'альтернативная вселенная: те же герои в офисе, школе, общаге, на кухне, в «Битве экстрасенсов»',
-    expect: 'ожидание и реальность: как это должно было выглядеть и как вышло',
-    fandom: 'как это видит фандом: шипперы, теории, «я так и знала», вой в комментариях',
-    small: 'про мелкую деталь, которую никто бы не заметил, а мем раздувает её до трагедии',
-    pet: 'если бы герои были котами, собаками или ещё какими зверушками',
-    time: 'путешествие во времени: эти герои в 2007-м, в 90-х, в бабушкином детстве',
+    scene: 'про самый яркий, неловкий или ироничный момент прямо из [ТЕКУЩЕЙ СЦЕНЫ СЕЙЧАС] (последний обмен репликами)',
+    subtext: 'про подтекст текущей сцены: что герой говорит и делает снаружи vs что у него реально в голове прямо сейчас',
+    situation: 'про нелепость или накал ситуации, в которой герои оказались прямо сейчас',
+    hero: 'про то, как в этой последней сцене во всей красе проявился характер, привычка или пунктик героя',
+    duo: 'про искры, пикировку или неловкую динамику между героями прямо в этом последнем обмене',
+    persona: 'про поступок или реплику персонажа игрока в текущей сцене глазами остальных',
+    expect: 'ожидание и реальность именно этой сцены: как должно было пройти и как вышло на деле',
+    small: 'про одну яркую бытовую деталь или реплику прямо из последнего ответа, раздутую до вселенской драмы',
+    npc: 'глазами случайного свидетеля этой самой сцены, который просто стоял рядом и всё это видел',
+    object: 'от лица предмета прямо из текущей сцены (чашка, дверь, пиджак, стол, телефон) — что он только что пережил',
+    fandom: 'как эту самую последнюю сцену прямо сейчас обсуждают в комментариях зрители/читатели',
+    future: 'ироничный прогноз на ближайшие пять минут после того, что только что произошло в сцене',
 };
-export const MEME_TONES = ['абсурд', 'кринж', 'милота', 'жиза', 'сарказм', 'пафос ради смеха', 'тупой юмор', 'умная шутка с отсылкой', 'лёгкий чёрный юмор', 'сухая ирония', 'хаос', 'душнила', 'невозмутимо, с каменным лицом', 'восторг фанатки капслоком', 'драма на пустом месте', 'пафос пацанского паблика', 'вайб бабушкиных открыток', 'офисный юмор', 'школьный юмор', 'нежный стёб'];
-// чем зацепить: случайная «приправа», чтобы шутки не ходили по кругу
-export const MEME_HOOKS = ['бытовая мелочь', 'цифры и подсчёты', 'еда', 'погода', 'сон и недосып', 'деньги', 'одежда и внешний вид', 'переписка и телефоны', 'родственники', 'животные', 'время и опоздания', 'работа и начальство', 'школа и экзамены', 'отпуск и дорога', 'праздники', 'спорт и тренировки', 'шопинг', 'медицина и аптечка', 'соцсети и лайки', 'кино и сериалы'];
+export const MEME_TONES = ['абсурд', 'кринж', 'милота', 'жиза', 'сарказм', 'пафос ради смеха', 'умная шутка с подколкой', 'лёгкий чёрный юмор', 'сухая ирония', 'хаос', 'душнила', 'невозмутимо, с каменным лицом', 'восторг фанатки капслоком', 'драма на пустом месте', 'пафос пацанского паблика', 'вайб бабушкиных открыток', 'нежный стёб'];
+// комедийный приём (не случайная тема вроде школы/аптечки, чтобы шутка всегда оставалась в контексте сцены!)
+export const MEME_HOOKS = [
+    'контраст между каменным лицом снаружи и паникой внутри',
+    'перевод с вежливого или пафосного на честный',
+    'самообман «всё под контролем» на фоне явного хаоса',
+    'раздуть мелкую деталь текущей сцены до вселенской трагедии',
+    'столкновение упрямства и неловкой заботы',
+    'внутренний монолог, который совсем не совпадает со словами вслух',
+    'рейтинг/оценка происходящего как товара или услуги',
+    'официально-бюрократическая серьёзность по поводу личной драмы',
+    'мгновенная карма за самоуверенную фразу',
+    'тихий шок от чужой прямоты',
+    'как это объяснить нормальному человеку со стороны',
+    'неожиданный панчлайн в самом конце',
+];
 export function pickMemeHook(seen = [], rnd = Math.random) {
     const recent = (seen || []).slice(-6).map(x => x && x.hook).filter(Boolean);
     const pool = MEME_HOOKS.filter(k => !recent.includes(k));
@@ -4885,27 +4954,34 @@ export function pickMemeAngle(seen = [], rnd = Math.random) {
 export function pickMemeTone(seen = [], rnd = Math.random) {
     const recent = (seen || []).slice(-6).map(x => x && x.tone).filter(Boolean);
     const pool = MEME_TONES.filter(k => !recent.includes(k));
-    return pool[Math.floor(rnd() * pool.length)] || 'абсурд';
+    if (!recent.includes('вайб бабушкиных открыток') && rnd() < 0.11) return 'вайб бабушкиных открыток';
+    const base = pool.filter(k => k !== 'вайб бабушкиных открыток');
+    return base[Math.floor(rnd() * base.length)] || pool[0] || 'абсурд';
 }
-// Правило для мема: формат из случайной горсти, угол и тон — каждый раз другие
+// Правило для мема: формат из сбалансированной горсти, угол и приём — по текущей сцене
 export function memeRule(ctx = {}) {
-    const offer = (ctx.memeOffer && ctx.memeOffer.length ? ctx.memeOffer : pickMemeFormats(ctx.memeRecent || [])).filter(f => MEME_DEFS[f]);
+    let offer = (ctx.memeOffer && ctx.memeOffer.length ? ctx.memeOffer : pickMemeFormats(ctx.memeRecent || [], 10)).filter(f => MEME_DEFS[f]);
     const angle = MEME_ANGLES[ctx.memeAngle] ? ctx.memeAngle : pickMemeAngle();
     const tone = ctx.memeTone || pickMemeTone();
     const hook = ctx.memeHook || pickMemeHook();
-    return `meme — мем по истории. На верхнем уровне JSON "meme":{"format":"один из форматов ниже", ...поля}. Юмор — как в русском интернете: старые паблики ВК, пикабу, твиттер, тикток, рилсы, актуальные мемы 2025–2026; смешно, метко, узнаваемо; шутки русские, не переводные. В этот раз зайди так: мем ${MEME_ANGLES[angle]}. Тон: ${tone}. Если к месту, зацепись за тему «${hook}» — неожиданно, но по истории. ГЛАВНОЕ ПРАВИЛО: одна карточка = ОДНА ёмкая и смешная шутка, которая считывается за 2 секунды (строго соблюдай лимиты слов и знаков каждого формата, потому что в шаблонных мемах текст накладывается ПРЯМО в облачка комикса, на наклонные плакаты, карты и таблички!). В полях "who" указывай точное имя героя из истории, если речь о конкретном персонаже (в некоторых мемах его круглая аватарка подставится прямо на картинку!). НЕ пересказывай весь сюжет и НЕ лепи в один мем кучу героев, реплик, шкал и разных картинок разом! ИМПРОВИЗИРУЙ: не цитируй реплики из чата — придумай свой поворот, как будто мем сделал фанат истории. Сленг к месту, не обидно и без пошлости. Выбери формат, который лучше всего подходит именно к этой шутке, из этих: ${offer.map(f => `${f} (${MEME_DEFS[f].name}) — ${MEME_DEFS[f].spec}`).join('; ')}. Свой формат free используй ТОЛЬКО для лаконичной шутки из 2–4 коротких блоков и максимум ОДНОЙ картинки. У строки "lines" поля: "who" — подпись или имя героя, "text" — текст, "val" — число, если формат его просит, "img" — точная картинка-реакция (если уместна). Для форматов с одной картинкой (${MEME_PIC.join(', ')}, wikihow, free) выбирай точный мем в поле "img" по его смыслу: okak (чёрный кот в капюшоне: «окак» / ступор), chillguy (спокойный пёс в свитере: «все строят интриги / а я просто чилловый парень»), sadhamster (крошечный грустный хомяк с огромными глазами), sobachka (тигр в бассейне жалуется овчарке: «вот такая вот хуйня, собачка»), fine (всё горит, но «всё норм»), harold (улыбка сквозь боль), rollsafe («хитрый план»), pablo (тоскливое ожидание), pepe-silvia (безумная теория заговора), math-lady (сложные расчёты в голове), pikachu или kramer (внезапный шок), facepalm или michael-scott или regret (испанский стыд), khaby-lame или persian (немое «зачем усложнять?»), cheers или laughing-leo (довольный тост/самодовольство), kermit (спокойно пью чай), evil-kermit (тёмный соблазн), cryingfloor или sadfrog или squidward (тоска и драма), millers («а вам за это платят?»), bihw (честный скромный труд), wddth («у нас так не принято»), other-women («наверняка думает о других»), cinema (абсолютное кино), stonks (сомнительный успех), disastergirl (довольный виновник хаоса), undertaker (угроза за спиной), doge (ирония), grumpycat (ворчание), boat (утренний ступор), fry (подозрительный прищур), wonka (саркастичная ухмылка), agnes (хитрое подмигивание), scientist (научный абсурд), awkward (неловкость).${ctx.memeTexts && ctx.memeTexts.length ? ` Уже были, не повторяй ни шутку, ни заход, ни формат: ${ctx.memeTexts.join('; ')}.` : ''}${ctx.forced ? ' Мем нужен обязательно — найди, над чем посмеяться.' : ' Когда мем запрошен, обязательно подбери живой юмористический, ироничный или наблюдательный заход; пропускай ТОЛЬКО в по-настоящему тяжёлой трагической или жестокой сцене, где юмор неуместен.'} Иногда, примерно у каждого третьего мема, впиши "public" — смешное название паблика по сеттингу истории (например «Подслушано во дворце», «Типичный Велесгар»), тогда мем покажется как репост из паблика; у остальных "public" не пиши.`;
+    if (tone === 'вайб бабушкиных открыток' && MEME_DEFS.otkrytka && !offer.includes('otkrytka')) {
+        offer = ['otkrytka', ...offer.slice(0, Math.max(1, offer.length - 1))];
+    }
+    return `meme — мем строго по ТЕКУЩЕЙ сцене истории. На верхнем уровне JSON "meme":{"format":"один из форматов ниже", ...поля}. Юмор — живой, как в русском интернете (паблики ВК, пикабу, твиттер, тикток, рилсы, открытки из WhatsApp, актуальные мемы 2025–2026): смешно, узнаваемо, колко, с неожиданным поворотом — без заунывных или непонятных формулировок. ОБЯЗАТЕЛЬНАЯ АКТУАЛЬНОСТЬ: если дана [ТЕКУЩАЯ СЦЕНА СЕЙЧАС], шути ИМЕННО про то, что случилось в этом последнем обмене (а [Краткая предыстория] нужна только чтобы понимать имена и контекст — НЕ делай мем про давние события из прошлых ходов!). В этот раз зайди так: мем ${MEME_ANGLES[angle]}. Тон: ${tone}. Комедийный приём (если ложится): ${hook}. ОДНА карточка = ОДНА понятная с первого взгляда шутка (не лепи кучу несвязанных героев и тем сразу). ЧТОБЫ МЕМЫ НЕ БЫЛИ КУЦЫМИ: короткие лимиты («1–3 слова», «до N знаков») действуют ТОЛЬКО там, где в описании формата прямо написано «до N знаков» (облачка комиксов, надписи на картинках и плакатах). Во всех остальных форматах (открытка WhatsApp, переписка, чек, заметки, отзывы, списки, Госуслуги, ПВЗ, новости, диалоги, история, вики) пиши ЖИВО, СОЧНО И С ДЕТАЛЯМИ сцены — не ужимай шутку до двух сухих словосочетаний! В полях "who" указывай точное имя героя из истории, если речь о конкретном персонаже (в некоторых мемах его круглая аватарка подставится прямо на картинку!). НЕ пересказывай сюжет сухо — обыграй его с юмором, как фанат, который только что прочитал этот пост. Сленг к месту, без пошлости. Выбери формат, который лучше всего подходит именно к этой шутке, из этих: ${offer.map(f => `${f} (${MEME_DEFS[f].name}) — ${MEME_DEFS[f].spec}`).join('; ')}. Свой формат free используй ТОЛЬКО для лаконичной шутки из 2–4 коротких блоков и максимум ОДНОЙ картинки. У строки "lines" поля: "who" — подпись или имя героя, "text" — текст, "val" — число, если формат его просит, "img" — точная картинка-реакция (если уместна). Для форматов с одной картинкой (${MEME_PIC.join(', ')}, wikihow, free) выбирай точный мем в поле "img" по его смыслу: okak (чёрный кот в капюшоне: «окак» / ступор), chillguy (спокойный пёс в свитере: «все строят интриги / а я просто чилловый парень»), sadhamster (крошечный грустный хомяк с огромными глазами), sobachka (тигр в бассейне жалуется овчарке: «вот такая вот хуйня, собачка»), fine (всё горит, но «всё норм»), harold (улыбка сквозь боль), rollsafe («хитрый план»), pablo (тоскливое ожидание), pepe-silvia (безумная теория заговора), math-lady (сложные расчёты в голове), pikachu или kramer (внезапный шок), facepalm или michael-scott или regret (испанский стыд), khaby-lame (немое «зачем усложнять?»), cheers или laughing-leo (довольный тост/самодовольство), kermit (спокойно пью чай — ТОЛЬКО если есть чай или язвительное спокойствие), evil-kermit (тёмный соблазн), cryingfloor или sadfrog или squidward (тоска и драма), millers («а вам за это платят?»), bihw (честный скромный труд), wddth («у нас так не принято»), other-women («наверняка думает о других»), cinema (абсолютное кино), stonks (сомнительный успех), disastergirl (довольный виновник хаоса), undertaker (угроза за спиной), doge (ирония), grumpycat (ворчание), boat (утренний ступор), fry (подозрительный прищур), wonka (саркастичная ухмылка), agnes (хитрое подмигивание), scientist (научный абсурд), awkward (неловкость).${ctx.memeTexts && ctx.memeTexts.length ? ` Уже были, не повторяй ни шутку, ни заход, ни формат: ${ctx.memeTexts.join('; ')}.` : ''}${ctx.forced ? ' Мем нужен обязательно — найди, над чем посмеяться в текущей сцене.' : ' Когда мем запрошен, обязательно подбери живой юмористический, ироничный или наблюдательный заход; пропускай ТОЛЬКО в по-настоящему тяжёлой трагической или жестокой сцене, где юмор неуместен.'} Иногда, примерно у каждого третьего мема, впиши "public" — смешное название паблика по сеттингу истории (например «Подслушано во дворце», «Типичный Велесгар»), тогда мем покажется как репост из паблика; у остальных "public" не пиши.`;
 }
 // Отдельная просьба: другой мем (кнопка «Другой мем» и «Сгенерировать мем»)
 export function buildMemePrompt(info, lang = 'русском') {
     const system = [
-        'Ты придумываешь мемы к ролевой истории — как будто её обсуждают в русском интернете.',
+        'Ты придумываешь меткие, смешные мемы к последней сцене ролевой истории — как будто её обсуждают в русском интернете.',
         `Отвечай ТОЛЬКО JSON, без пояснений: {"meme":{...}}. Тексты мема — на ${lang} языке.`,
         memeRule({ memeRecent: info.recent || [], memeTexts: info.texts || [], memeAngle: info.angle, memeTone: info.tone, memeHook: info.hook, forced: true }),
-        info.was ? `Прошлый вариант был такой: ${info.was}. Придумай ДРУГОЙ мем: другой формат, другая шутка и другой заход — не про тот же момент, что прошлый.` : '',
+        info.was ? `Прошлый вариант был такой: ${info.was}. Придумай ДРУГОЙ мем: другой формат и другую шутку, но тоже по [ТЕКУЩЕЙ СЦЕНЕ СЕЙЧАС].` : '',
     ].filter(Boolean).join('\n');
     const parts = [];
-    if (info.cast && info.cast.length) parts.push(`[Герои]\n${info.cast.join('\n')}`);
-    if (info.messages && info.messages.length) parts.push(`[Сообщения истории]\n${info.messages.join('\n\n')}`);
+    if (info.cast && info.cast.length) parts.push(`[Герои в сцене сейчас]\n${info.cast.join('\n')}`);
+    if (info.background && info.background.length) parts.push(`[Краткая предыстория — ТОЛЬКО для понимания контекста, НЕ делай мем про старые сцены отсюда!]\n${info.background.join('\n\n')}`);
+    if (info.currentScene && info.currentScene.length) parts.push(`[ТЕКУЩАЯ СЦЕНА СЕЙЧАС — мем ОБЯЗАЛЬНО должен быть именно про то, что происходит в этом последнем обмене!]\n${info.currentScene.join('\n\n')}`);
+    else if (info.messages && info.messages.length) parts.push(`[Сообщения истории]\n${info.messages.join('\n\n')}`);
     parts.push('Верни JSON.');
     return { system, user: parts.join('\n\n') };
 }
@@ -4949,33 +5025,39 @@ export function buildDreamPrompt(info, c, lang = 'русском') {
     const isOtherChar = !info.persona && (info.isCardOwner === false || !!info.dossier);
     const pastDreams = c && c.dream && Array.isArray(c.dream.history) ? c.dream.history.map(h => h && h.title).filter(Boolean) : [];
     const system = [
-        'Ты ведёшь «внутренний мир» персонажа ролевой истории. Придумай заново его мечту всей жизни.',
+        'Ты ведёшь «внутренний мир» персонажа ролевой истории. Придумай заново его МЕЧТУ ВСЕЙ ЖИЗНИ (как Жизненную цель в The Sims 4).',
         `Отвечай ТОЛЬКО JSON, без пояснений. Тексты — на ${lang} языке, коротко.`,
-        'Мечта — одна большая личная цель, которая следует из характера, прошлого и ценностей персонажа (по карточке и лорбуку) и из того, что с ним случилось в истории. 3–5 этапов. Если персонаж мрачный или сломленный — мечта может быть тёмной; не делай её шаблонно-светлой.',
+        'Мечта — одна большая личная цель на годы вперёд, которая следует из характера, биографии, прошлого, ценностей, амбиций и внутренних ран персонажа (в первую очередь из карточки, лорбука и устойчивых черт). 3–5 конкретных крупных этапов. Если персонаж мрачный или сломленный — мечта может быть тёмной; не делай её шаблонно-светлой.',
+        'СТРОГО ЗАПРЕЩЕНО превращать в мечту жизни текущую сцену, бытовой разговор, недавнее поручение или планы на один вечер! Это не сиюминутное желание, а смысл жизни / глобальное стремление персонажа.',
         `${user} может быть в мечте только если отношения уже по-настоящему близкие (отношение +2 и выше) и было сильное общее событие. Тогда лучше добавь это в plus («…вместе с ней»), а саму мечту оставь личной.`,
-        c && c.dream && c.dream.title ? (info.choices ? `Прошлая мечта «${c.dream.title}» исполнилась — все её этапы пройдены. Новая мечта вырастает из того, каким он стал после этого.` : `Прошлая мечта была: «${c.dream.title}». Предложи другую, но правдивую для персонажа.`) : '',
+        c && c.dream && c.dream.title ? (info.choices ? `Прошлая мечта «${c.dream.title}» исполнилась — все её этапы пройдены. Новая мечта вырастает из того, каким он стал после этого.` : `Прошлая мечта была: «${c.dream.title}». Игроку нужен ДРУГОЙ вариант: не перефразируй её, а возьми другую грань характера, прошлого или амбиций из карточки и лорбука.`) : '',
         pastDreams.length ? `Ранее уже были мечты (не повторяй их, продолжай личную линию развития): ${pastDreams.join('; ')}.` : '',
-        info.choices ? `Предложи ${info.choices} РАЗНЫЕ варианта новой мечты на выбор. Каждая — из личности героя, его жизненной позиции, ценностей, прошлого и того, что случилось в истории. Мечты не должны крутиться вокруг ${user}: это его собственные цели в жизни — дело, призвание, семья, свобода, власть, искупление, знание, дом, месть, творчество и так далее; ${user} может быть разве что в plus у одной из них. Варианты из разных сфер жизни, не пересказ одного и того же.` : '',
+        info.choices ? `Предложи ${info.choices} РАЗНЫЕ варианта новой мечты на выбор. Каждая — из личности героя, его жизненной позиции, ценностей, прошлого и ключевых поворотов истории. Мечты не должны крутиться вокруг ${user}: это его собственные цели в жизни — дело, призвание, семья, свобода, власть, искупление, знание, дом, месть, творчество и так далее; ${user} может быть разве что в plus у одной из них. Варианты из разных сфер жизни, не пересказ одного и того же.` : '',
         'В полях title, plus, steps и why всегда правильно склоняй имена персонажей и персоны игрока по русским падежам (без технических приписок вроде «90е»).',
         info.persona ? `Это персонаж игрока — ${info.botName}. Придумай мечту ИМЕННО ЕГО, по его описанию и тому, что с ним было в истории. Это не мечта ${user}: ${user} здесь — другой персонаж.` : '',
-        isOtherChar ? `Это отдельный персонаж: ${charName}. Новая мечта ДОЛЖНА принадлежать строго ${charName} — исходя из его роли, возраста, характера и личного лора из [Досье]. Игнорируй чужие сюжетные линии и цели главного героя из [Последние сообщения], если они не касаются лично ${charName}.` : '',
+        isOtherChar ? `Это отдельный персонаж: ${charName}. Новая мечта ДОЛЖНА принадлежать строго ${charName} — исходя из его роли, возраста, характера и личного лора из [Досье]. Игнорируй чужие сюжетные линии и цели главного героя.` : '',
         info.choices ? 'Формат: {"dreams":[{"title":"мечта","plus":"","why":"почему именно она — одной фразой","steps":[{"text":"этап","done":false}]}]}' : 'Формат: {"dream":{"title":"мечта","plus":"","steps":[{"text":"этап","done":false}]}}',
     ].filter(Boolean).join('\n');
     const parts = formatDossierPart(info, c, user, { charName, isOtherChar });
     if (info.loreMain && info.loreMain.length) parts.push(`[Лорбук]\n${info.loreMain.join('\n\n')}`);
     if (c) {
+        const coreTraits = (c.traits || []).filter(t => t && t.kind !== 'gone').map(t => (t.about ? `${t.name} (${t.about})` : t.name));
         const snap = {
             name: c.name,
             ...(c.who ? { who: c.who } : {}),
-            mood: c.mood,
-            traits: (c.traits || []).map(t => t.name),
-            wants: (c.wants || []).map(w => w.text),
-            fears: (c.fears || []).map(f => f.text),
+            ...(c.ptype ? { ptype: c.ptype } : {}),
+            ...(c.temper ? { temper: c.temper } : {}),
+            ...(c.ptypeNote ? { ptype_note: c.ptypeNote } : {}),
+            traits: coreTraits,
+            fears: (c.fears || []).filter(f => f && f.status === 'active').map(f => f.text),
+            ...(c.life && !lifeEmpty(c.life) ? { family_views: lifeText(c.life) } : {}),
             attitude_to_player: c.impression ? (c.impression.nowScore ?? c.impression.score) : null,
             ...(pastDreams.length ? { dream_history: pastDreams } : {}),
         };
-        parts.push(`[Персонаж сейчас]\n${JSON.stringify(snap)}`);
+        parts.push(`[Личность и основа персонажа]\n${JSON.stringify(snap)}`);
     }
+    const msText = Array.isArray(info.milestones) ? info.milestones.filter(Boolean).join('\n') : String(info.milestones || '').trim();
+    if (msText) parts.push(`[Вехи прожитой истории (только крупные повороты, без быта текущей сцены)]\n${msText}`);
     if (info.messages && info.messages.length) parts.push(`[Последние сообщения]\n${info.messages.join('\n\n')}`);
     parts.push('Верни JSON.');
     return { system, user: parts.join('\n\n') };
@@ -5037,8 +5119,8 @@ export function buildWishesPrompt(info, c, lang = 'русском') {
     const system = [
         `Ты ведёшь «внутренний мир» персонажа ${charName} в ролевой истории, как в «Симс». Придумай заново его текущие желания и страхи.`,
         `Отвечай ТОЛЬКО JSON, без пояснений. Тексты — на ${lang} языке, коротко, конкретно, как пункты списка.`,
-        'wants — 2–3 желания: что он хочет сделать или получить в ближайшее время, по характеру, ценностям и тому, что сейчас происходит в истории. Конкретно и выполнимо в сцене («Поговорить с Евэй без свидетелей», «Выиграть спор с советником»), не общие слова.',
-        'fears — 2–3 страха: чего он сейчас боится, по характеру и обстоятельствам. strength — 1 (слабый), 2 (сильный), 3 (очень сильный).',
+        'wants — 3–4 желания: что он хочет сделать или получить в ближайшее время, по характеру, ценностям и тому, что сейчас происходит в истории. Конкретно и выполнимо в сцене («Поговорить с Евэй без свидетелей», «Выиграть спор с советником»), не общие слова.',
+        'fears — 3–4 страха: чего он сейчас боится, по характеру и обстоятельствам. strength — 1 (слабый), 2 (сильный), 3 (очень сильный).',
         `${user} может быть в желаниях и страхах, только если это следует из их отношений в истории.`,
         'В текстах wants и fears всегда правильно склоняй имена персонажей и персоны игрока по русским падежам (без технических приписок вроде «90е»).',
         keep.length ? `Эти желания закреплены игроком и остаются — не повторяй их: ${keep.join('; ')}.` : '',
@@ -5076,8 +5158,9 @@ export function buildRewardsPrompt(info, c, lang = 'русском') {
             `Отвечай ТОЛЬКО JSON, без пояснений. Тексты — на ${lang} языке, тепло, образно и без штампов.`,
             `Придумай 8 осязаемых вещиц строго под ${c.name}: её характер, вкусы, привычки, прошлое, вещи из кармана/комнаты, памятные находки и эпоху мира` + (info.style ? `, в стиле «${info.style}»` : '') + '. title — понятный предмет из 2–4 слов («Потёртый блокнот», «Брошь с совой», «Билет с ночного поезда»). desc — 2–3 живых предложения (до 220 знаков): откуда эта вещь взялась или как могла попасть к ' + c.name + ', что она значит именно для неё и какое чувство, воспоминание или тихую привычку вызывает, когда её берёшь в руки. ЗАПРЕЩЕНО писать в desc мета-фразы и заглушки вроде «на сюжет не влияет», «на поведение не влияет», «памятная вещица в коллекцию…», «милая вещица для…», «просто на память» — сразу описывай саму вещь и её смысл для ' + c.name + '. Все с kind "collect". cost — от 10 до 120. icon — одно из: ' + keepIcons + '.',
             'В описаниях desc всегда правильно склоняй имена персонажей и персоны игрока по русским падежам (без технических приписок вроде «90е»).',
+            info.obtainedTitles && info.obtainedTitles.length ? `СТРОГО ЗАПРЕЩЕНО предлагать уже полученные предметы (в том числе короче, с другими эпитетами или перефразировками — например, нельзя «Мамина аптечка», если есть «Мамина жестяная аптечка»): ${info.obtainedTitles.join('; ')}.` : '',
             'Формат: {"rewards":[{"title":"","desc":"","kind":"collect","cost":30,"icon":"gift"}]}',
-        ].join('\n');
+        ].filter(Boolean).join('\n');
         const parts = [];
         if (info.persona) parts.push(`[Персона: ${c.name}]\n${info.persona}`);
         parts.push(`[Персона]\n${JSON.stringify({ name: c.name, traits: (c.traits || []).map(t => t.name), dream: c.dream ? c.dream.title : '', wants: (c.wants || []).map(w => w.text) })}`);
@@ -5097,6 +5180,7 @@ export function buildRewardsPrompt(info, c, lang = 'русском') {
         'В описаниях desc и effect всегда правильно склоняй имена персонажей и персоны игрока по русским падежам (без технических приписок вроде «90е»).',
         'effect — для buff, event и gift: что именно передать рассказчику, одной фразой (для gift — что за вещь и откуда она у персонажа; для collect оставь ""). tone — только для gift: romantic, cute, funny, practical, awkward или dark. cost — от 10 до 150, сильнее и редкое — дороже. icon — одно из: ' + keepIcons + '.',
         `Лавка одна на чат. buff, event и gift — всегда о ${charName}. Среди collect можно одну-две вещицы для персоны игрока (${user}) — под её характер, привычки и вкусы; у таких поставь "for":"user". Остальные collect — для персонажа, без for.`,
+        info.obtainedTitles && info.obtainedTitles.length ? `СТРОГО ЗАПРЕЩЕНО предлагать в collect и gift уже полученные предметы (в том числе короче, с другими эпитетами или перефразировками — например, нельзя «Мамина аптечка», если есть «Мамина жестяная аптечка»): ${info.obtainedTitles.join('; ')}.` : '',
         'Формат: {"rewards":[{"title":"название","desc":"описание для игрока","kind":"buff|event|gift|collect","effect":"для рассказчика","turns":5,"cost":40,"icon":"gift","tone":"romantic","for":""}]}',
     ].filter(Boolean).join('\n');
     const parts = formatDossierPart(info, c, user, { charName, isOtherChar });
@@ -5172,6 +5256,10 @@ export function buyBlock(c, kind, on = true) {
 }
 export function buyReward(c, reward, state = null, one = true) {
     if (!c || !reward) return 'нет такой награды';
+    if ((reward.kind === 'collect' || reward.kind === 'gift') && state && hasObtainedKeepsake(state, reward.title)) {
+        purgeObtainedFromShops(state, reward.title);
+        return 'эта вещь уже получена и лежит на витрине';
+    }
     const blocked = buyBlock(c, reward.kind, one);
     if (blocked) return blocked;
     const have = state ? purseOf(state) : (c.points || 0);
@@ -5180,6 +5268,7 @@ export function buyReward(c, reward, state = null, one = true) {
     else c.points = (c.points || 0) - reward.cost;
     if (reward.kind === 'collect') {
         c.collection = (c.collection || []).concat([{ title: reward.title, icon: reward.icon, desc: reward.desc, got: Date.now() }]).slice(-30);
+        if (state) recordObtainedKeepsake(state, reward.title);
     } else {
         c.buffs = (c.buffs || []).filter(b => b.id !== reward.id).concat([{
             id: reward.id, title: reward.title, icon: reward.icon, kind: reward.kind,
@@ -5190,6 +5279,7 @@ export function buyReward(c, reward, state = null, one = true) {
             desc: reward.desc || '',
             tone: reward.tone || '',
         }]);
+        if (reward.kind === 'gift' && state) purgeObtainedFromShops(state, reward.title);
     }
     c.log = [{ type: 'reward', text: `${reward.title} (−${reward.cost})`, m: null }].concat(c.log || []).slice(0, 40);
     return null;
@@ -5575,5 +5665,41 @@ export function sanitizeLoadedState(state) {
             c.life.can = c.life.can === 'yes' || c.life.can === 'no' ? c.life.can : '';
         }
     }
+    // постоянный реестр полученных вещей и схлопывание старых дублей на витрине (сохраняем SVG-арт!)
+    const normObtained = [];
+    if (Array.isArray(state.obtainedItems)) {
+        for (const x of state.obtainedItems) {
+            const rawT = typeof x === 'string' ? x : (x && typeof x === 'object' ? x.title : '');
+            const title = String(rawT || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+            if (!title || normObtained.some(o => sameKeepsake(o.title, title))) continue;
+            const rec = { title };
+            if (x && typeof x === 'object') {
+                if (x.mes !== undefined && x.mes !== null) rec.mes = x.mes;
+                if (x.story) rec.story = true;
+            }
+            normObtained.push(rec);
+        }
+    }
+    state.obtainedItems = normObtained.slice(-200);
+    const seenItems = [];
+    const charKeys = [...new Set([...(Array.isArray(state.order) ? state.order : []), ...Object.keys(chars)])];
+    for (const k of charKeys) {
+        const c = chars[k];
+        if (!c || !Array.isArray(c.collection)) continue;
+        const kept = [];
+        for (const it of c.collection) {
+            if (!it || typeof it !== 'object' || !it.title) continue;
+            const dup = seenItems.find(x => sameKeepsake(x.title, it.title));
+            if (dup) {
+                if (!dup.art && it.art) dup.art = it.art;
+                continue;
+            }
+            seenItems.push(it);
+            kept.push(it);
+            recordObtainedKeepsake(state, it.title, { mes: it.mes ?? null, story: !!it.story });
+        }
+        c.collection = kept;
+    }
+    purgeObtainedFromShops(state);
     return state;
 }

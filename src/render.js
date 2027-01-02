@@ -5,7 +5,7 @@ import { themeLabels, themeFamily, themeParts, EVENT_ICONS, BLOCK_ICONS, toastKi
 import { npcBadge } from './npc-icons.js';
 import { tokenPick } from './settings-ui.js';
 import { REL_THEMED } from './rel-themes.js';
-import { collectionOf, TIER_NAMES_RU, TIER_TITLES_RU, TIER_ACH_PTS, KEEPSAKE_HOW, ACH_FACES, ACH_ICON_MEANING, ACH_KINDS } from './showcase.js';
+import { collectionOf, sameKeepsake, obtainedKeepsakeTitles, TIER_NAMES_RU, TIER_TITLES_RU, TIER_ACH_PTS, KEEPSAKE_HOW, ACH_FACES, ACH_ICON_MEANING, ACH_KINDS } from './showcase.js';
 import { SOUND_TEST_ITEMS } from './sound.js';
 import { MEME_TPL_SIZE, pickReactionTemplate, poseTemplateOf } from './meme-templates.js';
 
@@ -308,6 +308,8 @@ function faceBadge(c, npc = false) {
 let MULTI_NOW = false;
 let WISH_BUSY = ''; // кому сейчас придумываются новые желания и страхи
 let HIST_OPEN = {}; // раскрыты ли «прошлые сны» и «прошлые слухи»
+let TRAIT_OPEN = {}; // раскрыты ли описания черт характера
+let MORE_OPEN = {}; // раскрыт ли список «Ещё N эмоций»
 let CAL_NOW = null; // календарь истории — чтобы дата рождения писалась его месяцами
 
 const LINK_TAG = { char: 'персонажа', chat: 'чата', persona: 'персоны' };
@@ -540,8 +542,9 @@ function renderMood(c, L, opts) {
     const list = c.moodlets || [];
     const shown = list.slice(0, SHOWN_MOODLETS).map(one).join('');
     const rest = list.slice(SHOWN_MOODLETS);
+    const moreKey = String((opts && opts.key) || c.name || '');
     const more = rest.length
-        ? `<details class="iw-more"><summary>Ещё ${rest.length} ${plural(rest.length, 'эмоция', 'эмоции', 'эмоций')}</summary><ul class="iw-feels">${rest.map((m, j) => one(m, j + SHOWN_MOODLETS)).join('')}</ul></details>`
+        ? `<details class="iw-more" data-iw-more="${esc(moreKey)}"${moreKey && MORE_OPEN[moreKey] ? ' open' : ''}><summary>Ещё ${rest.length} ${plural(rest.length, 'эмоция', 'эмоции', 'эмоций')}</summary><ul class="iw-feels">${rest.map((m, j) => one(m, j + SHOWN_MOODLETS)).join('')}</ul></details>`
         : '';
     const feels = shown;
     return `
@@ -824,10 +827,14 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'macro' || f === 'pov') {
         const { mood } = memeSceneOf(m);
         const tplId = pickReactionTemplate(m, mood);
-        const topTxt = m.top || (f === 'pov' ? (m.text || m.title || '') : (m.title || (!m.bottom && !L.length ? m.text : '') || ''));
-        const botTxt = m.bottom || (m.top || m.title ? (f === 'macro' ? (m.text || '') : '') : '');
-        const fallbackBot = !topTxt && !botTxt && L.length ? L.map(l => l.text).join(' / ') : '';
-        return `<div class="iw-meme-macro iw-mtpl-macro${drawing ? ' iw-meme-drawing' : ''}">${topTxt || f === 'pov' ? `<div class="iw-mm-top iw-mtpl-bar iw-mtpl-top">${ce(topTxt)}</div>` : ''}<div class="iw-mm-stage iw-mtpl-stage">${tplArt(tplId)}</div>${botTxt || fallbackBot ? `<div class="iw-mm-bot iw-mtpl-bar iw-mtpl-bot">${ce(botTxt || fallbackBot)}</div>` : ''}</div>`;
+        const lineFmt = l => (l && l.text ? (l.who ? `${l.who}: ${l.text}` : l.text) : '');
+        let topTxt = m.top || (f === 'pov' ? (m.text || m.title || '') : (m.title || (!m.bottom && !L.length ? m.text : '') || ''));
+        let botTxt = m.bottom || (m.top || m.title ? (f === 'macro' ? (m.text || '') : '') : '');
+        if (!topTxt && !botTxt && L.length) {
+            if (L.length === 1) botTxt = lineFmt(L[0]);
+            else { topTxt = lineFmt(L[0]); botTxt = L.slice(1).map(lineFmt).filter(Boolean).join(' · '); }
+        }
+        return `<div class="iw-meme-macro iw-mtpl-macro${drawing ? ' iw-meme-drawing' : ''}">${topTxt || f === 'pov' ? `<div class="iw-mm-top iw-mtpl-bar iw-mtpl-top">${ce(topTxt)}</div>` : ''}<div class="iw-mm-stage iw-mtpl-stage">${tplArt(tplId)}</div>${botTxt ? `<div class="iw-mm-bot iw-mtpl-bar iw-mtpl-bot">${ce(botTxt)}</div>` : ''}</div>`;
     }
     if (f === 'when' || f === 'reaction') return `<div class="iw-meme-when"><div class="iw-mw-cap">${ce(m.top || m.text || m.title || '')}</div>${memePic(m, drawing)}${m.bottom ? `<div class="iw-mw-cap iw-mw-bot">${ce(m.bottom)}</div>` : ''}</div>`;
     if (f === 'nature') return `<div class="iw-meme-nature">${memePic(m, drawing)}<div class="iw-mn-sub">${ce(m.text || m.top || m.title || '')}</div></div>`;
@@ -896,8 +903,8 @@ export function memeBody(m, { drawing = false } = {}) {
     if (f === 'stick') {
         const sLines = L.slice(0, 2);
         return `<div class="iw-meme-stick">${m.title ? `<div class="iw-mst-title">${ce(m.title)}</div>` : ''}<div class="iw-mst-row iw-mst-n${sLines.length}">${sLines.map((l, i) => {
-            const tplId = (l.img && Object.hasOwn(MEME_TPL_SIZE, l.img)) ? l.img : poseTemplateOf(l.pose || (i ? 'facepalm' : 'stand'), (Number(m.at) || 7) + i * 5);
-            return `<div class="iw-mst-cell"><div class="iw-mst-say">${ce(l.text)}</div>${tplArt(tplId, 'iw-mtpl-cellart')}${l.who ? `<small>${esc(l.who)}</small>` : ''}</div>`;
+            const tplId = (l.img && l.img !== 'boofriend' && l.img !== 'persian' && Object.hasOwn(MEME_TPL_SIZE, l.img)) ? l.img : poseTemplateOf(l.pose || (i ? 'facepalm' : 'stand'), (Number(m.at) || 7) + i * 5);
+            return `<div class="iw-mst-cell"><div class="iw-mst-say">${l.who ? `<b>${esc(l.who)}:</b> ` : ''}<span>${ce(l.text)}</span></div>${tplArt(tplId, 'iw-mtpl-cellart')}</div>`;
         }).join('')}</div></div>`;
     }
     if (f === 'bellcurve') return tplStage('midwit', [
@@ -948,7 +955,7 @@ export function memeBody(m, { drawing = false } = {}) {
         ...(m.top ? [{ x: 64, y: 3, w: 33, h: 12, kind: 'stroke', text: m.top, maxCqi: 3.8, minCqi: 2.0 }] : []),
         { x: 5, y: 78, w: 90, h: 18, kind: 'yellow', text: m.text || 'Это что, мем?', maxCqi: 4.6, minCqi: 2.5 },
     ], { cls: 'iw-mtpl-pigeon' });
-    if (f === 'shrug') return `<div class="iw-mtpl-card iw-mtpl-shrug">${m.top ? `<div class="iw-mtpl-head">${ce(m.top)}</div>` : ''}${tplArt((Math.abs(Number(m.at) || 0) % 2) ? 'persian' : 'khaby-lame')}${m.text ? `<div class="iw-mtpl-bar iw-mtpl-bot">${ce(m.text)}</div>` : ''}</div>`;
+    if (f === 'shrug') return `<div class="iw-mtpl-card iw-mtpl-shrug">${m.top ? `<div class="iw-mtpl-head">${ce(m.top)}</div>` : ''}${tplArt((Math.abs(Number(m.at) || 0) % 2) ? 'chillguy' : 'khaby-lame')}${m.text ? `<div class="iw-mtpl-bar iw-mtpl-bot">${ce(m.text)}</div>` : ''}</div>`;
     if (f === 'facepalm') return `<div class="iw-mtpl-card iw-mtpl-facepalm">${m.top || m.text ? `<div class="iw-mtpl-head">${ce(m.top || m.text)}</div>` : ''}${tplArt('facepalm')}${m.who ? `<div class="iw-mtpl-foot">— ${esc(m.who)}</div>` : ''}</div>`;
     if (f === 'buff') return tplStage('buff-doge', [
         { x: 2, y: 73, w: 46, h: 24, kind: 'ink', text: `${(L[0] && L[0].who) ? `${L[0].who}: ` : ''}${pick(0, '')}`, maxCqi: 4.0, minCqi: 2.1 },
@@ -1324,10 +1331,34 @@ export function memeBody(m, { drawing = false } = {}) {
         ...(m.top ? [{ x: 4, y: 3, w: 92, h: 19, kind: 'stroke', text: m.top, maxCqi: 4.6, minCqi: 2.6 }] : []),
         ...(m.bottom || m.text ? [{ x: 4, y: 76.5, w: 92, h: 20, kind: 'stroke', text: m.bottom || m.text, maxCqi: 4.7, minCqi: 2.6 }] : []),
     ], { cls: 'iw-mtpl-hamster' });
-    if (f === 'boofriend') return tplStage('boofriend', [
-        { x: 4, y: 3, w: 92, h: 19, kind: 'stroke', text: m.top || 'Бу! Испугался? Не бойся, я друг…', maxCqi: 4.6, minCqi: 2.6 },
-        ...(m.bottom || m.text ? [{ x: 4, y: 76.5, w: 92, h: 20, kind: 'stroke', text: m.bottom || m.text, maxCqi: 4.7, minCqi: 2.6 }] : []),
-    ], { cls: 'iw-mtpl-boo' });
+    if (f === 'otkrytka') {
+        const seedStr = `${m.top || ''}|${m.title || ''}|${m.text || ''}|${m.bottom || ''}`;
+        const hasAt = m.at !== undefined && m.at !== '' && m.at !== null && Number.isFinite(Number(m.at));
+        let seed = hasAt ? Math.abs(Number(m.at)) : 0;
+        if (!hasAt) for (let i = 0; i < seedStr.length; i++) seed = (seed * 31 + seedStr.charCodeAt(i)) >>> 0;
+        const pal = seed % 4;
+        const em = esc(m.emoji || ['🌹', '🌷', '🕊️', '☕'][pal]);
+        const tm = `${String(8 + (seed % 13)).padStart(2, '0')}:${String(10 + ((seed * 7) % 49)).padStart(2, '0')}`;
+        const sparkles = '<svg class="iw-motk-glitter" viewBox="0 0 360 280" preserveAspectRatio="none" aria-hidden="true">'
+            + '<defs><radialGradient id="iw-g-bokeh" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff9cf" stop-opacity=".95"/><stop offset="55%" stop-color="#ffd56b" stop-opacity=".42"/><stop offset="100%" stop-color="#ffd56b" stop-opacity="0"/></radialGradient></defs>'
+            + '<circle cx="42" cy="48" r="24" fill="url(#iw-g-bokeh)"/><circle cx="316" cy="44" r="28" fill="url(#iw-g-bokeh)"/><circle cx="34" cy="232" r="26" fill="url(#iw-g-bokeh)"/><circle cx="322" cy="226" r="22" fill="url(#iw-g-bokeh)"/><circle cx="180" cy="22" r="18" fill="url(#iw-g-bokeh)"/>'
+            + '<g fill="#fff8d6"><path class="iw-motk-tw" d="M36 30l3.2 8.8L48 42l-8.8 3.2L36 54l-3.2-8.8L24 42l8.8-3.2z"/>'
+            + '<path class="iw-motk-tw2" d="M324 38l2.6 7.4L334 48l-7.4 2.6L324 58l-2.6-7.4L314 48l7.4-2.6z"/>'
+            + '<path class="iw-motk-tw3" d="M62 214l2.4 6.6L71 223l-6.6 2.4L62 232l-2.4-6.6L53 223l6.6-2.4z"/>'
+            + '<path class="iw-motk-tw" d="M300 206l3.4 9.6L313 219l-9.6 3.4L300 232l-3.4-9.6L287 219l9.6-3.4z"/>'
+            + '<path class="iw-motk-tw2" d="M180 12l2.1 5.9L188 20l-5.9 2.1L180 28l-2.1-5.9L172 20l5.9-2.1z"/>'
+            + '<path class="iw-motk-tw3" d="M118 28l1.6 4.4L124 34l-4.4 1.6L118 40l-1.6-4.4L112 34l4.4-1.6z"/>'
+            + '<path class="iw-motk-tw" d="M248 250l1.8 4.8L255 256l-4.8 1.8L248 263l-1.8-4.8L241 256l4.8-1.8z"/>'
+            + '<path class="iw-motk-tw2" d="M24 134l1.9 5.1L31 141l-5.1 1.9L24 148l-1.9-5.1L17 141l5.1-1.9z"/>'
+            + '<path class="iw-motk-tw3" d="M336 130l2 5.4L343 137l-5.4 2L336 144l-2-5.4L329 137l5.4-2z"/>'
+            + '<circle cx="88" cy="64" r="2.2" opacity=".88"/><circle cx="276" cy="58" r="2.4" opacity=".9"/><circle cx="144" cy="248" r="2" opacity=".8"/><circle cx="218" cy="36" r="1.9" opacity=".85"/><circle cx="304" cy="96" r="1.8" opacity=".8"/><circle cx="56" cy="108" r="2" opacity=".85"/><circle cx="96" cy="196" r="1.7" opacity=".75"/><circle cx="268" cy="186" r="2" opacity=".82"/><circle cx="192" cy="260" r="1.9" opacity=".8"/></g></svg>';
+        const roseCorner = '<svg class="iw-motk-rose" viewBox="0 0 64 64" fill="none" aria-hidden="true">'
+            + '<path d="M18 44c-9-2-14-10-12-18 8 1 15 6 16 14M28 50c2 9 10 12 18 9-1-8-6-13-14-13" fill="#2e8b48" stroke="#18542a" stroke-width="1.3"/>'
+            + '<circle cx="22" cy="22" r="13" fill="#e6396b" opacity=".92"/><circle cx="22" cy="22" r="9.5" fill="#ff6b93"/><circle cx="22" cy="22" r="6" fill="#c9184a"/>'
+            + '<path d="M18 22c0-3 3-5 6-3 2 2 1 5-2 6-3 1-6-1-5-5" stroke="#ffd8e4" stroke-width="1.6" stroke-linecap="round"/>'
+            + '<circle cx="39" cy="14" r="5" fill="#ffd966" opacity=".85"/><circle cx="14" cy="39" r="3.5" fill="#fff0a6" opacity=".9"/></svg>';
+        return `<div class="iw-meme-otkrytka iw-motk-p${pal}"><div class="iw-motk-fwd">↷ Переслано много раз</div><div class="iw-motk-card">${sparkles}<div class="iw-motk-frame"><span class="iw-motk-c1">${roseCorner}</span><span class="iw-motk-c2">${roseCorner}</span><div class="iw-motk-top">${esc(m.top || 'С Добрым Утром!')}</div><div class="iw-motk-ico" aria-hidden="true">${em}</div>${m.title ? `<div class="iw-motk-title">${ce(m.title)}</div>` : ''}<div class="iw-motk-text">${ce(m.text || 'Пусть этот день принесёт только радость, улыбки и крепкие нервы!')}</div><div class="iw-motk-ribbon">${ce(m.bottom || 'От всей души! Мира и добра!')}</div></div><div class="iw-motk-meta"><span>${tm}</span><i aria-hidden="true">✓✓</i></div></div></div>`;
+    }
     if (f === 'trade') return tplStage('trade', [
         ...(m.who ? [{ x: 4, y: 85, w: 92, h: 12, kind: 'tag', text: m.who, who: m.who, showAva: true, maxCqi: 3.8 }] : []),
         { x: 2, y: 18.5, w: 46, h: 20, kind: 'stroke', text: pick(0, ''), maxCqi: 4.2, minCqi: 2.3 },
@@ -1368,7 +1399,7 @@ export function memeBody(m, { drawing = false } = {}) {
     return `<div class="iw-meme-lines">${ce([m.title, m.top, m.text, m.bottom].filter(Boolean).join(' — '))}</div>`;
 }
 // Мем как пост в паблике: шапка с названием паблика, сам мем, лайки и репосты
-const NO_POST = ['tweet', 'tiktok', 'status', 'call', 'notes', 'bank', 'taxi', 'owl', 'haggle', 'gmaps', 'screentime', 'unlock', 'shazam', 'mchs', 'gosuslugi', 'pvz', 'feelslike', 'lyrics', 'notrobot', 'match', 'bsod', 'kinopoisk', 'antivirus', 'navigator', 'checkin', 'gosrasstrel', 'sixseven', 'aura', 'trade'];
+const NO_POST = ['tweet', 'tiktok', 'status', 'call', 'notes', 'bank', 'taxi', 'owl', 'haggle', 'gmaps', 'screentime', 'unlock', 'shazam', 'mchs', 'gosuslugi', 'pvz', 'feelslike', 'lyrics', 'notrobot', 'match', 'bsod', 'kinopoisk', 'antivirus', 'navigator', 'checkin', 'gosrasstrel', 'sixseven', 'aura', 'trade', 'otkrytka'];
 const POSTLIKE = ['story', 'saywithout', 'likeif', 'mailru'];
 // Пост — только когда модель назвала паблик: так выглядит лишь часть мемов, как репост из группы
 export function memePost(m, body) {
@@ -1941,7 +1972,7 @@ function renderDream(c, L, opts = {}) {
     </section>`;
 }
 
-function traitChip(t, i) {
+function traitChip(t, i, charKey = '') {
     const kind = ['base', 'new', 'up', 'down', 'gone'].includes(t.kind) ? t.kind : 'base';
     const gone = kind === 'gone';
     const acquired = kind === 'new' || !!t.kept || (gone && t.was === 'new');
@@ -1957,10 +1988,11 @@ function traitChip(t, i) {
     if (t.why) more.push(`<p class="iw-trait-origin"><b>${kind === 'up' ? 'Усилилась' : (kind === 'down' ? 'Слабеет' : (gone ? 'Ушла' : 'Появилась'))}:</b> ${ce(t.why)}</p>`);
     if (!more.length) more.push(`<p class="iw-muted">${acquired ? 'Подробности появятся после следующего разбора.' : 'Откуда эта черта, станет ясно после разбора «Всё сразу» или «Лорбук».'}</p>`);
     const keptMark = t.kept ? '<span class="iw-trait-mark iw-trait-kept">Приобретена</span>' : '';
+    const detKey = charKey ? `${charKey}:${t.name}` : '';
     return `
       <span class="iw-trait iw-k-${kind}${acquired ? ' iw-acquired' : ''}">
         <span class="iw-trait-head">
-        <details class="iw-trait-det">
+        <details class="iw-trait-det"${detKey ? ` data-iw-trait-det="${esc(detKey)}"` : ''}${detKey && TRAIT_OPEN[detKey] ? ' open' : ''}>
           <summary class="iw-trait-name" title="Подробнее о черте">${simsIco('t', t.name, 'iw-si-trait')}<span class="iw-trait-label">${ce(t.name)}</span>${keptMark}${mark}<span class="iw-trait-chev" aria-hidden="true">${icon('chevron')}</span></summary>
           <span class="iw-trait-more">${more.join('')}</span>
         </details>
@@ -2083,7 +2115,7 @@ function renderPersona(c, L, opts = {}) {
     </section>`;
 }
 
-function renderTraits(c, L) {
+function renderTraits(c, L, charKey = '') {
     const list = (c.traits || []).map((t, i) => ({ t, i }));
     const isNew = t => t.kind === 'new' || (t.kind === 'gone' && t.was === 'new');
     const base = list.filter(x => !isNew(x.t));
@@ -2097,11 +2129,11 @@ function renderTraits(c, L) {
       <div class="iw-trait-groups">
         <div class="iw-group iw-trait-row iw-trait-row-base">
           <div class="iw-trait-cap"><span class="iw-trait-cap-title">${esc(L.traitsBase)}</span>${base.length ? `<span class="iw-trait-count">${base.length}</span>` : ''}</div>
-          <div class="iw-traits">${base.map(x => traitChip(x.t, x.i)).join('') || '<span class="iw-muted">—</span>'}</div>
+          <div class="iw-traits">${base.map(x => traitChip(x.t, x.i, charKey)).join('') || '<span class="iw-muted">—</span>'}</div>
         </div>
         <div class="iw-group iw-trait-row iw-trait-row-gained${gained.length ? '' : ' is-empty'}">
           <div class="iw-trait-cap"><span class="iw-trait-cap-title">${esc(L.traitsGained)}</span>${gained.length ? `<span class="iw-trait-count">${gained.length}</span>` : ''}<span class="iw-trait-cap-hint">после важных событий</span></div>
-          ${gained.length ? `<div class="iw-traits">${gained.map(x => traitChip(x.t, x.i)).join('')}</div>` : '<span class="iw-muted iw-group-empty">Пока ничего</span>'}
+          ${gained.length ? `<div class="iw-traits">${gained.map(x => traitChip(x.t, x.i, charKey)).join('')}</div>` : '<span class="iw-muted iw-group-empty">Пока ничего</span>'}
         </div>
       </div>
     </section>`;
@@ -2155,9 +2187,8 @@ const REWARD_GROUPS = [
     { kind: 'collect', icon: 'gem', name: 'В коллекцию', hint: 'памятная вещь, остаётся навсегда' },
 ];
 
-export function renderShop(c, theme, key, { shopBusy = false, purse = null, personaName = '', personaG = 'n', personaOwned = [], buyOne = true } = {}) {
+export function renderShop(c, theme, key, { shopBusy = false, purse = null, personaName = '', personaG = 'n', personaOwned = [], allOwned = [], buyOne = true } = {}) {
     const persona = null, forPersona = false;
-    const userOwned = new Set(personaOwned.map(t => String(t || '').toLowerCase()));
     const own = !!c.persona; // лавка персоны игрока — только памятные вещи для неё
     const cg = genderOf(c.g, c.name, c.who);
     const cGen = declineName(c.name, 'gen', cg);
@@ -2179,9 +2210,9 @@ export function renderShop(c, theme, key, { shopBusy = false, purse = null, pers
     };
     // купленное уходит с полки: действующее висит листочком, памятная вещь — уже на витрине
     const active = new Set((c.buffs || []).map(b => b.id));
-    // памятная вещь уходит с полки, когда она уже есть у того, кому её сейчас покупают
-    const owned = new Set(((forPersona ? persona.collection : c.collection) || []).map(x => String(x.title || '').toLowerCase()));
-    const shop = (c.shop || []).filter(r => !active.has(r.id) && !(r.kind === 'collect' && (r.forUser ? userOwned : owned).has(String(r.title || '').toLowerCase())));
+    // памятная вещь или подарок уходят с полок всех лавок, если вещь уже получена (в том числе в другой формулировке)
+    const ownedList = [...allOwned, ...personaOwned, ...(c.collection || []).map(x => x && x.title)].filter(Boolean);
+    const shop = (c.shop || []).filter(r => !active.has(r.id) && !((r.kind === 'collect' || r.kind === 'gift') && ownedList.some(t => sameKeepsake(t, r.title))));
     const groups = REWARD_GROUPS.map(g => {
         if (own && g.kind !== 'collect') return '';
         const list = shop.filter(r => r.kind === g.kind);
@@ -2492,7 +2523,7 @@ export function renderCharacter(c, modules, theme, opts = {}) {
         if (modules.wants) blocks.push(renderWants(c, L));
         if (modules.fears) blocks.push(renderFears(c, L));
         if (modules.dream) blocks.push(renderDream(c, L, opts));
-        if (modules.traits) blocks.push(renderTraits(c, L));
+        if (modules.traits) blocks.push(renderTraits(c, L, opts.key || c.name));
         if (modules.ptype !== false) blocks.push(renderPersona(c, L, opts));
         if (modules.attraction) blocks.push(renderAttraction(c, L, opts));
         if (modules.life !== false && !shouldSkipLife(c, opts)) blocks.push(renderLife(c, L, opts));
@@ -2873,7 +2904,7 @@ export function renderClock(clock) {
 </details>`;
 }
 
-export function renderPanel({ state, settings, theme, view, busy, busyKind = '', dreamBusy = false, shopBusy = false, status, avatarFor, mains, npcKeys, persona = null, roster, rosterBusy, seenOnly = [], noChat = false, settingsHtml = '', books = [], picked = [], linked = [], working = false, off = [], live = null, attrMode = 'likes', attrOpen = false, attrMore = {}, mobile = false, clock = null, nextIn = 0, showcase = null, ignored = [], giftTo = 'owner', love = null, rumors = null, memes = null, nights = true, wishBusy = '', noteBusy = '', histOpen = {}, carDir = '', spoilersOpen = {}, isGroup = false, writing = false, writeText = '' }) {
+export function renderPanel({ state, settings, theme, view, busy, busyKind = '', dreamBusy = false, shopBusy = false, status, avatarFor, mains, npcKeys, persona = null, roster, rosterBusy, seenOnly = [], noChat = false, settingsHtml = '', books = [], picked = [], linked = [], working = false, off = [], live = null, attrMode = 'likes', attrOpen = false, attrMore = {}, mobile = false, clock = null, nextIn = 0, showcase = null, ignored = [], giftTo = 'owner', love = null, rumors = null, memes = null, nights = true, wishBusy = '', noteBusy = '', histOpen = {}, traitOpen = {}, moreOpen = {}, carDir = '', spoilersOpen = {}, isGroup = false, writing = false, writeText = '' }) {
     const prevSpoilers = SPOILERS;
     const prevMemeCtx = MEME_CTX;
     SPOILERS = { on: !!(settings && settings.spoilers), open: spoilersOpen || {} };
@@ -2881,6 +2912,8 @@ export function renderPanel({ state, settings, theme, view, busy, busyKind = '',
     try {
     REL_THEME = theme;
     HIST_OPEN = histOpen || {};
+    TRAIT_OPEN = traitOpen || {};
+    MORE_OPEN = moreOpen || {};
     CAL_NOW = clock && clock.cal ? clock.cal : null;
     MULTI_NOW = !!(roster && roster.multi);
     WISH_BUSY = wishBusy || '';
@@ -3036,7 +3069,7 @@ ${renderCharacter(c, settings.modules, theme, Object.assign({ key, npc: true }, 
         const pKey = (persona && persona.key) || null;
         const pCh = pKey && state.characters[pKey];
         const personaG = genderOf(pCh && pCh.g && pCh.g !== 'n' ? pCh.g : (persona && persona.g), (persona && persona.name) || '', '');
-        body = renderShop(state.characters[key], theme, key, { shopBusy, purse: settings.points !== false ? purseOf(state) : null, personaName: (persona && persona.name) || '', personaG, personaOwned: pCh ? (pCh.collection || []).map(x => x.title) : [], buyOne: settings.buyOne !== false });
+        body = renderShop(state.characters[key], theme, key, { shopBusy, purse: settings.points !== false ? purseOf(state) : null, personaName: (persona && persona.name) || '', personaG, personaOwned: pCh ? (pCh.collection || []).map(x => x.title) : [], allOwned: obtainedKeepsakeTitles(state), buyOne: settings.buyOne !== false });
     } else if (view.startsWith('main:') && state.characters[view.slice(5)]) {
         current = view.slice(5);
         const mc = state.characters[current];
