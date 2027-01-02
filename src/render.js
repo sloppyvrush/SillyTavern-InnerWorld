@@ -1339,9 +1339,9 @@ export function memeBody(m, { drawing = false } = {}) {
         const pal = seed % 4;
         const em = esc(m.emoji || ['🌹', '🌷', '🕊️', '☕'][pal]);
         const tm = `${String(8 + (seed % 13)).padStart(2, '0')}:${String(10 + ((seed * 7) % 49)).padStart(2, '0')}`;
-        const sparkles = '<svg class="iw-motk-glitter" viewBox="0 0 360 280" preserveAspectRatio="none" aria-hidden="true">'
-            + '<defs><radialGradient id="iw-g-bokeh" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff9cf" stop-opacity=".95"/><stop offset="55%" stop-color="#ffd56b" stop-opacity=".42"/><stop offset="100%" stop-color="#ffd56b" stop-opacity="0"/></radialGradient></defs>'
-            + '<circle cx="42" cy="48" r="24" fill="url(#iw-g-bokeh)"/><circle cx="316" cy="44" r="28" fill="url(#iw-g-bokeh)"/><circle cx="34" cy="232" r="26" fill="url(#iw-g-bokeh)"/><circle cx="322" cy="226" r="22" fill="url(#iw-g-bokeh)"/><circle cx="180" cy="22" r="18" fill="url(#iw-g-bokeh)"/>'
+        const sparkles = '<svg class="iw-motk-glitter" viewBox="0 0 360 280" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'
+            + `<defs><radialGradient id="iw-g-bokeh-${pal}" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fff9cf" stop-opacity=".95"/><stop offset="55%" stop-color="#ffd56b" stop-opacity=".42"/><stop offset="100%" stop-color="#ffd56b" stop-opacity="0"/></radialGradient></defs>`
+            + `<circle cx="42" cy="48" r="24" fill="url(#iw-g-bokeh-${pal})"/><circle cx="316" cy="44" r="28" fill="url(#iw-g-bokeh-${pal})"/><circle cx="34" cy="232" r="26" fill="url(#iw-g-bokeh-${pal})"/><circle cx="322" cy="226" r="22" fill="url(#iw-g-bokeh-${pal})"/><circle cx="180" cy="22" r="18" fill="url(#iw-g-bokeh-${pal})"/>`
             + '<g fill="#fff8d6"><path class="iw-motk-tw" d="M36 30l3.2 8.8L48 42l-8.8 3.2L36 54l-3.2-8.8L24 42l8.8-3.2z"/>'
             + '<path class="iw-motk-tw2" d="M324 38l2.6 7.4L334 48l-7.4 2.6L324 58l-2.6-7.4L314 48l7.4-2.6z"/>'
             + '<path class="iw-motk-tw3" d="M62 214l2.4 6.6L71 223l-6.6 2.4L62 232l-2.4-6.6L53 223l6.6-2.4z"/>'
@@ -1353,10 +1353,21 @@ export function memeBody(m, { drawing = false } = {}) {
             + '<path class="iw-motk-tw3" d="M336 130l2 5.4L343 137l-5.4 2L336 144l-2-5.4L329 137l5.4-2z"/>'
             + '<circle cx="88" cy="64" r="2.2" opacity=".88"/><circle cx="276" cy="58" r="2.4" opacity=".9"/><circle cx="144" cy="248" r="2" opacity=".8"/><circle cx="218" cy="36" r="1.9" opacity=".85"/><circle cx="304" cy="96" r="1.8" opacity=".8"/><circle cx="56" cy="108" r="2" opacity=".85"/><circle cx="96" cy="196" r="1.7" opacity=".75"/><circle cx="268" cy="186" r="2" opacity=".82"/><circle cx="192" cy="260" r="1.9" opacity=".8"/></g></svg>';
         const roseCorner = '<svg class="iw-motk-rose" viewBox="0 0 64 64" fill="none" aria-hidden="true">'
-            + '<path d="M18 44c-9-2-14-10-12-18 8 1 15 6 16 14M28 50c2 9 10 12 18 9-1-8-6-13-14-13" fill="#2e8b48" stroke="#18542a" stroke-width="1.3"/>'
-            + '<circle cx="22" cy="22" r="13" fill="#e6396b" opacity=".92"/><circle cx="22" cy="22" r="9.5" fill="#ff6b93"/><circle cx="22" cy="22" r="6" fill="#c9184a"/>'
-            + '<path d="M18 22c0-3 3-5 6-3 2 2 1 5-2 6-3 1-6-1-5-5" stroke="#ffd8e4" stroke-width="1.6" stroke-linecap="round"/>'
-            + '<circle cx="39" cy="14" r="5" fill="#ffd966" opacity=".85"/><circle cx="14" cy="39" r="3.5" fill="#fff0a6" opacity=".9"/></svg>';
+            + '<path d="M22 13c9-3 19-2 27 1M13 22c-3 9-2 19 1 27" stroke="#fff3b0" stroke-width="1.3" stroke-linecap="round" opacity=".88"/>'
+            + '<path d="M16 15C11 14 7 10 6 6c4 1 8 5 9 10Z" fill="#3da359" stroke="#164d26" stroke-width="1.1" stroke-linejoin="round"/>'
+            + '<path d="M22 16c7-8 17-8 24-3-7 7-17 9-24 5Z" fill="#2d8a47" stroke="#164d26" stroke-width="1.2" stroke-linejoin="round"/>'
+            + '<path d="M24 16.8Q34 14 43 13.4" stroke="#9be7ac" stroke-width=".9" stroke-linecap="round"/>'
+            + '<path d="M16 22c-8 7-8 17-3 24 7-7 9-17 5-24Z" fill="#2d8a47" stroke="#164d26" stroke-width="1.2" stroke-linejoin="round"/>'
+            + '<path d="M16.8 24Q14 34 13.4 43" stroke="#9be7ac" stroke-width=".9" stroke-linecap="round"/>'
+            + '<path d="M33 14.5c2-4.2 7.5-4.2 8.6 0-1.1 4-6.6 4-8.6 0Z" fill="#ff8fab" stroke="#ad1457" stroke-width="1"/>'
+            + '<circle cx="37.3" cy="14.5" r="1.7" fill="#ffe5ec"/>'
+            + '<path d="M14.5 33c-4.2 2-4.2 7.5 0 8.6 4-1.1 4-6.6 0-8.6Z" fill="#ff8fab" stroke="#ad1457" stroke-width="1"/>'
+            + '<circle cx="14.5" cy="37.3" r="1.7" fill="#ffe5ec"/>'
+            + '<path d="M19 5.5c4-.5 7.5 2 8.5 5.5 3.5 1 5.5 4.5 4.5 8.5 1 4-1.5 7.5-5 8.5-1.5 3.5-5.5 5-9 3.8-4 1.2-8-.8-9-4.6-3.2-1.7-4-5.7-2.5-9.2-1.3-4 1-8 4.7-8.8C12.8 6.2 16 5.2 19 5.5Z" fill="#d81b60" stroke="#880e4f" stroke-width="1.2" stroke-linejoin="round"/>'
+            + '<path d="M19 9c3.5-.2 6.5 2 7 5.2 2.8 1.8 2.8 5.8.2 8.3-.4 3.3-3.7 5.5-7.2 5-3.5.7-6.8-1.5-7.2-4.9-2.6-2.4-2.3-6.6.4-8.6.8-3.2 3.6-5.2 6.8-5Z" fill="#ff5c8d"/>'
+            + '<path d="M19 12.8c3.5 0 6 2.7 5.8 6.2-.2 3.5-2.8 5.8-6 5.6-3.4-.2-5.8-2.8-5.4-6.1.4-3.3 2.8-5.7 5.6-5.7Z" fill="#ff85a9"/>'
+            + '<path d="M16 17.5c1.2-2 4.8-2 5.8.3.8 2-1 4.2-3.2 4-1.8-.2-2.8-2-1.4-3.3 1-.9 2.6-.7 3 .5" stroke="#ffeef4" stroke-width="1.35" stroke-linecap="round"/>'
+            + '<circle cx="19" cy="18.8" r="1.3" fill="#fff5cc"/></svg>';
         return `<div class="iw-meme-otkrytka iw-motk-p${pal}"><div class="iw-motk-fwd">↷ Переслано много раз</div><div class="iw-motk-card">${sparkles}<div class="iw-motk-frame"><span class="iw-motk-c1">${roseCorner}</span><span class="iw-motk-c2">${roseCorner}</span><div class="iw-motk-top">${esc(m.top || 'С Добрым Утром!')}</div><div class="iw-motk-ico" aria-hidden="true">${em}</div>${m.title ? `<div class="iw-motk-title">${ce(m.title)}</div>` : ''}<div class="iw-motk-text">${ce(m.text || 'Пусть этот день принесёт только радость, улыбки и крепкие нервы!')}</div><div class="iw-motk-ribbon">${ce(m.bottom || 'От всей души! Мира и добра!')}</div></div><div class="iw-motk-meta"><span>${tm}</span><i aria-hidden="true">✓✓</i></div></div></div>`;
     }
     if (f === 'trade') return tplStage('trade', [
